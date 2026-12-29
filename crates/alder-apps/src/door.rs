@@ -10,16 +10,19 @@
 //! | App | Door | Arguments |
 //! | --- | --- | --- |
 //! | Editor | files, each with an optional line and column | `--open PATH`, or `--open-at LINE[:COLUMN] PATH`, repeated |
-//! | Terminal | a place and, optionally, a folder | `--place host` or `--place grove=NAME`, then `--folder PATH` |
+//! | Terminal | a place, optional pinned identity, and optional folder | `--place host` or `--place grove=NAME [--expect PIN]`, then `--folder PATH` |
 //! | Files | show items, or open a folder | `--show PATH` repeated, or `--folder PATH` |
 //! | Monitor | a grove or an app | `--grove NAME` or `--app ID` |
 //! | Settings | a page | `--page PAGE` |
-//! | Groves | a grove | `--grove NAME` |
+//! | Groves | a grove, or a non-creating New grove pre-fill | `--grove NAME`, or `--new-grove DISTRO [--name NAME]` |
 //!
 //! The bus name of each app is `dev.alderlinux.<App>` ([`DoorApp::bus_name`]).
 
 use alder_domain::AppId;
 use core::fmt;
+pub use groves_core::curated::StarterDistro;
+pub use groves_core::entry::EntryRequest;
+pub use groves_core::jobs::Pin;
 use groves_core::kernel::GroveName;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
@@ -133,6 +136,37 @@ pub enum MonitorDoor {
     App(AppId),
 }
 
+/// A non-creating pre-fill for Groves' New grove sheet (#1085, 16g).
+///
+/// Carries only a validated starting-point distribution ([`StarterDistro`]) and an optional
+/// validated suggested grove name (e.g. `"work"`). Confirmation, naming-collision handling, and
+/// default selection stay inside Groves; activating or cancelling changes zero user data.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct NewGroveDraft {
+    /// Validated starting-point distribution (`fedora`, `ubuntu`, or `arch`).
+    pub distro: StarterDistro,
+    /// Optional validated suggested grove name (e.g. `"work"`).
+    pub suggested_name: Option<GroveName>,
+}
+
+impl NewGroveDraft {
+    /// A pre-fill for `distro` with Groves' default suggested name for that distribution.
+    #[must_use]
+    pub const fn new(distro: StarterDistro) -> Self {
+        Self {
+            distro,
+            suggested_name: None,
+        }
+    }
+
+    /// The same pre-fill with a validated suggested grove name.
+    #[must_use]
+    pub fn with_name(mut self, name: GroveName) -> Self {
+        self.suggested_name = Some(name);
+        self
+    }
+}
+
 /// One app's way in. See the [module documentation](self) for the argument forms.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Door {
@@ -145,6 +179,16 @@ pub enum Door {
         /// The folder it starts in, as the place sees it; `None` is the place's own start.
         folder: Option<PathBuf>,
     },
+    /// Terminal: a new terminal in a selected grove pinned to an observed container identity
+    /// (`--place grove=NAME --expect PIN [--folder PATH]`, #1008).
+    TerminalPinned {
+        /// The selected grove.
+        grove: GroveName,
+        /// Pinned identity (`GROVE_ID:CONTAINER_ID` or `adopted:CONTAINER_ID`).
+        expect: Pin,
+        /// Optional explicit absolute in-grove directory.
+        folder: Option<PathBuf>,
+    },
     /// Files.
     Files(FilesDoor),
     /// Monitor.
@@ -153,6 +197,9 @@ pub enum Door {
     Settings(SettingsPage),
     /// Groves: this grove.
     Groves(GroveName),
+    /// Groves: open the non-creating New grove sheet pre-filled with a validated starter choice
+    /// and optional suggested name (#1085).
+    GrovesNew(NewGroveDraft),
 }
 
 /// Why a command line is not a door.
@@ -186,11 +233,45 @@ impl Door {
     pub fn app(&self) -> DoorApp {
         match self {
             Self::Editor(_) => DoorApp::Editor,
-            Self::Terminal { .. } => DoorApp::Terminal,
+            Self::Terminal { .. } | Self::TerminalPinned { .. } => DoorApp::Terminal,
             Self::Files(_) => DoorApp::Files,
             Self::Monitor(_) => DoorApp::Monitor,
             Self::Settings(_) => DoorApp::Settings,
-            Self::Groves(_) => DoorApp::Groves,
+            Self::Groves(_) | Self::GrovesNew(_) => DoorApp::Groves,
+        }
+    }
+
+    /// Convert a grove-targeted Terminal door into Groves' typed [`EntryRequest`]
+    /// (`groves enter NAME [--expect PIN] [--folder PATH]`), with no private syntax.
+    #[must_use]
+    pub fn to_entry_request(&self) -> Option<EntryRequest> {
+        match self {
+            Self::Terminal {
+                place: Place::Grove(grove),
+                folder,
+            } => Some(EntryRequest {
+                grove: grove.clone(),
+                expect: None,
+                folder: folder.clone(),
+            }),
+            Self::TerminalPinned {
+                grove,
+                expect,
+                folder,
+            } => Some(EntryRequest {
+                grove: grove.clone(),
+                expect: Some(expect.clone()),
+                folder: folder.clone(),
+            }),
+            Self::Terminal {
+                place: Place::Host, ..
+            }
+            | Self::Editor(_)
+            | Self::Files(_)
+            | Self::Monitor(_)
+            | Self::Settings(_)
+            | Self::Groves(_)
+            | Self::GrovesNew(_) => None,
         }
     }
 
@@ -223,6 +304,23 @@ impl Door {
                     put(&[OsStr::new("--folder"), folder.as_os_str()]);
                 }
             }
+            Self::TerminalPinned {
+                grove,
+                expect,
+                folder,
+            } => {
+                let place = format!("grove={grove}");
+                let pin = expect.text();
+                put(&[
+                    OsStr::new("--place"),
+                    OsStr::new(&place),
+                    OsStr::new("--expect"),
+                    OsStr::new(&pin),
+                ]);
+                if let Some(folder) = folder {
+                    put(&[OsStr::new("--folder"), folder.as_os_str()]);
+                }
+            }
             Self::Files(FilesDoor::Show(items)) => {
                 for i in items {
                     put(&[OsStr::new("--show"), i.as_os_str()]);
@@ -239,6 +337,12 @@ impl Door {
             }
             Self::Settings(p) => put(&[OsStr::new("--page"), OsStr::new(p.as_str())]),
             Self::Groves(g) => put(&[OsStr::new("--grove"), OsStr::new(g.as_str())]),
+            Self::GrovesNew(draft) => {
+                put(&[OsStr::new("--new-grove"), OsStr::new(draft.distro.key())]);
+                if let Some(name) = &draft.suggested_name {
+                    put(&[OsStr::new("--name"), OsStr::new(name.as_str())]);
+                }
+            }
         }
         out
     }
@@ -260,11 +364,11 @@ pub fn parse(app: DoorApp, args: &[OsString]) -> Result<Door, DoorError> {
         let arity = match (app, name.as_str()) {
             (DoorApp::Editor, "--open-at") => 2,
             (DoorApp::Editor, "--open")
-            | (DoorApp::Terminal, "--place" | "--folder")
+            | (DoorApp::Terminal, "--place" | "--folder" | "--expect")
             | (DoorApp::Files, "--show" | "--folder")
             | (DoorApp::Monitor, "--grove" | "--app")
             | (DoorApp::Settings, "--page")
-            | (DoorApp::Groves, "--grove") => 1,
+            | (DoorApp::Groves, "--grove" | "--new-grove" | "--name") => 1,
             _ => return Err(DoorError::UnknownFlag(name)),
         };
         let mut values = Vec::new();
@@ -320,6 +424,11 @@ fn build(app: DoorApp, pairs: &[(String, Vec<OsString>)]) -> Result<Door, DoorEr
             Door::Editor(files)
         }
         DoorApp::Terminal => {
+            for flag in ["--place", "--folder", "--expect"] {
+                if pairs.iter().filter(|(n, _)| n == flag).count() > 1 {
+                    return Err(DoorError::UnknownFlag(flag.to_owned()));
+                }
+            }
             let place = text(need("--place")?, "a place")?;
             let place = match place.strip_prefix("grove=") {
                 Some(g) => Place::Grove(
@@ -329,9 +438,23 @@ fn build(app: DoorApp, pairs: &[(String, Vec<OsString>)]) -> Result<Door, DoorEr
                 None if place == "host" => Place::Host,
                 None => return Err(DoorError::BadValue("a place".into())),
             };
-            Door::Terminal {
-                place,
-                folder: first(pairs, "--folder").map(PathBuf::from),
+            let folder = first(pairs, "--folder").map(PathBuf::from);
+            match (place, first(pairs, "--expect")) {
+                (Place::Grove(grove), Some(raw_pin)) => {
+                    let expect = Pin::parse(&text(raw_pin, "an identity pin")?)
+                        .ok_or_else(|| DoorError::BadValue("an identity pin".into()))?;
+                    Door::TerminalPinned {
+                        grove,
+                        expect,
+                        folder,
+                    }
+                }
+                (Place::Host, Some(_)) => {
+                    return Err(DoorError::BadValue(
+                        "--expect requires a grove place".into(),
+                    ));
+                }
+                (place, None) => Door::Terminal { place, folder },
             }
         }
         DoorApp::Files => match first(pairs, "--folder") {
@@ -356,7 +479,35 @@ fn build(app: DoorApp, pairs: &[(String, Vec<OsString>)]) -> Result<Door, DoorEr
             SettingsPage::parse(&text(need("--page")?, "a page")?)
                 .ok_or_else(|| DoorError::BadValue("a page".into()))?,
         ),
-        DoorApp::Groves => Door::Groves(grove(need("--grove")?)?),
+        DoorApp::Groves => {
+            for flag in ["--grove", "--new-grove", "--name"] {
+                if pairs.iter().filter(|(n, _)| n == flag).count() > 1 {
+                    return Err(DoorError::UnknownFlag(flag.to_owned()));
+                }
+            }
+            match (
+                first(pairs, "--grove"),
+                first(pairs, "--new-grove"),
+                first(pairs, "--name"),
+            ) {
+                (Some(g), None, None) => Door::Groves(grove(g)?),
+                (None, Some(distro_raw), name_raw) => {
+                    let distro_text = text(distro_raw, "a starter distribution")?;
+                    let distro = StarterDistro::parse(&distro_text)
+                        .ok_or_else(|| DoorError::BadValue("a starter distribution".into()))?;
+                    let suggested_name = name_raw.map(grove).transpose()?;
+                    Door::GrovesNew(NewGroveDraft {
+                        distro,
+                        suggested_name,
+                    })
+                }
+                (Some(_), _, _) => return Err(DoorError::UnknownFlag("--grove".into())),
+                (None, None, Some(_)) => return Err(DoorError::Incomplete("--new-grove".into())),
+                (None, None, None) => {
+                    return Err(DoorError::Incomplete("--grove or --new-grove".into()));
+                }
+            }
+        }
     })
 }
 

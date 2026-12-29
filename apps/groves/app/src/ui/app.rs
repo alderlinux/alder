@@ -67,7 +67,11 @@ pub enum Msg {
         container_id: String,
         rw: Option<u64>,
     },
-    Updates(GroveId, Option<u32>),
+    Updates {
+        id: GroveId,
+        container_id: String,
+        updates: Option<u32>,
+    },
     // Navigation & focus.
     Show(Page),
     Focus(GroveId),
@@ -78,7 +82,7 @@ pub enum Msg {
     ActNamed(String),
     Search(String),
     // Dialogs.
-    NewGrove(Option<usize>),
+    NewGrove(dialogs::NewGrovePrefill),
     Create(CreateRequest),
     /// The window came on screen or left it.
     Shown(bool),
@@ -171,6 +175,11 @@ pub struct App {
     pub toast_seq: u64,
     /// A grove the door named before the list was read: shown when it arrives, if it does.
     pending_show: Option<String>,
+    /// A New grove handoff received before the first snapshot arrived: opened once the live
+    /// roster is loaded so existing-name collisions (e.g. `"work"`) are known (#1085).
+    pending_new_grove: Option<dialogs::NewGrovePrefill>,
+    /// Whether the first Podman snapshot (or fixture load) has populated `groves`.
+    snapshot_loaded: bool,
     pub refreshing: bool,
     pub refresh_again: bool,
     /// The window is on screen: only then are updates checked for.
@@ -289,10 +298,18 @@ impl App {
                 }
             }
             Command::RunUpdate { start_first } => {
-                if let Some(g) = self.groves.get_mut(i) {
+                let container_id = self.groves.get_mut(i).and_then(|g| {
                     g.log.clear();
-                }
-                worker::update(engine, tx.clone(), id.clone(), name, start_first);
+                    g.container.as_ref().map(|c| c.id.clone())
+                });
+                worker::update(
+                    engine,
+                    tx.clone(),
+                    id.clone(),
+                    name,
+                    container_id,
+                    start_first,
+                );
             }
             Command::RemoveContainer { trash_home } => {
                 let home = (trash_home && def.options.own_home)
@@ -501,7 +518,10 @@ impl App {
                 );
                 worker::refresh(engine, tx.clone());
             }
-            Msg::Connected(Err(e)) => self.connection = Connection::Failed(e),
+            Msg::Connected(Err(e)) => {
+                self.connection = Connection::Failed(e);
+                self.pending_new_grove = None;
+            }
             Msg::Retry => {
                 self.connection = Connection::Connecting;
                 worker::connect(tx.clone());
@@ -526,11 +546,15 @@ impl App {
             }
             Msg::Snapshot(Ok((_defs, snap))) => {
                 self.merge(snap, tx);
+                self.snapshot_loaded = true;
                 if self.focused.is_none() {
                     self.focused = self.groves.first().map(|g| g.def.id.clone());
                 }
                 if let Some(name) = self.pending_show.take() {
                     tx.emit(Msg::ShowGrove(name));
+                }
+                if let Some(prefill) = self.pending_new_grove.take() {
+                    tx.emit(Msg::NewGrove(prefill));
                 }
                 if std::mem::take(&mut self.pending_update_all) {
                     tx.emit(Msg::UpdateAll);
@@ -545,6 +569,7 @@ impl App {
             }
             Msg::Snapshot(Err(e)) => {
                 self.refreshing = false;
+                self.pending_new_grove = None;
                 self.toast = Some(format!("Could not read Podman's state: {e}"));
             }
             Msg::Stats(samples) => {
@@ -564,18 +589,28 @@ impl App {
             Msg::Disk { container_id, rw } => {
                 roster::note_disk(&mut self.groves, &container_id, rw);
             }
-            Msg::Updates(id, n) => {
-                if let Some(i) = self.index(&id) {
-                    let before = self.groves.get(i).and_then(|g| g.updates).map(|(n, _)| n);
-                    if let Some(g) = self.groves.get_mut(i) {
-                        g.updates = n.map(|n| (n, Instant::now()));
-                    }
-                    // A new finding is history; the same count found again is not.
-                    let news = n.filter(|c| {
+            Msg::Updates {
+                id,
+                container_id,
+                updates,
+            } => {
+                if let Some(before) = roster::note_updates(
+                    &mut self.groves,
+                    &id,
+                    &container_id,
+                    updates,
+                    Instant::now(),
+                ) {
+                    // A new finding is history; the same count found again is not, and a late
+                    // reply for a replaced container is never accepted or recorded (#1020).
+                    let news = updates.filter(|c| {
                         Some(*c) != before
-                            && self.groves.get(i).is_some_and(|g| {
-                                groves_model::history::finding_is_news(&g.history, *c)
-                            })
+                            && self
+                                .index(&id)
+                                .and_then(|i| self.groves.get(i))
+                                .is_some_and(|g| {
+                                    groves_model::history::finding_is_news(&g.history, *c)
+                                })
                     });
                     if let Some(count) = news {
                         self.record(&id, Kind::UpdatesFound { count });
@@ -640,11 +675,18 @@ impl App {
                 }
             }
             Msg::Search(t) => self.search = t,
-            Msg::NewGrove(preset) => dialogs::new_grove(
-                tx,
-                preset,
-                self.groves.iter().map(|g| g.def.name.to_string()).collect(),
-            ),
+            Msg::NewGrove(prefill) => {
+                if should_defer_new_grove(&self.connection, self.snapshot_loaded) {
+                    self.pending_new_grove = Some(prefill);
+                } else {
+                    dialogs::new_grove(
+                        tx,
+                        prefill,
+                        self.groves.iter().map(|g| g.def.name.to_string()).collect(),
+                        self.default_grove.is_some(),
+                    );
+                }
+            }
             Msg::Create(req) => {
                 if let Some(id) = new_id() {
                     let def = Definition {
@@ -1364,19 +1406,19 @@ fn fixture_images() -> Vec<ImageSummary> {
         ImageSummary {
             id: "arch-id".into(),
             names: Some(vec!["docker.io/library/archlinux:latest".into()]),
-            size: 480_000_000,
+            size: Some(480_000_000),
             ..ImageSummary::default()
         },
         ImageSummary {
             id: "fedora-id".into(),
             names: Some(vec!["registry.fedoraproject.org/fedora-toolbox:42".into()]),
-            size: 1_100_000_000,
+            size: Some(1_100_000_000),
             ..ImageSummary::default()
         },
         ImageSummary {
             id: "debian-id".into(),
             names: Some(vec!["docker.io/library/debian:13".into()]),
-            size: 140_000_000,
+            size: Some(140_000_000),
             ..ImageSummary::default()
         },
     ]
@@ -1485,6 +1527,8 @@ pub fn run(options: WindowOptions, service: bool) -> ExitCode {
                 toast: None,
                 toast_seq: 0,
                 pending_show: initial_grove.as_ref().map(|g| g.as_str().to_owned()),
+                pending_new_grove: None,
+                snapshot_loaded: fixture.is_some(),
                 refreshing: false,
                 refresh_again: false,
                 shown: false,
@@ -1581,6 +1625,13 @@ pub fn run(options: WindowOptions, service: bool) -> ExitCode {
     if let Some(grove) = &options.grove {
         run_args.push("--grove".to_owned());
         run_args.push(grove.as_str().to_owned());
+    } else if let Some(draft) = &options.new_grove {
+        run_args.push("--new-grove".to_owned());
+        run_args.push(draft.distro.key().to_owned());
+        if let Some(name) = &draft.suggested_name {
+            run_args.push("--name".to_owned());
+            run_args.push(name.as_str().to_owned());
+        }
     }
     let code = application.run_with_args(&run_args);
     code.into()
@@ -1621,7 +1672,7 @@ fn screenshot_hook(app: &adw::Application, window: &adw::ApplicationWindow, tx: 
         let s = tx.clone();
         glib::timeout_add_local_once(
             Duration::from_millis(first.saturating_sub(2000)),
-            move || s.emit(Msg::NewGrove(None)),
+            move || s.emit(Msg::NewGrove(dialogs::NewGrovePrefill::default())),
         );
     }
     if let Some(spec) = dev_var("GROVES_ACT") {
@@ -1692,11 +1743,36 @@ fn autocreate_hook(tx: &Sender<Msg>) {
     }
 }
 
-/// Groves' door (#476): `groves --grove NAME`, and the application's `show-grove` action, raise the
-/// window on that grove's page. A name that is not a grove raises the window where it was.
+/// Whether opening the New grove sheet should wait for the initial Podman snapshot so the live
+/// roster is loaded before checking existing-name collisions (cold start vs existing window).
+fn should_defer_new_grove(connection: &Connection, snapshot_loaded: bool) -> bool {
+    !snapshot_loaded && matches!(connection, Connection::Connecting | Connection::Ready(_))
+}
+
+/// Groves' door (#476, #1085): `groves --grove NAME` (and `show-grove`), and
+/// `groves --new-grove DISTRO [--name NAME]` (and `new-grove-draft`).
 const SHOW_GROVE: &str = "show-grove";
 const UPDATE_ALL: &str = "update-all";
 const NEW_GROVE: &str = "new-grove";
+const NEW_GROVE_DRAFT: &str = "new-grove-draft";
+
+/// Parse the `(distro_key, optional_name)` payload of [`NEW_GROVE_DRAFT`]. Rejects invalid
+/// starter choices or invalid grove names without mutating any state.
+fn parse_new_grove_draft_payload(
+    distro: &str,
+    name: &str,
+) -> Option<alder_apps::door::NewGroveDraft> {
+    let starter = alder_apps::door::StarterDistro::parse(distro)?;
+    let suggested_name = if name.is_empty() {
+        None
+    } else {
+        Some(GroveName::parse(name).ok()?)
+    };
+    Some(alder_apps::door::NewGroveDraft {
+        distro: starter,
+        suggested_name,
+    })
+}
 
 fn door(app: &adw::Application, tx: &Sender<Msg>) {
     let action = gio::SimpleAction::new(SHOW_GROVE, Some(glib::VariantTy::STRING));
@@ -1720,19 +1796,46 @@ fn door(app: &adw::Application, tx: &Sender<Msg>) {
         if let Some(app) = app_weak.upgrade() {
             app.activate();
         }
-        s.emit(Msg::NewGrove(None));
+        s.emit(Msg::NewGrove(dialogs::NewGrovePrefill::default()));
     });
     app.add_action(&new_grove);
+    let new_grove_draft = gio::SimpleAction::new(
+        NEW_GROVE_DRAFT,
+        Some(glib::VariantTy::new("(ss)").unwrap_or(glib::VariantTy::ANY)),
+    );
+    let s = tx.clone();
+    let app_weak = app.downgrade();
+    new_grove_draft.connect_activate(move |_, param| {
+        if let Some((distro, name)) = param.and_then(|v| v.get::<(String, String)>())
+            && let Some(draft) = parse_new_grove_draft_payload(&distro, &name)
+        {
+            if let Some(app) = app_weak.upgrade() {
+                app.activate();
+            }
+            s.emit(Msg::NewGrove(dialogs::NewGrovePrefill::from_draft(&draft)));
+        }
+    });
+    app.add_action(&new_grove_draft);
 }
 
 /// Read the command line as a door. The first process to run is the application and the others
-/// hand their arguments to it; each shows the window and then names the grove.
+/// hand their arguments to it; each shows the window and then carries out the door request.
 fn handle_command_line(app: &adw::Application) {
     app.connect_command_line(|app, line| {
         let args: Vec<std::ffi::OsString> = line.arguments().into_iter().skip(1).collect();
         app.activate();
-        if let Some(name) = crate::ui::open::door_grove(&args) {
-            app.activate_action(SHOW_GROVE, Some(&name.as_str().to_variant()));
+        match crate::ui::open::door_request(&args) {
+            Some(crate::ui::open::GrovesDoor::Show(name)) => {
+                app.activate_action(SHOW_GROVE, Some(&name.as_str().to_variant()));
+            }
+            Some(crate::ui::open::GrovesDoor::NewGrove(draft)) => {
+                let payload = (
+                    draft.distro.key(),
+                    draft.suggested_name.as_ref().map_or("", GroveName::as_str),
+                );
+                app.activate_action(NEW_GROVE_DRAFT, Some(&payload.to_variant()));
+            }
+            None => {}
         }
         glib::ExitCode::SUCCESS
     });
@@ -1944,6 +2047,117 @@ mod reading_tests {
             }));
             assert!(work.prev_stats.is_none() && work.memory.is_none());
             assert!(work.cpu_series.is_empty() && work.mem_series.is_empty());
+        }
+    }
+
+    #[test]
+    fn omitted_image_size_never_invents_zero_or_ratio_on_cards_and_detail() {
+        let mut work = fixture_groves().remove(1);
+        work.disk_rw = Some(4_300_000_000);
+        work.observe_container(Some(ContainerSummary {
+            id: "cid-1".into(),
+            image_id: "img-missing".into(),
+            state: "running".into(),
+            ..Default::default()
+        }));
+        let images = [
+            ImageSummary {
+                id: "img-missing".into(),
+                size: None,
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "img-zero".into(),
+                size: Some(0),
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "img-pos".into(),
+                size: Some(1_000_000_000),
+                ..ImageSummary::default()
+            },
+        ];
+        let sizes = groves_backend::engine::image_sizes_of(&images);
+
+        // Absent Size: no image size, no invented share ratio, no "0 B image" caption.
+        work.disk_rw = Some(4_300_000_000);
+        let disk = work.disk(&sizes);
+        assert_eq!(disk.image, None);
+        assert_eq!(disk.share(), None);
+        assert_eq!(disk.detail(), "");
+        assert_eq!(stats(&work, &sizes, None)[0].sub, "");
+
+        // Explicit 0 Size: preserved as Some(0) and "0 B image".
+        work.observe_container(Some(ContainerSummary {
+            id: "cid-2".into(),
+            image_id: "img-zero".into(),
+            state: "running".into(),
+            ..Default::default()
+        }));
+        work.disk_rw = Some(1_000);
+        let disk_zero = work.disk(&sizes);
+        assert_eq!(disk_zero.image, Some(0));
+        assert_eq!(disk_zero.share(), Some(1.0));
+        assert_eq!(stats(&work, &sizes, None)[0].sub, "0 B image");
+
+        // Positive Size: preserved with real ratio and detail breakdown.
+        work.observe_container(Some(ContainerSummary {
+            id: "cid-3".into(),
+            image_id: "img-pos".into(),
+            state: "running".into(),
+            ..Default::default()
+        }));
+        work.disk_rw = Some(1_000_000_000);
+        let disk_pos = work.disk(&sizes);
+        assert_eq!(disk_pos.image, Some(1_000_000_000));
+        assert_eq!(disk_pos.share(), Some(0.5));
+        assert_eq!(disk_pos.detail(), "1 GB image · 1 GB writable");
+    }
+
+    #[test]
+    fn new_grove_handoff_defers_on_cold_start_and_validates_action_payload() {
+        use alder_apps::door::{NewGroveDraft, StarterDistro};
+
+        // Cold start (still connecting, no snapshot yet) defers until live roster arrives.
+        assert!(should_defer_new_grove(&Connection::Connecting, false));
+        // Existing window (snapshot already loaded) or fixture opens immediately.
+        assert!(!should_defer_new_grove(&Connection::Connecting, true));
+        assert!(!should_defer_new_grove(&Connection::Fixture, false));
+        assert!(!should_defer_new_grove(&Connection::Fixture, true));
+
+        // Action payload parsing accepts valid starter distros + optional valid grove name, and
+        // rejects invalid distros or names safely.
+        assert_eq!(
+            parse_new_grove_draft_payload("fedora", "work"),
+            Some(
+                NewGroveDraft::new(StarterDistro::Fedora)
+                    .with_name(GroveName::parse("work").unwrap())
+            )
+        );
+        assert_eq!(
+            parse_new_grove_draft_payload("ubuntu", ""),
+            Some(NewGroveDraft::new(StarterDistro::Ubuntu))
+        );
+        assert_eq!(
+            parse_new_grove_draft_payload("arch", "sandbox"),
+            Some(
+                NewGroveDraft::new(StarterDistro::Arch)
+                    .with_name(GroveName::parse("sandbox").unwrap())
+            )
+        );
+        for (d, n) in [
+            ("debian", "work"),
+            ("/bin/sh", "work"),
+            ("quay.io/toolbx/fedora-toolbox:45", ""),
+            ("fedora", "../escape"),
+            ("fedora", "Bad Name"),
+            ("", "work"),
+        ] {
+            assert_eq!(
+                parse_new_grove_draft_payload(d, n),
+                None,
+                "should reject ({d:?}, {n:?})"
+            );
         }
     }
 }

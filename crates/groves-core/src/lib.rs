@@ -8,6 +8,7 @@ pub use groves_kernel as kernel;
 pub mod conformance;
 pub mod curated;
 pub mod definition;
+pub mod entry;
 pub mod fake;
 pub mod init;
 pub mod inside_paths;

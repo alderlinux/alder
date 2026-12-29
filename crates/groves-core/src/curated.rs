@@ -122,6 +122,90 @@ pub fn by_key(key: &str) -> Option<&'static Distro> {
         .and_then(|i| CURATED.get(i))
 }
 
+/// A validated first-run distribution choice carried to Groves' New grove sheet (#1085, 16g).
+///
+/// Closed to the three first-run starting points (Fedora, Ubuntu, Arch); never a command, path,
+/// or arbitrary container image reference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StarterDistro {
+    /// Fedora (`"fedora"`).
+    Fedora,
+    /// Ubuntu (`"ubuntu"`).
+    Ubuntu,
+    /// Arch Linux (`"arch"`).
+    Arch,
+}
+
+impl StarterDistro {
+    /// Every starting-point choice, in the order of Terminal's first-run sheet (16g).
+    pub const ALL: [Self; 3] = [Self::Fedora, Self::Ubuntu, Self::Arch];
+
+    /// The catalogue key of this choice.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Fedora => "fedora",
+            Self::Ubuntu => "ubuntu",
+            Self::Arch => "arch",
+        }
+    }
+
+    /// Parse a starter distribution key. Rejects anything outside `fedora`, `ubuntu`, `arch`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "fedora" => Some(Self::Fedora),
+            "ubuntu" => Some(Self::Ubuntu),
+            "arch" => Some(Self::Arch),
+            _ => None,
+        }
+    }
+
+    /// Index of this distribution in [`CURATED`].
+    #[must_use]
+    pub fn curated_index(self) -> usize {
+        KEYS.iter().position(|k| *k == self.key()).unwrap_or(0)
+    }
+
+    /// The curated catalogue entry for this choice.
+    #[must_use]
+    pub fn distro(self) -> &'static Distro {
+        &CURATED[self.curated_index()]
+    }
+}
+
+#[cfg(test)]
+mod starter_tests {
+    use super::*;
+
+    #[test]
+    fn starter_distro_maps_to_curated_catalogue_and_rejects_arbitrary_values() {
+        for choice in StarterDistro::ALL {
+            assert_eq!(StarterDistro::parse(choice.key()), Some(choice));
+            assert_eq!(KEYS[choice.curated_index()], choice.key());
+            assert_eq!(
+                choice.distro().image,
+                by_key(choice.key()).expect("in catalogue").image
+            );
+        }
+        for rejected in [
+            "",
+            "Fedora",
+            "UBUNTU",
+            "debian",
+            "alpine",
+            "opensuse",
+            "fedora ",
+            "quay.io/toolbx/ubuntu-toolbox:26.04",
+            "/bin/sh",
+            "fedora;rm -rf /",
+            "../fedora",
+        ] {
+            assert_eq!(StarterDistro::parse(rejected), None, "{rejected:?}");
+        }
+    }
+}
+
 /// What a card says about an image: the release in words and the tile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {

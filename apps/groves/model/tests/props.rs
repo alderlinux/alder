@@ -619,20 +619,20 @@ mod export {
 fn image_rows_put_used_images_first_and_name_them_short() {
     use groves_core::wire::ImageSummary;
     use groves_model::library::{image_rows, short_name};
-    let img = |id: &str, name: &str, size: u64| ImageSummary {
+    let img = |id: &str, name: &str, size: Option<u64>| ImageSummary {
         id: id.into(),
         names: (!name.is_empty()).then(|| vec![name.to_owned()]),
         size,
         ..ImageSummary::default()
     };
     let images = [
-        img("a", "docker.io/library/alpine:3.21", 8_000_000),
+        img("a", "docker.io/library/alpine:3.21", Some(8_000_000)),
         img(
             "b",
             "registry.fedoraproject.org/fedora-toolbox:45",
-            2_100_000_000,
+            Some(2_100_000_000),
         ),
-        img("cccccccccccccccccccc", "", 5),
+        img("cccccccccccccccccccc", "", None),
     ];
     let rows = image_rows(
         &images,

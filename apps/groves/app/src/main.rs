@@ -23,7 +23,11 @@ fn main() -> ExitCode {
         return usage();
     };
     match invocation {
-        Invocation::Enter { name, expect } => enter::enter(name, expect),
+        Invocation::Enter {
+            name,
+            expect,
+            folder,
+        } => enter::enter(name, expect, folder),
         Invocation::Run {
             name,
             expect,

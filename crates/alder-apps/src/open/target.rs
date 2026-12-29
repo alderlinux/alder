@@ -5,7 +5,7 @@ use groves_core::location::{Location, Roots, locate};
 use std::path::PathBuf;
 
 use crate::catalog::MimeType;
-use crate::door::{Position, SettingsPage};
+use crate::door::{NewGroveDraft, Position, SettingsPage};
 
 /// Whether a path is a file or a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +97,8 @@ pub enum Target {
     App(AppId),
     /// A grove.
     Grove(GroveName),
+    /// A non-creating pre-fill for Groves' New grove sheet (#1085, 16g).
+    NewGrove(NewGroveDraft),
     /// A page of Settings.
     Settings(SettingsPage),
 }

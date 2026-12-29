@@ -1,6 +1,9 @@
 use super::*;
 use crate::catalog::{AppEntry, MimeType};
-use crate::door::{Door, DoorApp, FileAt, FilesDoor, MonitorDoor, Place, Position, SettingsPage};
+use crate::door::{
+    Door, DoorApp, DoorError, FileAt, FilesDoor, MonitorDoor, NewGroveDraft, Pin, Place, Position,
+    SettingsPage, StarterDistro,
+};
 use alder_domain::AppId;
 use groves_core::fake::{FakeGroves, Request};
 use groves_core::kernel::GroveName;
@@ -246,9 +249,115 @@ fn a_user_terminal_that_is_not_alders_runs_groves_enter() {
         plan(&o, &snap, &groves()),
         Ok(vec![Step::Launch(Launch::RunInTerminal {
             terminal: AppId::new("org.example.Term"),
-            argv: vec!["groves".into(), "enter".into(), "rust".into()],
-            cwd: Some("/home/u/Groves/rust".into()),
+            argv: vec![
+                "groves".into(),
+                "enter".into(),
+                "rust".into(),
+                "--folder".into(),
+                "/home/u/Groves/rust".into(),
+            ],
+            cwd: None,
         })])
+    );
+}
+
+#[test]
+fn terminal_pinned_door_round_trips_and_formats_entry_request() {
+    let pin = Pin::parse(&format!("{}:{}", "a".repeat(32), "b".repeat(64))).expect("pin");
+    let folder = PathBuf::from("/home/u/Groves/rust/my dir/café");
+    let door = Door::TerminalPinned {
+        grove: g("rust"),
+        expect: pin.clone(),
+        folder: Some(folder.clone()),
+    };
+    let args = door.to_args();
+    assert_eq!(
+        crate::door::parse(DoorApp::Terminal, &args),
+        Ok(door.clone())
+    );
+    let req = door.to_entry_request().expect("entry request");
+    assert_eq!(
+        req.to_command_argv().expect("argv"),
+        vec![
+            "groves",
+            "enter",
+            "rust",
+            "--expect",
+            &pin.text(),
+            "--folder",
+            "/home/u/Groves/rust/my dir/café",
+        ]
+    );
+    // --expect is refused on the host place.
+    let bad: Vec<std::ffi::OsString> = vec![
+        "--place".into(),
+        "host".into(),
+        "--expect".into(),
+        pin.text().into(),
+    ];
+    assert!(matches!(
+        crate::door::parse(DoorApp::Terminal, &bad),
+        Err(DoorError::BadValue(_))
+    ));
+}
+
+#[test]
+fn new_grove_handoff_launches_door_without_creating_or_touching_welcome_route() {
+    let snap = snapshot();
+    let draft = NewGroveDraft::new(StarterDistro::Fedora).with_name(g("work"));
+    let target = Target::NewGrove(draft.clone());
+    let list = offers(&target, &snap, &[]);
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].label, OpenLabel::Groves);
+    let steps = plan(&list[0], &snap, &[]).expect("plan");
+    assert_eq!(
+        steps,
+        vec![Step::Launch(Launch::Door(Door::GrovesNew(draft.clone())))]
+    );
+
+    let port = FakeGroves::unavailable();
+    let launcher = FakeLauncher::new();
+    run(&steps, &port, &launcher).expect("fake launch");
+    assert_eq!(
+        launcher.launched(),
+        [Launch::Door(Door::GrovesNew(draft.clone()))]
+    );
+    assert!(
+        port.requests().is_empty(),
+        "handoff must never start or create a grove"
+    );
+
+    // Unavailable Groves: no offer, and direct plan refuses with NotInstalled(Role::Groves).
+    let without_groves = Snapshot::default();
+    assert!(offers(&target, &without_groves, &[]).is_empty());
+    assert_eq!(
+        plan(&list[0], &without_groves, &[]),
+        Err(Refused::NotInstalled(Role::Groves))
+    );
+
+    // Invalid choices are rejected safely by the door parser.
+    for bad in [
+        vec!["--new-grove"],
+        vec!["--new-grove", "debian"],
+        vec!["--new-grove", "/bin/sh"],
+        vec!["--new-grove", "quay.io/toolbx/fedora-toolbox:45"],
+        vec!["--new-grove", "fedora", "--name", "../bad"],
+        vec!["--name", "work"],
+        vec!["--grove", "work", "--new-grove", "fedora"],
+        vec!["--new-grove", "fedora", "--new-grove", "ubuntu"],
+    ] {
+        let os: Vec<std::ffi::OsString> = bad.iter().map(Into::into).collect();
+        assert!(crate::door::parse(DoorApp::Groves, &os).is_err(), "{bad:?}");
+    }
+
+    // Generic Welcome route (`Target::App(Groves)`) remains plain Activate.
+    let app_target = Target::App(DoorApp::Groves.app_id());
+    let app_offers = offers(&app_target, &snap, &[]);
+    assert_eq!(
+        plan(&app_offers[0], &snap, &[]),
+        Ok(vec![Step::Launch(Launch::Activate(
+            DoorApp::Groves.app_id()
+        ))])
     );
 }
 
@@ -347,6 +456,12 @@ fn any_target() -> impl Strategy<Value = Target> {
             }
         ),
         grove.clone().prop_map(|n| Target::Grove(g(n))),
+        prop_oneof![
+            Just(StarterDistro::Fedora),
+            Just(StarterDistro::Ubuntu),
+            Just(StarterDistro::Arch),
+        ]
+        .prop_map(|d| Target::NewGrove(NewGroveDraft::new(d).with_name(g("work")))),
         Just(Target::Url(
             Url::parse("https://example.org/").unwrap_or_else(|| panic!("url"))
         )),
@@ -414,7 +529,10 @@ proptest! {
                             prop_assert!(uri.contains(&hex_of(placed.as_str())));
                         }
                         Step::Launch(Launch::RunInTerminal { argv, .. }) => {
-                            prop_assert!(argv.is_empty() || argv.last().map(String::as_str) == Some(placed.as_str()));
+                            prop_assert!(
+                                argv.is_empty()
+                                    || argv.get(2).map(String::as_str) == Some(placed.as_str())
+                            );
                         }
                         Step::Launch(_) => {}
                     }
@@ -473,7 +591,7 @@ fn any_door() -> impl Strategy<Value = Door> {
         )
             .prop_map(|(place, folder)| Door::Terminal { place, folder }),
         proptest::collection::vec(path.clone(), 0..4).prop_map(|v| Door::Files(FilesDoor::Show(v))),
-        path.prop_map(|p| Door::Files(FilesDoor::Open(p))),
+        path.clone().prop_map(|p| Door::Files(FilesDoor::Open(p))),
         grove
             .clone()
             .prop_map(|g| Door::Monitor(MonitorDoor::Grove(g))),
@@ -483,7 +601,40 @@ fn any_door() -> impl Strategy<Value = Door> {
         "[a-z0-9-]{1,12}"
             .prop_filter_map("a page", |s| SettingsPage::parse(&s))
             .prop_map(Door::Settings),
-        grove.prop_map(Door::Groves),
+        grove.clone().prop_map(Door::Groves),
+        (
+            prop_oneof![
+                Just(StarterDistro::Fedora),
+                Just(StarterDistro::Ubuntu),
+                Just(StarterDistro::Arch),
+            ],
+            proptest::option::of(grove.clone()),
+        )
+            .prop_map(|(distro, suggested_name)| {
+                Door::GrovesNew(NewGroveDraft {
+                    distro,
+                    suggested_name,
+                })
+            }),
+        (grove, proptest::option::of(path), any::<bool>(),).prop_map(|(grove, folder, adopted)| {
+            let container = "a".repeat(64);
+            let expect = if adopted {
+                Pin {
+                    grove: None,
+                    container,
+                }
+            } else {
+                Pin {
+                    grove: Some("1".repeat(32)),
+                    container,
+                }
+            };
+            Door::TerminalPinned {
+                grove,
+                expect,
+                folder,
+            }
+        }),
     ]
 }
 

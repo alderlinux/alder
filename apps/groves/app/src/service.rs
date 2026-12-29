@@ -64,8 +64,10 @@ fn of_port(e: &PortError) -> Stop {
 /// A grove that is running, and which container that is.
 #[derive(Debug)]
 pub struct Ready {
-    /// Its container's full id: what the shell is run in.
-    pub container: String,
+    /// The target grove's validated name.
+    pub grove: GroveName,
+    /// Its verified identity pin (including its container's full id).
+    pub pin: Pin,
 }
 
 /// Whether there is a session bus to join: one is never started for a command.
@@ -219,9 +221,7 @@ pub fn start(name: &str, expect: Option<&str>) -> Result<Ready, Stop> {
             format!("{name} is no longer the running grove that was selected"),
         ));
     }
-    Ok(Ready {
-        container: pin.container,
-    })
+    Ok(Ready { grove, pin })
 }
 
 fn unknown(why: &Unknown) -> String {

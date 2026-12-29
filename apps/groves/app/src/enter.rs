@@ -2,11 +2,13 @@
 
 use crate::service;
 use groves_backend::engine::{Exec, Paths};
+use groves_core::entry::validate_folder_path;
 use rustix::termios::{
     OptionalActions, Termios, Winsize, isatty, tcgetattr, tcgetwinsize, tcsetattr,
 };
 use std::io::{Read, Write};
 use std::os::fd::AsFd;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +18,7 @@ use std::time::Duration;
 /// addressed by that container's full id. Nothing is started here and nothing falls back to the
 /// host: a service that cannot be reached, a grove that is not there or was replaced, or a start
 /// that did not end in a running container ends the command with its reason.
-fn ready(name: &str, expect: Option<&str>) -> Result<(Exec, String), ExitCode> {
+fn ready(name: &str, expect: Option<&str>) -> Result<(Exec, service::Ready), ExitCode> {
     let Some(paths) = Paths::from_env() else {
         eprintln!("groves: HOME is not set");
         return Err(ExitCode::from(service::status::USAGE));
@@ -26,7 +28,7 @@ fn ready(name: &str, expect: Option<&str>) -> Result<(Exec, String), ExitCode> {
         eprintln!("groves: {e}");
         ExitCode::from(service::status::FAILED)
     })?;
-    Ok((exec, target.container))
+    Ok((exec, target))
 }
 
 fn size() -> (u16, u16) {
@@ -67,14 +69,34 @@ impl Drop for Raw {
 }
 
 /// A shell in the grove, with this terminal wired through.
-pub fn enter(name: &str, expect: Option<&str>) -> ExitCode {
-    let (engine, container) = match ready(name, expect) {
+pub fn enter(name: &str, expect: Option<&str>, folder: Option<&str>) -> ExitCode {
+    // Reject syntactically invalid explicit folders before touching the bus or starting anything.
+    if let Some(raw) = folder
+        && let Err(e) = validate_folder_path(Path::new(raw))
+    {
+        eprintln!("groves: refusing invalid folder: {e}");
+        return ExitCode::from(service::status::REFUSED);
+    }
+    let (engine, target) = match ready(name, expect) {
         Ok(r) => r,
         Err(code) => return code,
     };
-    let spec = engine.spec(&container, None);
+    let resolved =
+        match engine.resolve_spec(&target.pin, &target.grove, folder.map(Path::new), None) {
+            Ok(r) => r,
+            Err(refusal) => {
+                eprintln!("groves: {refusal}");
+                return ExitCode::from(service::status::REFUSED);
+            }
+        };
+    if let Some(notice) = &resolved.notice {
+        eprintln!("{notice}");
+    }
     let (cols, rows) = size();
-    let session = match engine.client.exec_tty(&container, &spec, cols, rows) {
+    let session = match engine
+        .client
+        .exec_tty(&target.pin.container, &resolved.spec, cols, rows)
+    {
         Ok(s) => Arc::new(s),
         Err(e) => {
             eprintln!("groves: could not enter {name}: {e}");
@@ -150,12 +172,13 @@ pub fn enter(name: &str, expect: Option<&str>) -> ExitCode {
 
 /// A command in the grove: its output here, its exit code as ours.
 pub fn run(name: &str, expect: Option<&str>, command: &[String]) -> ExitCode {
-    let (engine, container) = match ready(name, expect) {
+    let (engine, target) = match ready(name, expect) {
         Ok(r) => r,
         Err(code) => return code,
     };
-    let spec = engine.spec(&container, Some(command.to_vec()));
-    let result = engine.client.exec(&container, &spec, |is_out, bytes| {
+    let container = &target.pin.container;
+    let spec = engine.spec(container, Some(command.to_vec()));
+    let result = engine.client.exec(container, &spec, |is_out, bytes| {
         #[expect(
             clippy::let_underscore_must_use,
             reason = "stdout or stderr closed: nothing to report to"

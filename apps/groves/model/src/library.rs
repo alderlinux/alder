@@ -55,7 +55,7 @@ pub fn image_rows(images: &[ImageSummary], users: &[(String, String)]) -> Vec<Im
             ImageRow {
                 title,
                 reference,
-                size: format::bytes(i.size),
+                size: i.size.map_or_else(|| "—".to_owned(), format::bytes),
                 used_by,
             }
         })
@@ -68,4 +68,40 @@ pub fn image_rows(images: &[ImageSummary], users: &[(String, String)]) -> Vec<Im
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
     });
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omitted_image_size_is_shown_as_dash_never_zero() {
+        let images = [
+            ImageSummary {
+                id: "missing".into(),
+                names: Some(vec!["example.org/a:1".into()]),
+                size: None,
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "zero".into(),
+                names: Some(vec!["example.org/b:1".into()]),
+                size: Some(0),
+                ..ImageSummary::default()
+            },
+            ImageSummary {
+                id: "positive".into(),
+                names: Some(vec!["example.org/c:1".into()]),
+                size: Some(1_000_000),
+                ..ImageSummary::default()
+            },
+        ];
+        let rows = image_rows(&images, &[]);
+        assert_eq!(rows[0].title, "a:1");
+        assert_eq!(rows[0].size, "—");
+        assert_eq!(rows[1].title, "b:1");
+        assert_eq!(rows[1].size, "0 B");
+        assert_eq!(rows[2].title, "c:1");
+        assert_eq!(rows[2].size, "1 MB");
+    }
 }

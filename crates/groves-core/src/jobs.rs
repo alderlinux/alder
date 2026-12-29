@@ -125,7 +125,7 @@ impl Kind {
 /// The identity a request is pinned to: for a managed grove its `GroveId` and the full id of its
 /// container, for an adopted box only the container. It is the text of the `--expect` argument
 /// of the shared Terminal door (`GROVE_ID:CONTAINER_ID`, `adopted:CONTAINER_ID`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Pin {
     /// The grove's identity; `None` for an adopted box.
     pub grove: Option<String>,

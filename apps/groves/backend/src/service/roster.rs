@@ -100,12 +100,15 @@ impl Grove {
     }
 
     /// Take a new observation of the container: a different container or start time drops the
-    /// readings of the old one.
+    /// readings of the old one. Replacing or removing the container invalidates cached disk and
+    /// package-update readings so a replacement never inherits stale counts or timestamps (#1020).
     pub fn observe_container(&mut self, container: Option<ContainerSummary>) {
         let started_at = container.as_ref().map(|c| c.started_at);
         let replaced = self.container.as_ref().map(|c| &c.id) != container.as_ref().map(|c| &c.id);
         if replaced {
             self.disk_rw = None;
+            self.disk_asked = false;
+            self.updates = None;
         }
         if replaced || self.started_at != started_at {
             self.clear_live_readings();
@@ -264,6 +267,26 @@ pub fn note_disk(groves: &mut [Grove], container_id: &str, rw: Option<u64>) {
     }
 }
 
+/// Apply a package-update reading only if the grove still owns `container_id` (#1020).
+///
+/// Late or in-flight replies belonging to a prior container ID are rejected even when the grove's
+/// name and definition ID survive replacement. Returns `Some(previous_count)` when accepted and
+/// `None` when rejected.
+pub fn note_updates(
+    groves: &mut [Grove],
+    id: &GroveId,
+    container_id: &str,
+    updates: Option<u32>,
+    now: Instant,
+) -> Option<Option<u32>> {
+    let g = groves
+        .iter_mut()
+        .find(|g| &g.def.id == id && g.has_container(container_id))?;
+    let before = g.updates.map(|(n, _)| n);
+    g.updates = updates.map(|n| (n, now));
+    Some(before)
+}
+
 /// Remember something that happened to a grove: in memory and, with an engine, in its log.
 pub fn record(groves: &mut [Grove], engine: Option<&Engine>, id: &GroveId, kind: Kind) {
     let at = std::time::SystemTime::now()
@@ -374,15 +397,152 @@ pub fn merge(
             g.clear_live_readings();
         }
     }
-    // Check updates for running groves that were never checked.
+    // Check updates for running groves that were never checked, bound to their current container ID.
     for g in groves.iter().filter(|_| check_updates) {
-        if matches!(g.state, State::Running) && g.updates.is_none() {
-            jobs::check_updates(
-                engine.clone(),
-                sink.clone(),
-                g.def.id.clone(),
-                g.def.name.to_string(),
-            );
+        if matches!(g.state, State::Running)
+            && g.updates.is_none()
+            && let Some(cid) = g
+                .container
+                .as_ref()
+                .filter(|c| !c.id.is_empty())
+                .map(|c| c.id.clone())
+        {
+            jobs::check_updates(engine.clone(), sink.clone(), g.def.id.clone(), cid);
         }
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+    use groves_core::definition::Options;
+    use groves_kernel::{GroveName, ImageRef};
+    use groves_model::reconcile::Observation;
+    use groves_model::view::{Middle, card};
+    use std::time::Duration;
+
+    #[derive(Clone)]
+    struct NullSink;
+    impl Sink for NullSink {
+        fn emit(&self, _: crate::service::Outcome) {}
+    }
+
+    fn def(name: &str) -> Definition {
+        Definition {
+            id: GroveId::parse("0123456789abcdef0123456789abcdef").expect("id"),
+            name: GroveName::parse(name).expect("name"),
+            image: ImageRef::parse("registry.fedoraproject.org/fedora-toolbox:45").expect("image"),
+            options: Options::default(),
+            adopted: false,
+        }
+    }
+
+    fn container(id: &str, state: &str, started_at: i64) -> ContainerSummary {
+        ContainerSummary {
+            id: id.to_owned(),
+            names: vec!["work".to_owned()],
+            state: state.to_owned(),
+            started_at,
+            ..ContainerSummary::default()
+        }
+    }
+
+    fn updates_cell(g: &Grove) -> groves_model::view::Stat {
+        let Middle::Stats(stats) = card(&g.card_input(&[], None, false)).middle else {
+            panic!("expected stats");
+        };
+        stats[3].clone()
+    }
+
+    #[test]
+    fn container_replacement_invalidates_updates_and_rejects_late_replies() {
+        let d = def("work");
+        let id = d.id.clone();
+        let t1 = Instant::now() - Duration::from_secs(60);
+        let t2 = Instant::now();
+        let mut groves = vec![Grove::new(
+            d.clone(),
+            Some(container("cid-old", "running", 10)),
+        )];
+
+        // Record an actual positive reading on cid-old.
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-old", Some(7), t1),
+            Some(None)
+        );
+        assert_eq!(groves[0].updates, Some((7, t1)));
+        assert_eq!(updates_cell(&groves[0]).value, "7 available");
+
+        // Record an actual 0 updates reading on cid-old (distinct from None / not checked).
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-old", Some(0), t1),
+            Some(Some(7))
+        );
+        assert_eq!(groves[0].updates, Some((0, t1)));
+        assert_eq!(updates_cell(&groves[0]).value, "Up to date");
+
+        // Stopping/restarting the SAME container preserves the reading.
+        groves[0].observe_container(Some(container("cid-old", "exited", 10)));
+        assert_eq!(groves[0].updates, Some((0, t1)));
+        groves[0].observe_container(Some(container("cid-old", "running", 20)));
+        assert_eq!(groves[0].updates, Some((0, t1)));
+
+        // Replace container under the SAME name and definition ID: both count and timestamp clear.
+        merge(
+            &mut groves,
+            Reconciled {
+                groves: vec![Observation {
+                    def: d.clone(),
+                    container: Some(container("cid-new", "running", 30)),
+                }],
+                skipped: Vec::new(),
+            },
+            None,
+            false,
+            &NullSink,
+        );
+        assert_eq!(groves[0].updates, None);
+        assert_eq!(updates_cell(&groves[0]).value, "Not checked");
+
+        // A delayed/in-flight reply from cid-old is rejected cleanly.
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-old", Some(12), t2),
+            None
+        );
+        assert_eq!(groves[0].updates, None);
+        assert_eq!(updates_cell(&groves[0]).value, "Not checked");
+
+        // Empty container ID is never accepted.
+        assert_eq!(note_updates(&mut groves, &id, "", Some(4), t2), None);
+        assert_eq!(groves[0].updates, None);
+
+        // New container receives its own 0 updates reading.
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-new", Some(0), t2),
+            Some(None)
+        );
+        assert_eq!(groves[0].updates, Some((0, t2)));
+        assert_eq!(updates_cell(&groves[0]).value, "Up to date");
+
+        // A very late reply from cid-old does not overwrite cid-new's 0 reading.
+        assert_eq!(note_updates(&mut groves, &id, "cid-old", Some(9), t2), None);
+        assert_eq!(groves[0].updates, Some((0, t2)));
+
+        // An explicit None reading (unknown package manager) clears the reading to None.
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-new", None, t2),
+            Some(Some(0))
+        );
+        assert_eq!(groves[0].updates, None);
+        assert_eq!(updates_cell(&groves[0]).value, "Not checked");
+
+        // Removing the container clears updates and rejects late replies.
+        assert_eq!(
+            note_updates(&mut groves, &id, "cid-new", Some(3), t2),
+            Some(None)
+        );
+        groves[0].observe_container(None);
+        assert_eq!(groves[0].updates, None);
+        assert_eq!(note_updates(&mut groves, &id, "cid-new", Some(3), t2), None);
     }
 }

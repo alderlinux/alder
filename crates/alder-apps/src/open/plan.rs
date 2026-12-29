@@ -1,5 +1,6 @@
 use alder_domain::AppId;
 use core::fmt;
+use groves_core::entry::EntryRequest;
 use groves_core::kernel::GroveName;
 use groves_core::launch::vscode_folder_uri;
 use groves_core::location::Location;
@@ -245,7 +246,11 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             Target::Path(p) if p.location.grove() == Some(g) => {}
             Target::Path(_) => return Err(Refused::PathOutsidePlace),
             Target::Grove(t) if t == g => {}
-            Target::Url(_) | Target::App(_) | Target::Settings(_) | Target::Grove(_) => {
+            Target::Url(_)
+            | Target::App(_)
+            | Target::Settings(_)
+            | Target::Grove(_)
+            | Target::NewGrove(_) => {
                 return Err(Refused::TargetMismatch);
             }
         }
@@ -269,7 +274,7 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                     }
                 }
                 Target::App(_) => Launch::Activate(app.clone()),
-                Target::Url(_) | Target::Grove(_) | Target::Settings(_) => {
+                Target::Url(_) | Target::Grove(_) | Target::NewGrove(_) | Target::Settings(_) => {
                     return Err(Refused::TargetMismatch);
                 }
             }
@@ -283,18 +288,20 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                     folder: Some(folder.seen),
                 })
             } else {
-                let argv = match &offer.place {
-                    Place::Host => Vec::new(),
-                    Place::Grove(g) => vec![
-                        "groves".to_owned(),
-                        "enter".to_owned(),
-                        g.as_str().to_owned(),
-                    ],
+                let (argv, cwd) = match &offer.place {
+                    Place::Host => (Vec::new(), Some(folder.host)),
+                    Place::Grove(g) => {
+                        let argv = EntryRequest::new(g.clone())
+                            .with_folder(folder.seen)
+                            .to_command_argv()
+                            .map_err(|_| Refused::PathOutsidePlace)?;
+                        (argv, None)
+                    }
                 };
                 Launch::RunInTerminal {
                     terminal,
                     argv,
-                    cwd: Some(folder.host),
+                    cwd,
                 }
             }
         }
@@ -328,6 +335,7 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             | Target::Url(_)
             | Target::App(_)
             | Target::Grove(_)
+            | Target::NewGrove(_)
             | Target::Settings(_) => return Err(Refused::TargetMismatch),
         },
         What::Role(Role::Files) => match &offer.target {
@@ -335,7 +343,11 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                 app_for(Role::Files)?;
                 Launch::ShowItems(vec![p.path.clone()])
             }
-            Target::Url(_) | Target::App(_) | Target::Grove(_) | Target::Settings(_) => {
+            Target::Url(_)
+            | Target::App(_)
+            | Target::Grove(_)
+            | Target::NewGrove(_)
+            | Target::Settings(_) => {
                 return Err(Refused::TargetMismatch);
             }
         },
@@ -343,6 +355,10 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
             Target::Grove(g) => {
                 app_for(Role::Groves)?;
                 Launch::Door(Door::Groves(g.clone()))
+            }
+            Target::NewGrove(draft) => {
+                app_for(Role::Groves)?;
+                Launch::Door(Door::GrovesNew(draft.clone()))
             }
             Target::Path(_) | Target::Url(_) | Target::App(_) | Target::Settings(_) => {
                 return Err(Refused::TargetMismatch);
@@ -357,7 +373,7 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                 app_for(Role::Monitor)?;
                 Launch::Door(Door::Monitor(MonitorDoor::App(a.clone())))
             }
-            Target::Path(_) | Target::Url(_) | Target::Settings(_) => {
+            Target::Path(_) | Target::Url(_) | Target::NewGrove(_) | Target::Settings(_) => {
                 return Err(Refused::TargetMismatch);
             }
         },
@@ -366,7 +382,11 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                 app_for(Role::Settings)?;
                 Launch::Door(Door::Settings(page.clone()))
             }
-            Target::Path(_) | Target::Url(_) | Target::App(_) | Target::Grove(_) => {
+            Target::Path(_)
+            | Target::Url(_)
+            | Target::App(_)
+            | Target::Grove(_)
+            | Target::NewGrove(_) => {
                 return Err(Refused::TargetMismatch);
             }
         },
@@ -375,7 +395,11 @@ pub fn plan(offer: &Offer, snap: &Snapshot, groves: &[GroveInfo]) -> Result<Vec<
                 app_for(Role::Browser)?;
                 Launch::OpenUrl(u.clone())
             }
-            Target::Path(_) | Target::App(_) | Target::Grove(_) | Target::Settings(_) => {
+            Target::Path(_)
+            | Target::App(_)
+            | Target::Grove(_)
+            | Target::NewGrove(_)
+            | Target::Settings(_) => {
                 return Err(Refused::TargetMismatch);
             }
         },
