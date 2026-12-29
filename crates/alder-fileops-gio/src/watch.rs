@@ -54,6 +54,8 @@ struct Stop {
 
 impl Drop for Stop {
     fn drop(&mut self) {
+        let ml = self.main_loop.clone();
+        self.main_loop.context().invoke(move || ml.quit());
         self.main_loop.quit();
         if let Some(handle) = self.slot.take()
             && handle.thread().id() != std::thread::current().id()

@@ -68,6 +68,8 @@ struct Stop {
 
 impl Drop for Stop {
     fn drop(&mut self) {
+        let ml = self.main_loop.clone();
+        self.main_loop.context().invoke(move || ml.quit());
         self.main_loop.quit();
         if let Some(handle) = self.slot.take()
             && handle.thread().id() != std::thread::current().id()
@@ -135,9 +137,11 @@ pub(crate) fn watch(store: &Store, schema: &Schema) -> Subscription {
             }));
             // Watch first, then read: what changed in between is delivered.
             refresh(&w);
-            if ready_tx.send(()).is_err() {
-                return;
-            }
+            // Report readiness from inside the loop, so a guard dropped at once finds it running
+            // and never misses `MainLoop::quit()` before `MainLoop::run()` starts.
+            context.invoke(move || {
+                let _ = ready_tx.send(());
+            });
             main_loop.run();
         });
         if outcome.is_err() {
