@@ -39,7 +39,7 @@ struct Revision {
 }
 
 struct Rows {
-    preview: Option<Page>,
+    preview: Option<Rc<Page>>,
     outline: Outline,
     buttons: BTreeMap<Caret, gtk::Button>,
     selected: Option<Caret>,
@@ -233,13 +233,14 @@ impl OutlinePane {
                 return glib::ControlFlow::Continue;
             }
             pane.timer.take();
-            if let Some(active) = pane.active.borrow().as_ref()
+            let active = pane.active.borrow().clone();
+            if let Some(active) = active
                 && let Some(view) = active.view.upgrade()
             {
                 let buffer = view.buffer();
                 let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
                 pane.running.set(true);
-                let revision = Rc::downgrade(active);
+                let revision = Rc::downgrade(&active);
                 let weak = weak.clone();
                 let preview =
                     active.strip.language == Language::Markdown && pane.preview.toggle.is_active();
@@ -346,7 +347,7 @@ impl OutlinePane {
         self.footer.set_label(outline.footer.as_str());
         self.footer.set_visible(!outline.footer.as_str().is_empty());
         revision.rows.replace(Some(Rows {
-            preview,
+            preview: preview.map(Rc::new),
             outline,
             buttons,
             selected: None,
@@ -355,29 +356,39 @@ impl OutlinePane {
     }
 
     pub fn follow(&self, caret: Caret) {
-        let active = self.active.borrow();
-        let Some(revision) = active.as_ref() else {
+        let Some(revision) = self.active.borrow().clone() else {
             return;
         };
         revision.caret.set(caret);
-        let mut rendered = revision.rows.borrow_mut();
-        let Some(rows) = rendered.as_mut() else {
-            return;
+        let (preview, changed) = {
+            let mut rendered = revision.rows.borrow_mut();
+            let Some(rows) = rendered.as_mut() else {
+                return;
+            };
+            let preview = rows.preview.clone();
+            let selected = rows.outline.current(caret);
+            let changed = if rows.selected == selected {
+                None
+            } else {
+                let old = rows.selected.and_then(|n| rows.buttons.get(&n).cloned());
+                rows.selected = selected;
+                let next = selected.and_then(|n| rows.buttons.get(&n).cloned());
+                Some((old, next))
+            };
+            (preview, changed)
         };
-        if let Some(page) = &rows.preview {
+        if let Some(page) = &preview {
             page.follow(caret.line);
         }
-        let selected = rows.outline.current(caret);
-        if rows.selected == selected {
+        let Some((old, button)) = changed else {
             return;
-        }
-        if let Some(old) = rows.selected.and_then(|n| rows.buttons.get(&n)) {
+        };
+        if let Some(old) = old {
             old.remove_css_class("on");
             old.update_state(&[gtk::accessible::State::Selected(Some(false))]);
         }
-        rows.selected = selected;
         self.guides.queue_draw();
-        if let Some(button) = selected.and_then(|n| rows.buttons.get(&n)) {
+        if let Some(button) = button {
             button.add_css_class("on");
             button.update_state(&[gtk::accessible::State::Selected(Some(true))]);
             let viewport = self.viewport.downgrade();

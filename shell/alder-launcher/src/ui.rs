@@ -944,8 +944,9 @@ impl Launcher {
     fn tile(&self, a: &GridApp) -> gtk::FlowBoxChild {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
         b.add_css_class("tile");
-        let img = match self.st.borrow().apps.icons.get(&a.key) {
-            Some(i) => gtk::Image::from_gicon(i),
+        let icon = self.st.borrow().apps.icons.get(&a.key).cloned();
+        let img = match icon {
+            Some(i) => gtk::Image::from_gicon(&i),
             None => no_app_icon(),
         };
         img.set_pixel_size(self.grid_icon);

@@ -29,7 +29,7 @@ use alder_fileops::job::{
     Question, Reply, Request, Streak,
 };
 use alder_fileops::journal::{Journal, UndoError};
-use alder_fileops::{DeletePermit, FsError, JobId, Name, Path, Size, Trash, Tree, Volumes};
+use alder_fileops::{DeletePermit, FsError, JobId, Name, Path, Size, Stamp, Trash, Tree, Volumes};
 use alder_view as view;
 
 mod create;
@@ -762,9 +762,9 @@ pub struct Jobs {
     journal: Journal,
     clipboard: Option<(bool, Vec<Path>)>,
     last_text: Option<(String, Timestamp)>,
-    /// The words of the creation (#789) the journal's latest action is, in place of its "Made the
-    /// archive", which is the journal's only wording for something created.
-    made: Option<String>,
+    /// Custom wording for the journal's latest action (a creation, #789, or a single-item
+    /// restore with its destination, #1221), in place of the journal's generic text.
+    custom_toast: Option<String>,
     /// Jobs whose drive or folder went away, shown in the popover until dismissed (#790).
     lost: Vec<Lost>,
 }
@@ -979,7 +979,7 @@ impl Jobs {
             self.journal.record_job(&outcome.done);
             let undoable = self.journal.latest().cloned() != before;
             if undoable {
-                self.made = None;
+                self.custom_toast = None;
             }
             if undoable && let Ok(Some(toast)) = self.journal.toast() {
                 self.last_text = Some((toast.text.as_str().to_owned(), now));
@@ -998,7 +998,7 @@ impl Jobs {
         settled
     }
 
-    /// Takes back the latest Trash, rename or move. A refusal changes nothing (F8).
+    /// Takes back the latest Trash, Restore, rename or move. A refusal changes nothing (F8).
     ///
     /// # Errors
     /// [`UndoError`].
@@ -1007,7 +1007,30 @@ impl Jobs {
         // The action now on top happened at a time the journal does not keep: no age, rather than
         // an invented one (it once read "20808 days ago", the epoch).
         self.last_text = None;
+        self.custom_toast = None;
         Ok(n)
+    }
+
+    /// Records items restored from the Trash (#1221) so Undo moves them back to the Trash, and
+    /// returns the toast with its Undo button. When `text` is `Some`, it overrides the journal's
+    /// generic wording for this action. Nothing is recorded if `restored` is empty.
+    ///
+    /// # Errors
+    /// Only a malformed label.
+    pub fn record_restore(
+        &mut self,
+        restored: &[(Path, Stamp)],
+        text: Option<String>,
+        now: Timestamp,
+    ) -> Result<Option<view::Toast>, view::ViewError> {
+        if restored.is_empty() {
+            return Ok(None);
+        }
+        self.journal.record_restore(restored);
+        self.custom_toast = text;
+        let toast = self.latest_toast()?;
+        self.last_text = toast.as_ref().map(|t| (t.text.as_str().to_owned(), now));
+        Ok(toast)
     }
 
     /// What Undo would take back, if anything (the toast after a job).
@@ -1018,14 +1041,15 @@ impl Jobs {
         self.latest_toast()
     }
 
-    /// The journal's toast, with the words of a creation (#789) where the journal only has "Made
-    /// the archive".
+    /// The journal's toast, with any custom wording for the latest creation (#789) or restore
+    /// (#1221).
     fn latest_toast(&self) -> Result<Option<view::Toast>, view::ViewError> {
         let mut latest = self.journal.toast()?;
-        if let (Some(toast), Some(words)) = (latest.as_mut(), &self.made)
-            && toast.text.as_str() == "Made the archive"
-        {
+        if let (Some(toast), Some(words)) = (latest.as_mut(), &self.custom_toast) {
             toast.text = view::Text::new(words.as_str());
+            if let Some(undo) = toast.undo.as_mut() {
+                undo.label = view::Label::new(format!("Undo: {words}"))?;
+            }
         }
         Ok(latest)
     }
@@ -1051,13 +1075,18 @@ impl Jobs {
         if fs.stat(&to).is_ok() {
             return Err(RenameRefusal::Taken(name));
         }
-        self.journal.rename(fs, from, &to).map(|_| ()).map_err(|e| {
-            if matches!(e, FsError::Exists(_)) {
-                RenameRefusal::Taken(name)
-            } else {
-                RenameRefusal::Failed(e)
-            }
-        })
+        self.journal
+            .rename(fs, from, &to)
+            .map(|_| {
+                self.custom_toast = None;
+            })
+            .map_err(|e| {
+                if matches!(e, FsError::Exists(_)) {
+                    RenameRefusal::Taken(name)
+                } else {
+                    RenameRefusal::Failed(e)
+                }
+            })
     }
 }
 

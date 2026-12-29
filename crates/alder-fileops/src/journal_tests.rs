@@ -460,4 +460,208 @@ proptest! {
         }
         prop_assert_eq!(world(&fs), before);
     }
+
+    /// F8 for Restore from Trash (#1221): restoring items and recording them makes Undo move
+    /// every item back to the Trash, restoring the pre-restore filesystem and Trash count.
+    #[test]
+    fn f8_restore_undo_is_inverse(
+        names in proptest::collection::btree_set("[a-c]", 1..4),
+        pick in proptest::collection::vec(any::<bool>(), 5),
+    ) {
+        let names: Vec<String> = names.into_iter().collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut fs = fixture(&refs);
+        let original = world(&fs);
+        let chosen: Vec<String> = names
+            .iter()
+            .zip(pick.iter().cycle())
+            .filter(|(_, keep)| **keep)
+            .map(|(n, _)| format!("/w/{n}"))
+            .collect();
+        let chosen = if chosen.is_empty() {
+            vec![format!("/w/{}", names[0])]
+        } else {
+            chosen
+        };
+        let mut trashed_ids = Vec::new();
+        for path in &chosen {
+            trashed_ids.push(fs.trash(&p(path)).unwrap().id);
+        }
+        let before_restore = world(&fs);
+        let trash_before = trash_count(&fs);
+
+        let mut restored = Vec::new();
+        for id in trashed_ids {
+            let path = fs.restore(id).unwrap();
+            let stamp = fs.stat(&path).unwrap().stamp;
+            restored.push((path, stamp));
+        }
+        let mut journal = Journal::new();
+        journal.record_restore(&restored);
+        prop_assert_eq!(world(&fs), original);
+        prop_assert_eq!(trash_count(&fs), 0);
+
+        prop_assert_eq!(journal.undo(&mut fs), Ok(restored.len()));
+        prop_assert_eq!(world(&fs), before_restore);
+        prop_assert_eq!(trash_count(&fs), trash_before);
+        prop_assert!(journal.is_empty());
+    }
+
+    /// F8 refusal half for Restore from Trash (#1221): if any restored entry was modified,
+    /// removed, or replaced before Undo, Undo refuses and changes nothing.
+    #[test]
+    fn f8_restore_refused_undo_changes_nothing(
+        names in proptest::collection::btree_set("[a-c]", 2..4),
+        tamper in 0u8..4,
+    ) {
+        let names: Vec<String> = names.into_iter().collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut fs = fixture(&refs);
+        let mut trashed_ids = Vec::new();
+        for name in &names {
+            trashed_ids.push(fs.trash(&p(&format!("/w/{name}"))).unwrap().id);
+        }
+        let mut restored = Vec::new();
+        for id in trashed_ids {
+            let path = fs.restore(id).unwrap();
+            let stamp = fs.stat(&path).unwrap().stamp;
+            restored.push((path, stamp));
+        }
+        let mut journal = Journal::new();
+        journal.record_restore(&restored);
+
+        // Tamper only with the last restored entry so earlier steps would otherwise succeed.
+        let last = p(&format!("/w/{}", names[names.len() - 1]));
+        match tamper {
+            0 => {
+                fs.set_clock(Mtime::new(900));
+                fs.write(&last, b"edited", WriteMode::Overwrite).unwrap();
+            }
+            1 => {
+                fs.remove(&last).unwrap();
+            }
+            2 => {
+                fs.remove(&last).unwrap();
+                fs.write(&last, b"replaced", WriteMode::CreateNew).unwrap();
+            }
+            _ => {}
+        }
+        let before = world(&fs);
+        let trash_before = trash_count(&fs);
+        let result = journal.undo(&mut fs);
+        if tamper == 3 {
+            prop_assert_eq!(result, Ok(names.len()));
+            prop_assert_eq!(trash_count(&fs), names.len());
+        } else {
+            prop_assert_eq!(result, Err(UndoError::Changed(last)));
+            prop_assert_eq!(world(&fs), before);
+            prop_assert_eq!(trash_count(&fs), trash_before);
+            prop_assert!(!journal.is_empty());
+        }
+    }
+}
+
+#[test]
+fn restore_toast_and_undo() {
+    let mut fs = fixture(&["a", "b"]);
+    let a = fs.trash(&p("/w/a")).unwrap();
+    let b = fs.trash(&p("/w/b")).unwrap();
+    let before_restore = world(&fs);
+
+    // Single item restore: singular toast and round-trip back to Trash.
+    let path_a = fs.restore(a.id).unwrap();
+    let stamp_a = fs.stat(&path_a).unwrap().stamp;
+    let mut journal = Journal::new();
+    journal.record_restore(&[(path_a.clone(), stamp_a)]);
+    let toast = journal.toast().unwrap().unwrap();
+    assert_eq!(toast.text.as_str(), "Restored 1 item");
+    assert_eq!(toast.undo.as_ref().unwrap().id.as_str(), ACTION_UNDO);
+    assert_eq!(trash_count(&fs), 1);
+    assert_eq!(journal.undo(&mut fs), Ok(1));
+    assert_eq!(world(&fs), before_restore);
+    assert_eq!(trash_count(&fs), 2);
+    assert!(journal.is_empty());
+
+    // Multi-item restore: plural toast and both items return to Trash.
+    let items: Vec<TrashId> = fs.items().unwrap().into_iter().map(|i| i.id).collect();
+    let mut restored = Vec::new();
+    for id in items {
+        let path = fs.restore(id).unwrap();
+        let stamp = fs.stat(&path).unwrap().stamp;
+        restored.push((path, stamp));
+    }
+    journal.record_restore(&restored);
+    let toast = journal.toast().unwrap().unwrap();
+    assert_eq!(toast.text.as_str(), "Restored 2 items");
+    assert_eq!(trash_count(&fs), 0);
+    assert_eq!(journal.undo(&mut fs), Ok(2));
+    assert_eq!(world(&fs), before_restore);
+    assert_eq!(trash_count(&fs), 2);
+    let _ = b;
+}
+
+#[test]
+fn restore_undo_refuses_when_modified_missing_or_replaced() {
+    // Edited in place.
+    let mut fs = fixture(&["a"]);
+    let id = fs.trash(&p("/w/a")).unwrap().id;
+    let path = fs.restore(id).unwrap();
+    let stamp = fs.stat(&path).unwrap().stamp;
+    let mut journal = Journal::new();
+    journal.record_restore(&[(path.clone(), stamp)]);
+    fs.set_clock(Mtime::new(500));
+    fs.write(&path, b"edited", WriteMode::Overwrite).unwrap();
+    let before = world(&fs);
+    assert_eq!(journal.undo(&mut fs), Err(UndoError::Changed(path)));
+    assert_eq!(world(&fs), before);
+    assert_eq!(trash_count(&fs), 0);
+    assert!(!journal.is_empty());
+
+    // Missing (removed before Undo).
+    let mut fs = fixture(&["a"]);
+    let id = fs.trash(&p("/w/a")).unwrap().id;
+    let path = fs.restore(id).unwrap();
+    let stamp = fs.stat(&path).unwrap().stamp;
+    let mut journal = Journal::new();
+    journal.record_restore(&[(path.clone(), stamp)]);
+    fs.remove(&path).unwrap();
+    let before = world(&fs);
+    assert_eq!(journal.undo(&mut fs), Err(UndoError::Changed(path)));
+    assert_eq!(world(&fs), before);
+    assert_eq!(trash_count(&fs), 0);
+
+    // Replaced (removed and re-created with same name and bytes, new EntryId).
+    let mut fs = fixture(&["a"]);
+    let id = fs.trash(&p("/w/a")).unwrap().id;
+    let path = fs.restore(id).unwrap();
+    let stamp = fs.stat(&path).unwrap().stamp;
+    let mut journal = Journal::new();
+    journal.record_restore(&[(path.clone(), stamp)]);
+    fs.remove(&path).unwrap();
+    fs.write(&path, b"body 0", WriteMode::CreateNew).unwrap();
+    let before = world(&fs);
+    assert_eq!(journal.undo(&mut fs), Err(UndoError::Changed(path)));
+    assert_eq!(world(&fs), before);
+    assert_eq!(trash_count(&fs), 0);
+}
+
+#[test]
+fn restore_of_folder_and_empty_restore() {
+    let mut fs = MemFs::build()
+        .folder("/w/dir")
+        .file("/w/dir/inside", FileSpec::text("hi"))
+        .finish()
+        .unwrap();
+    let mut journal = Journal::new();
+    journal.record_restore(&[]);
+    assert!(journal.is_empty());
+
+    let item = fs.trash(&p("/w/dir")).unwrap();
+    let before_restore = world(&fs);
+    let path = fs.restore(item.id).unwrap();
+    let stamp = fs.stat(&path).unwrap().stamp;
+    journal.record_restore(&[(path, stamp)]);
+    assert_eq!(journal.undo(&mut fs), Ok(1));
+    assert_eq!(world(&fs), before_restore);
+    assert_eq!(trash_count(&fs), 1);
 }

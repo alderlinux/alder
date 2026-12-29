@@ -8,6 +8,7 @@ mod icons;
 mod logging;
 mod permit;
 mod plants;
+mod refcell;
 mod shot;
 mod spawn;
 mod taste;
@@ -66,10 +67,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         return run_logging(flags);
     }
+    if let Some((cmd, flags)) = args.split_first()
+        && cmd == "refcell"
+    {
+        return run_refcell(flags);
+    }
     let self_check = match args.as_slice() {
         [cmd] if cmd == "graph" => false,
         [cmd, flag] if cmd == "graph" && flag == "--self-check" => true,
-        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
+        _ => return Err("usage: cargo xtask graph [--self-check] | cargo xtask affected --base <ref> | cargo xtask claims | cargo xtask icons [--self-check] | cargo xtask taste tokens | logging [--deny] | spawn [--deny] | refcell [--deny] [--all] | config-defaults [--check] | config-docs [--check] | cargo xtask shot --out <png> --size <WxH> -- <program>".into()),
     };
     let output = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args([
@@ -159,6 +165,34 @@ fn run_spawn(flags: &[String]) -> Result<(), Box<dyn Error>> {
     }
     if deny && !sites.is_empty() {
         return Err("a crate that is not in rings.toml [spawn] starts a process".into());
+    }
+    Ok(())
+}
+
+/// Reports where `RefCell::borrow()` / `borrow_mut()` lives across an `if let` / `while let` /
+/// `for` scrutinee over a non-trivial body (#1486).
+fn run_refcell(flags: &[String]) -> Result<(), Box<dyn Error>> {
+    let mut deny = false;
+    let mut all = false;
+    for flag in flags {
+        match flag.as_str() {
+            "--deny" => deny = true,
+            "--all" => all = true,
+            _ => return Err("usage: cargo xtask refcell [--deny] [--all]".into()),
+        }
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let sites = refcell::find(&fs::canonicalize(root)?, all)?;
+    for site in &sites {
+        println!("{}:{}: {}", site.file, site.line, site.text);
+    }
+    println!(
+        "{} scrutinee RefCell borrow site(s){}",
+        sites.len(),
+        if deny { "" } else { "; reporting only" }
+    );
+    if deny && !sites.is_empty() {
+        return Err("RefCell borrow held across scrutinee body".into());
     }
     Ok(())
 }

@@ -169,7 +169,7 @@ impl Jobs {
                 .ok_or(FsError::Io)?,
         );
         self.last_text = None;
-        self.made = Some(text.clone());
+        self.custom_toast = Some(text.clone());
         Ok(Created {
             path,
             make,

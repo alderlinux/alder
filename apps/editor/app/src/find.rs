@@ -237,12 +237,13 @@ impl Find {
         self.replacement.connect_changed(move |_| {
             // A replacement error belongs to the previous input, not the query.
             // Restore the native count without restarting or moving the match.
-            if let Some(find) = weak.upgrade()
-                && let Some(search) = find.active.borrow().as_ref()
+            let Some(find) = weak.upgrade() else { return };
+            let search = find.active.borrow().clone();
+            if let Some(search) = search
                 && !search.queued.get()
                 && search.context.occurrences_count() > 0
             {
-                find.update_count(search);
+                find.update_count(&search);
             }
         });
         let weak = Rc::downgrade(self);
@@ -282,9 +283,9 @@ impl Find {
         let weak = Rc::downgrade(self);
         let settings = self.panel.settings();
         let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |settings| {
-            if let Some(find) = weak.upgrade()
-                && let Some(search) = find.active.borrow().as_ref()
-            {
+            let Some(find) = weak.upgrade() else { return };
+            let search = find.active.borrow().clone();
+            if let Some(search) = search {
                 search.style(
                     &find.tokens,
                     settings.is_gtk_application_prefer_dark_theme(),
@@ -302,7 +303,8 @@ impl Find {
         self.panel
             .set_visible(!suspended && self.toggle.is_active());
         self.outline.set_visible(!suspended);
-        if let Some(search) = self.active.borrow().as_ref() {
+        let search = self.active.borrow().clone();
+        if let Some(search) = search {
             search.select.set(false);
             search.context.set_highlight(!suspended);
             if let Some((start, end)) = search.range() {
@@ -350,19 +352,21 @@ impl Find {
         crate::guides::watch_scroll(scroll, &self.outline);
         let weak = Rc::downgrade(self);
         view.buffer().connect_changed(move |buffer| {
-            if let Some(find) = weak.upgrade()
-                && let Some(search) = find.active.borrow().as_ref()
+            let Some(find) = weak.upgrade() else { return };
+            let search = find.active.borrow().clone();
+            if let Some(search) = search
                 && search.buffer.upcast_ref::<gtk::TextBuffer>() == buffer
             {
                 search.select.set(false);
                 search.clear();
-                find.queue(search);
+                find.queue(&search);
             }
         });
         let weak = Rc::downgrade(self);
         view.buffer().connect_cursor_position_notify(move |buffer| {
-            if let Some(find) = weak.upgrade()
-                && let Some(search) = find.active.borrow().as_ref()
+            let Some(find) = weak.upgrade() else { return };
+            let search = find.active.borrow().clone();
+            if let Some(search) = search
                 && search.buffer.upcast_ref::<gtk::TextBuffer>() == buffer
                 && search
                     .current
@@ -370,7 +374,7 @@ impl Find {
                     .is_some_and(|(start, _)| start != buffer.cursor_position())
             {
                 search.clear();
-                find.queue(search);
+                find.queue(&search);
             }
         });
     }

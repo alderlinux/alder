@@ -67,8 +67,9 @@ impl Window {
         let panel = widgets::palette(
             &initial.view,
             move |query| {
-                if let Some(ui) = weak.upgrade()
-                    && let Some(session) = ui.quick.borrow().as_ref()
+                let Some(ui) = weak.upgrade() else { return };
+                let session = ui.quick.borrow().clone();
+                if let Some(session) = session
                     && session.field.text() == query
                 {
                     session.query(&ui, query);
@@ -213,7 +214,8 @@ impl Window {
             if command != model::Command::None {
                 return Err(error.into());
             }
-            if let Some(id) = self.state.borrow().current() {
+            let current = self.state.borrow().current();
+            if let Some(id) = current {
                 self.seeds.borrow_mut().insert(id, text);
             }
             self.render(true);
@@ -304,21 +306,24 @@ impl Session {
     }
 
     fn draw(self: &Rc<Self>, ui: &Rc<Window>) {
-        let results = self.results.borrow();
-        self.message(results.message());
-        let weak = Rc::downgrade(ui);
-        let current = Rc::downgrade(self);
-        let kit = widgets::palette(
-            &results.view,
-            |_| {},
-            |_| {},
-            move |id| {
-                if let (Some(ui), Some(session)) = (weak.upgrade(), current.upgrade()) {
-                    session.choose(&ui, Some(id), Open::Here);
-                }
-            },
-            || {},
-        );
+        let (message, kit) = {
+            let results = self.results.borrow();
+            let weak = Rc::downgrade(ui);
+            let current = Rc::downgrade(self);
+            let kit = widgets::palette(
+                &results.view,
+                |_| {},
+                |_| {},
+                move |id| {
+                    if let (Some(ui), Some(session)) = (weak.upgrade(), current.upgrade()) {
+                        session.choose(&ui, Some(id), Open::Here);
+                    }
+                },
+                || {},
+            );
+            (results.message().to_owned(), kit)
+        };
+        self.message(&message);
         let Some(list) = kit.first_child().and_then(|field| field.next_sibling()) else {
             return;
         };

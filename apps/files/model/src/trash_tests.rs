@@ -438,3 +438,105 @@ fn the_frame_while_the_trash_shows_names_it_in_the_path_and_selects_its_row() ->
     assert_eq!(state.places.trash_count, Some(7));
     Ok(())
 }
+
+#[test]
+fn restore_records_undo_toast_and_undo_moves_items_back_to_trash() -> TestResult {
+    let mut fs = world();
+    let a = fs.trash(&p("/home/test/Documents/a.txt"))?;
+    let b = fs.trash(&p("/home/test/Documents/b.txt"))?;
+    let page = TrashPage::load(&fs, setting(&fs))?;
+    let report = page.restore(&mut fs, &[a.id]);
+    assert_eq!(report.recorded.len(), 1);
+    assert!(fs.stat(&p("/home/test/Documents/a.txt")).is_ok());
+    assert_eq!(fs.count()?, 1);
+
+    let mut jobs = crate::jobs::Jobs::new();
+    let custom = report.toast().map(|(words, _)| words);
+    let toast = jobs
+        .record_restore(&report.recorded, custom, Timestamp::from_millis(1_000))?
+        .ok_or("a toast")?;
+    assert_eq!(toast.text.as_str(), "Restored “a.txt” to ~/Documents/a.txt");
+    assert_eq!(
+        toast.undo.as_ref().map(|a| a.id.as_str()),
+        Some(alder_fileops::journal::ACTION_UNDO)
+    );
+    assert_eq!(jobs.undo(&mut fs).map_err(|e| e.to_string())?, 1);
+    assert!(fs.stat(&p("/home/test/Documents/a.txt")).is_err());
+    assert_eq!(fs.count()?, 2);
+
+    // Restoring both items at once is one Undo that moves both back to Trash.
+    let page = TrashPage::load(&fs, setting(&fs))?;
+    let ids: Vec<TrashId> = page.items().iter().map(|i| i.id).collect();
+    let report = page.restore(&mut fs, &ids);
+    assert_eq!(report.recorded.len(), 2);
+    assert_eq!(fs.count()?, 0);
+    let custom = report.toast().map(|(words, _)| words);
+    let toast = jobs
+        .record_restore(&report.recorded, custom, Timestamp::from_millis(2_000))?
+        .ok_or("a toast")?;
+    assert_eq!(toast.text.as_str(), "Restored 2 items");
+    assert_eq!(
+        toast.undo.as_ref().map(|a| a.id.as_str()),
+        Some(alder_fileops::journal::ACTION_UNDO)
+    );
+    assert_eq!(jobs.undo(&mut fs).map_err(|e| e.to_string())?, 2);
+    assert!(fs.stat(&p("/home/test/Documents/a.txt")).is_err());
+    assert!(fs.stat(&p("/home/test/Documents/b.txt")).is_err());
+    assert_eq!(fs.count()?, 2);
+    let _ = b;
+    Ok(())
+}
+
+#[test]
+fn restore_undo_refuses_when_restored_item_changed() -> TestResult {
+    let mut fs = world();
+    let a = fs.trash(&p("/home/test/Documents/a.txt"))?;
+    let page = TrashPage::load(&fs, setting(&fs))?;
+    let report = page.restore(&mut fs, &[a.id]);
+    let mut jobs = crate::jobs::Jobs::new();
+    jobs.record_restore(&report.recorded, None, Timestamp::from_millis(1_000))?;
+
+    fs.write(
+        &p("/home/test/Documents/a.txt"),
+        b"edited after restore",
+        alder_fileops::WriteMode::Overwrite,
+    )?;
+    assert_eq!(
+        jobs.undo(&mut fs),
+        Err(alder_fileops::journal::UndoError::Changed(p(
+            "/home/test/Documents/a.txt"
+        )))
+    );
+    assert_eq!(
+        fs.read(&p("/home/test/Documents/a.txt"))?,
+        b"edited after restore"
+    );
+    assert_eq!(fs.count()?, 0);
+    Ok(())
+}
+
+#[test]
+fn restore_into_recorded_can_be_undone() -> TestResult {
+    let mut fs = world();
+    let a = fs.trash(&p("/home/test/Documents/a.txt"))?;
+    let _ = fs.trash(&p("/home/test/Documents/b.txt"))?;
+    fs.remove(&p("/home/test/Documents"))?;
+    fs.create_folder(&p("/home/test/Elsewhere"))?;
+    let page = TrashPage::load(&fs, setting(&fs))?;
+    let item = page.restore_into_recorded(&mut fs, a.id, &p("/home/test/Elsewhere"))?;
+    assert_eq!(item.shown, "~/Elsewhere/a.txt");
+    let recorded = item.recorded.ok_or("a recorded stamp")?;
+    let mut jobs = crate::jobs::Jobs::new();
+    let toast = jobs
+        .record_restore(
+            &[recorded],
+            Some(format!("Restored “a.txt” to {}", item.shown)),
+            Timestamp::from_millis(1_000),
+        )?
+        .ok_or("a toast")?;
+    assert_eq!(toast.text.as_str(), "Restored “a.txt” to ~/Elsewhere/a.txt");
+    assert_eq!(jobs.undo(&mut fs).map_err(|e| e.to_string())?, 1);
+    assert!(fs.stat(&p("/home/test/Elsewhere/a.txt")).is_err());
+    assert_eq!(fs.count()?, 2);
+    Ok(())
+}

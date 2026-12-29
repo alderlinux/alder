@@ -289,9 +289,8 @@ fn absolute(path: &std::path::Path) -> Result<PathBuf, String> {
 
 fn present(app: &adw::Application, options: &Options, active: &Session, door: Option<FilesDoor>) {
     if let Some(window) = app.active_window() {
-        if let Some(door) = door
-            && let Some(browser) = active.browser.borrow().upgrade()
-        {
+        let browser = active.browser.borrow().upgrade();
+        if let (Some(door), Some(browser)) = (door, browser) {
             browser.open_door(door);
         }
         window.present();

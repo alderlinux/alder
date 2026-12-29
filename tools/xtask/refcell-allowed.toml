@@ -1,0 +1,24 @@
+# Paths excluded from `cargo xtask refcell` default/deny checks (#1486).
+#
+# Audited crates (`apps/files`, `apps/editor`, `apps/groves/app`, `shell/alder-notifyd`,
+# `shell/alder-wallpaper`, `shell/alder-screenshot`, `shell/alder-launcher/src/main.rs`) have zero
+# findings and are NOT listed here.
+#
+# Entries below are either:
+# 1. Verified non-Clone, non-re-entrant edge handles in audited crates, or
+# 2. Other crates not yet audited (to be audited and removed from this list).
+allowed = [
+    # Verified non-Clone handles (cannot re-enter the RefCell):
+    "apps/groves/backend/src/host/run.rs", # `Served::announce` emits D-Bus signals; `Served` is not Clone
+    "shell/alder-launcher/src/ui.rs", # `KWin::activate` sends a Wayland request; `KWin` is not Clone
+
+    # Crates outside the Wave 4 #1486 audit slice (audit & remove incrementally):
+    "crates/alder-fileops-gio/",
+    "crates/alder-ui/",
+    "services/alder-backupd/",
+    "shell/alder-quick-settings/",
+    "shell/alder-taskbar/",
+    "apps/monitor/",
+    "apps/settings/",
+    "apps/terminal/",
+]

@@ -165,7 +165,7 @@ impl Browser {
         self.toast(&format!("Cannot read the Trash: {reason}."), Tone::Danger);
     }
 
-    fn reload_trash(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
+    pub(super) fn reload_trash(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
         match &self.source {
             #[cfg(feature = "fixture")]
             Source::Sample { .. } => match alder_files_model::fixtures::trash() {
@@ -344,7 +344,8 @@ impl Browser {
         let slot = Rc::new(RefCell::new(Some(ask)));
         let this = self.clone();
         alder_ui::dialogs::present_confirm(&window, &view, move |pressed| {
-            if let Some(ask) = slot.borrow_mut().take()
+            let ask = slot.borrow_mut().take();
+            if let Some(ask) = ask
                 && let Some(purge) = ask.answer(pressed)
             {
                 this.purge(purge);
@@ -391,9 +392,26 @@ impl Browser {
                 this.toast("The restore was interrupted.", Tone::Danger);
                 return;
             };
-            if let Some((words, tone)) = report.toast() {
+            let words_and_tone = report.toast();
+            let custom = report
+                .failed
+                .is_empty()
+                .then(|| words_and_tone.as_ref().map(|(words, _)| words.clone()))
+                .flatten();
+            let undo_toast = this
+                .host
+                .jobs()
+                .record_restore(&report.recorded, custom, crate::jobs::wall())
+                .ok()
+                .flatten();
+            if report.failed.is_empty()
+                && let Some(toast) = undo_toast
+            {
+                this.show_toast(&toast);
+            } else if let Some((words, tone)) = words_and_tone {
                 this.toast(&words, tone);
             }
+            this.sync_jobs();
             let ask = report.ask;
             this.reload_trash(move |this| this.ask_where(ask));
         });
@@ -427,13 +445,28 @@ impl Browser {
             let weak = Rc::downgrade(&this);
             glib::spawn_future_local(async move {
                 let done = gio::spawn_blocking(move || {
-                    page.restore_into(&mut GioFs::new(), id, &folder)
+                    page.restore_into_recorded(&mut GioFs::new(), id, &folder)
                         .map_err(|e| e.to_string())
                 })
                 .await;
                 let Some(this) = weak.upgrade() else { return };
                 match done {
-                    Ok(Ok(to)) => this.toast(&format!("Restored “{name}” to {to}"), Tone::Neutral),
+                    Ok(Ok(item)) => {
+                        let text = format!("Restored “{name}” to {}", item.shown);
+                        let undo_toast = item.recorded.and_then(|entry| {
+                            this.host
+                                .jobs()
+                                .record_restore(&[entry], Some(text.clone()), crate::jobs::wall())
+                                .ok()
+                                .flatten()
+                        });
+                        if let Some(toast) = undo_toast {
+                            this.show_toast(&toast);
+                        } else {
+                            this.toast(&text, Tone::Neutral);
+                        }
+                        this.sync_jobs();
+                    }
                     Ok(Err(reason)) => this.toast(
                         &format!("Could not restore “{name}”: {reason}."),
                         Tone::Danger,

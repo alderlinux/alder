@@ -647,7 +647,8 @@ fn new_grove_sheet(tx: Sender<Msg>, preset: Option<usize>, taken: Vec<String>) -
             let create = create.upgrade()?;
             let name_text = name_row.text().to_string();
             let name = GroveName::parse(&name_text);
-            let image_text = match CURATED.get(*choice.borrow()) {
+            let idx = *choice.borrow();
+            let image_text = match CURATED.get(idx) {
                 Some(d) => d.image.to_owned(),
                 None => other.text().trim().to_owned(),
             };
