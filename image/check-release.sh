@@ -28,7 +28,7 @@ grep -rnE '10\.0\.2\.2|alder:alder|ssh-(ed25519|rsa)|PRIVATE KEY' rootfs \
   && bad "rootfs holds registry, password or key material (lines above)"
 # The release image runs no SSH server by default (#1248): the recipe disables it, and a preset that
 # outranks Fedora's 90-default.preset says so. image/check-services.sh checks the built image.
-grep -vE '^\s*#' Containerfile | grep -qE 'systemctl disable sshd\.service' \
+grep -qE '^[[:space:]]*[^#]*systemctl disable sshd\.service' Containerfile \
   || bad "Containerfile must disable sshd.service in the release image"
 grep -qx 'disable sshd.service' rootfs/usr/lib/systemd/system-preset/00-alder.preset \
   || bad "00-alder.preset must disable sshd.service"

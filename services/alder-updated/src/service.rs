@@ -245,6 +245,13 @@ pub trait ServiceBackend {
     ///
     /// [`ServiceError`] on refusal, missing rollback deployment, or failure.
     fn rollback(&mut self, caller: &Caller) -> Result<(StatusSummary, bool), ServiceError>;
+
+    /// Polkit-gated cancellation of a queued rollback. Returns `(summary, changed)`.
+    ///
+    /// # Errors
+    ///
+    /// [`ServiceError`] on refusal or failure.
+    fn cancel_rollback(&mut self, caller: &Caller) -> Result<(StatusSummary, bool), ServiceError>;
 }
 
 /// Optional diagnostic detail surfaced from the deployment and registry ports.
@@ -431,6 +438,38 @@ where
                 .last_detail
                 .clone()
                 .unwrap_or_else(|| "rollback could not be queued".to_owned());
+            return Err(ServiceError::Failed(msg));
+        }
+        Ok((summary, changed))
+    }
+
+    fn cancel_rollback(&mut self, caller: &Caller) -> Result<(StatusSummary, bool), ServiceError> {
+        self.require_auth(
+            caller,
+            "Authentication is required to cancel the queued system rollback",
+        )?;
+        self.driver.ports_mut().clear_diagnostic();
+        self.last_detail = None;
+        let (before, before_changed) = self.refresh_summary()?;
+        if !before.rollback_queued {
+            return Ok((before, before_changed));
+        }
+        self.driver.ports_mut().roll_back().map_err(|e| {
+            let msg = self
+                .driver
+                .ports()
+                .last_diagnostic()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("rollback cancellation failed: {e:?}"));
+            ServiceError::Failed(msg)
+        })?;
+        self.last_detail = self.driver.ports().last_diagnostic().map(str::to_owned);
+        let (summary, changed) = self.refresh_summary()?;
+        if summary.rollback_queued {
+            let msg = self
+                .last_detail
+                .clone()
+                .unwrap_or_else(|| "queued rollback could not be cancelled".to_owned());
             return Err(ServiceError::Failed(msg));
         }
         Ok((summary, changed))

@@ -31,6 +31,9 @@ pub const XML: &str = r#"<node>
     <method name="Rollback">
       <arg type="s" name="status_json" direction="out"/>
     </method>
+    <method name="CancelRollback">
+      <arg type="s" name="status_json" direction="out"/>
+    </method>
     <signal name="Changed">
       <arg type="s" name="status_json"/>
     </signal>
@@ -144,7 +147,7 @@ fn handle_method(
 ) {
     let result = match method {
         "Status" => backend.borrow_mut().status(),
-        "CheckNow" | "Stage" | "Rollback" => {
+        "CheckNow" | "Stage" | "Rollback" | "CancelRollback" => {
             let Some(caller) = caller_of(conn, sender) else {
                 return_error(
                     inv,
@@ -156,6 +159,7 @@ fn handle_method(
                 "CheckNow" => backend.borrow_mut().check_now(&caller),
                 "Stage" => backend.borrow_mut().stage(&caller),
                 "Rollback" => backend.borrow_mut().rollback(&caller),
+                "CancelRollback" => backend.borrow_mut().cancel_rollback(&caller),
                 _ => unreachable!(),
             }
         }
