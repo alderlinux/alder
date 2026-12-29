@@ -9,6 +9,8 @@
 //! `--page` is the app's door (#481, `alder_apps::door`). The app is single-instance: a second
 //! launch hands its door to the running window, as does the `open` action with the same words.
 
+mod displays;
+mod displays_page;
 mod machine;
 mod pages;
 mod parts;

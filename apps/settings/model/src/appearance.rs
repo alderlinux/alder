@@ -284,11 +284,16 @@ fn banner(
 /// The sentence for one wrong value, and what still works.
 fn mistake(diagnostic: &Diagnostic, config: &Config) -> String {
     match (diagnostic.key.as_deref(), &diagnostic.reason) {
-        (Some("accent"), Reason::UnknownValue { .. }) => format!(
-            "That is not an accent. Accents are {}. The accent stays {} and the rest of the file \
+        (Some("accent"), Reason::UnknownValue { found, .. }) => format!(
+            "\u{201c}{found}\u{201d} is not an accent. Accents are {}. The accent stays {} and the rest of the file \
              applies. Choose one here to mend it.",
             listed(&accents()),
             keys::accent(config),
+        ),
+        (Some(key), Reason::UnknownValue { found, allowed }) => format!(
+            "\u{201c}{found}\u{201d} is not a valid {key}. Valid choices are {}. {} stays as it was and the rest of the file applies.",
+            listed(allowed),
+            capitalised(key),
         ),
         (key, _) => {
             let kept = key.unwrap_or("that setting");

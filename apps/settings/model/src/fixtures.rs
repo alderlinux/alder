@@ -6,6 +6,9 @@ use alder_config::{FakeConfig, Source, SourceInfo};
 use alder_fileops::Path;
 use alder_shell_model::quick::{Battery, Profile};
 
+use crate::displays::{
+    DisplaysEvent, NightLightConfig, NightLightHeard, NightLightLive, NightLightSchedule,
+};
 use crate::power::{PowerEvent, PowerHeard, power_report};
 use crate::sound::{
     Balance, Device, DeviceId, Form, Heard, Loudness, SoundEvent, Stream, StreamId, Transport,
@@ -17,7 +20,7 @@ use crate::updates::{
 use crate::{DiskSpace, Event, FakeSystem, Machine, Page, State, TimeOfDay, report, step};
 
 /// The names [`named`] answers to.
-pub const NAMES: [&str; 15] = [
+pub const NAMES: [&str; 20] = [
     "appearance-light",
     "appearance-dark",
     "appearance-error",
@@ -25,12 +28,17 @@ pub const NAMES: [&str; 15] = [
     "appearance-unreadable",
     "wallpaper",
     "wallpaper-own-dark",
+    "displays",
+    "displays-manual",
     "sound",
     "sound-test",
     "power",
     "power-desktop",
+    "updates-ready",
     "updates-ready-dark",
+    "updates-rollback",
     "updates-up-to-date",
+    "updates-error",
     "about",
     "unwritten-page",
 ];
@@ -225,13 +233,64 @@ pub fn power_desktop() -> State {
     })
 }
 
-/// `05-settings-updates-dark`: Alder 26.12.1 staged and ready for next restart.
-pub fn updates_ready_dark() -> State {
-    let snapshot = UpdatesSnapshot {
+/// Settings → Displays (`#1450`): Night light enabled on Sunset to sunrise schedule.
+pub fn displays() -> State {
+    let heard_nl = NightLightHeard {
+        config: NightLightConfig {
+            enabled: true,
+            schedule: NightLightSchedule::Automatic,
+            temperature: 4500,
+            evening_begin: 1900,
+            morning_begin: 600,
+        },
+        live: Some(NightLightLive {
+            available: true,
+            enabled: true,
+            running: true,
+            inhibited: false,
+            current_temperature: Some(4500),
+        }),
+    };
+    [
+        Event::Select(Page::Displays),
+        Event::Displays(DisplaysEvent::Heard(heard_nl)),
+    ]
+    .into_iter()
+    .fold(appearance_light(), |state, event| step(state, event).0)
+}
+
+/// Settings → Displays (`#1450`): Night light enabled with Manual times and warmer temperature.
+pub fn displays_manual() -> State {
+    let heard_nl = NightLightHeard {
+        config: NightLightConfig {
+            enabled: true,
+            schedule: NightLightSchedule::Manual,
+            temperature: 3200,
+            evening_begin: 1900,
+            morning_begin: 600,
+        },
+        live: Some(NightLightLive {
+            available: true,
+            enabled: true,
+            running: true,
+            inhibited: false,
+            current_temperature: Some(3200),
+        }),
+    };
+    [
+        Event::Select(Page::Displays),
+        Event::Displays(DisplaysEvent::Heard(heard_nl)),
+    ]
+    .into_iter()
+    .fold(appearance_dark(), |state, event| step(state, event).0)
+}
+
+fn ready_updates_snapshot() -> UpdatesSnapshot {
+    UpdatesSnapshot {
         status: StatusKind::Staged {
             version: "26.12.1".to_owned(),
             digest: "sha256:9c4e18f".to_owned(),
-            detail: "Verified 412 MB ostree delta staged in the background. Applies cleanly on your next restart.".to_owned(),
+            detail: "Downloaded and verified in the background. It applies the next time you restart, and a restart takes no longer than usual.".to_owned(),
             highlights: vec![
                 Highlight {
                     icon: "layers".to_owned(),
@@ -240,10 +299,10 @@ pub fn updates_ready_dark() -> State {
                     tag: "materials".to_owned(),
                 },
                 Highlight {
-                    icon: "box".to_owned(),
-                    title: "Live grove telemetry & taskbar ambient indicator".to_owned(),
-                    detail: "See active grove context quietly beside the workspace pager, with inline sparklines in Groves.".to_owned(),
-                    tag: "groves".to_owned(),
+                    icon: "layout-grid".to_owned(),
+                    title: "Workspace overview".to_owned(),
+                    detail: "The pager, or a three-finger swipe, shows every workspace and window at once.".to_owned(),
+                    tag: "desktop".to_owned(),
                 },
             ],
         },
@@ -269,7 +328,7 @@ pub fn updates_ready_dark() -> State {
                 role: DeploymentRole::Previous,
                 version: "26.10.2".to_owned(),
                 digest: "sha256:3e91b04".to_owned(),
-                summary: "Kept fallback so you can return if needed".to_owned(),
+                summary: "Kept so you can go back if something is wrong".to_owned(),
                 meta: "pinned".to_owned(),
                 can_rollback: true,
             },
@@ -287,13 +346,51 @@ pub fn updates_ready_dark() -> State {
                 device: Some("System Firmware 1.14".to_owned()),
             },
         },
-    };
+    }
+}
+
+/// `m2-1-system-updates`: Alder 26.12.1 staged and ready for next restart (light).
+pub fn updates_ready() -> State {
     [
         Event::Select(Page::SystemUpdates),
-        Event::Updates(UpdatesEvent::Snapshot(Box::new(snapshot))),
+        Event::Updates(UpdatesEvent::Snapshot(Box::new(ready_updates_snapshot()))),
+    ]
+    .into_iter()
+    .fold(appearance_light(), |state, event| step(state, event).0)
+}
+
+/// `m2-1-system-updates` (dark): Alder 26.12.1 staged and ready for next restart.
+pub fn updates_ready_dark() -> State {
+    [
+        Event::Select(Page::SystemUpdates),
+        Event::Updates(UpdatesEvent::Snapshot(Box::new(ready_updates_snapshot()))),
     ]
     .into_iter()
     .fold(appearance_dark(), |state, event| step(state, event).0)
+}
+
+/// `#1366`: Rollback to 26.10.2 queued and waiting for next restart, offering Restart now and Cancel.
+pub fn updates_rollback() -> State {
+    let state = updates_ready();
+    [
+        Event::Updates(UpdatesEvent::RequestRollback),
+        Event::Updates(UpdatesEvent::ConfirmRollback),
+        Event::Updates(UpdatesEvent::RollbackQueued),
+    ]
+    .into_iter()
+    .fold(state, |state, event| step(state, event).0)
+}
+
+/// System Updates when the update service could not be reached.
+pub fn updates_error() -> State {
+    [
+        Event::Select(Page::SystemUpdates),
+        Event::Updates(UpdatesEvent::CheckFailed(
+            "Could not reach the update service. Check your connection and try again.".to_owned(),
+        )),
+    ]
+    .into_iter()
+    .fold(appearance_light(), |state, event| step(state, event).0)
 }
 
 /// System Updates when everything is current.
@@ -379,12 +476,17 @@ pub fn named(name: &str) -> Option<State> {
         "appearance-unreadable" => Some(appearance_unreadable()),
         "wallpaper" => Some(wallpaper()),
         "wallpaper-own-dark" => Some(wallpaper_own_dark()),
+        "displays" => Some(displays()),
+        "displays-manual" => Some(displays_manual()),
         "sound" => Some(sound()),
         "sound-test" => Some(sound_test()),
         "power" => Some(power()),
         "power-desktop" => Some(power_desktop()),
+        "updates-ready" => Some(updates_ready()),
         "updates-ready-dark" => Some(updates_ready_dark()),
+        "updates-rollback" => Some(updates_rollback()),
         "updates-up-to-date" => Some(updates_up_to_date()),
+        "updates-error" => Some(updates_error()),
         "about" => Some(about()),
         "unwritten-page" => Some(unwritten_page()),
         _ => None,

@@ -169,7 +169,7 @@ fn settings_launch(page: &str) -> Launch {
         "kcm_networkmanagement" | "network" => Some("network"),
         "kcm_bluetooth" | "bluetooth" => Some("bluetooth"),
         "kcm_powerdevilprofilesconfig" | "power" => Some("power"),
-        "kcm_nightlight" | "nightlight" => Some("nightlight"),
+        "kcm_nightlight" | "nightlight" | "displays" => Some("displays"),
         "kcm_pulseaudio" | "sound" => Some("sound"),
         other => Some(other),
     };
@@ -1044,6 +1044,7 @@ mod tests {
         open_with(&l, "kcm_bluetooth");
         open_with(&l, "kcm_powerdevilprofilesconfig");
         open_with(&l, "kcm_nightlight");
+        open_with(&l, "nightlight");
         open_with(&l, "kcm_pulseaudio");
         open_with(&l, "sound");
         let door = |page| Launch::Door(Door::Settings(SettingsPage::parse(page).unwrap()));
@@ -1054,7 +1055,8 @@ mod tests {
                 door("network"),
                 door("bluetooth"),
                 door("power"),
-                door("nightlight"),
+                door("displays"),
+                door("displays"),
                 door("sound"),
                 door("sound"),
             ]

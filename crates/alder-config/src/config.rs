@@ -53,9 +53,13 @@ impl Diagnostic {
             Reason::Syntax(m) => m.clone(),
             Reason::WrongKind { expected } => format!("{key} must be {expected}"),
             Reason::OutOfRange { min, max } => format!("{key} must be between {min} and {max}"),
-            Reason::UnknownValue { allowed } => {
+            Reason::UnknownValue { found, allowed } => {
                 let shown: Vec<&str> = allowed.iter().take(12).map(String::as_str).collect();
-                format!("{key} is not one of: {}", shown.join(", "))
+                if key.is_empty() {
+                    format!("\"{found}\" is not one of: {}", shown.join(", "))
+                } else {
+                    format!("{key}: \"{found}\" is not one of: {}", shown.join(", "))
+                }
             }
             Reason::UnknownKey { nearest: Some(n) } => {
                 format!("unknown key {key} (did you mean {n}?)")

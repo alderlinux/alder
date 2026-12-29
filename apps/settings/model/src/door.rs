@@ -73,6 +73,11 @@ mod tests {
     #[test]
     fn a_door_opens_the_named_page() {
         assert_eq!(through(State::default(), "sound").page(), Page::Sound);
+        assert_eq!(through(State::default(), "displays").page(), Page::Displays);
+        assert_eq!(
+            through(State::default(), "nightlight").page(),
+            Page::Displays
+        );
     }
 
     #[test]

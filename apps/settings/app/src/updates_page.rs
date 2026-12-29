@@ -104,16 +104,29 @@ fn hero_card(hero: &HeroCard, tokens: &Tokens, send: &Send) -> gtk::Box {
     }
     box_card.append(&copy);
 
-    if let Some(action) = &hero.primary_action {
+    if hero.secondary_action.is_some() || hero.primary_action.is_some() {
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, space(tokens, "2"));
+        actions.set_valign(gtk::Align::Center);
         let send = Rc::clone(send);
         let on_action: Rc<dyn Fn(&ActionId)> = Rc::new(move |id| match id.as_str() {
-            "restart-and-update" => send(Event::Updates(UpdatesEvent::RestartAndUpdate)),
+            "restart-now" | "restart-and-update" => {
+                send(Event::Updates(UpdatesEvent::RestartAndUpdate));
+            }
+            "cancel-rollback" => send(Event::Updates(UpdatesEvent::CancelRollback)),
             "check-now" => send(Event::Updates(UpdatesEvent::CheckNow)),
             _ => {}
         });
-        let btn = widgets::button(action, false, &on_action);
-        btn.set_widget_name(&focus_name(action.id.as_str()));
-        box_card.append(&btn);
+        if let Some(action) = &hero.secondary_action {
+            let btn = widgets::button(action, false, &on_action);
+            btn.set_widget_name(&focus_name(action.id.as_str()));
+            actions.append(&btn);
+        }
+        if let Some(action) = &hero.primary_action {
+            let btn = widgets::button(action, false, &on_action);
+            btn.set_widget_name(&focus_name(action.id.as_str()));
+            actions.append(&btn);
+        }
+        box_card.append(&actions);
     }
 
     box_card
@@ -347,7 +360,7 @@ pub fn build(view: &Updates, tokens: &Tokens, send: &Send) -> gtk::Widget {
         column.append(&list);
     }
 
-    if !view.deployments.is_empty() {
+    if !view.deployments.is_empty() || view.deployments_empty_note.is_some() {
         section_head(
             &column,
             "Versions on this computer",
@@ -355,8 +368,14 @@ pub fn build(view: &Updates, tokens: &Tokens, send: &Send) -> gtk::Widget {
             false,
         );
         let list = card();
-        for dep in &view.deployments {
-            list.append(&deployment_row(dep, tokens, send));
+        if !view.deployments.is_empty() {
+            for dep in &view.deployments {
+                list.append(&deployment_row(dep, tokens, send));
+            }
+        } else if let Some(note) = &view.deployments_empty_note {
+            let line = row(tokens, Some("tight"));
+            line.append(&words(note.as_str(), ""));
+            list.append(&line);
         }
         column.append(&list);
     }

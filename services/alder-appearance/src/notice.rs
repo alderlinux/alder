@@ -161,6 +161,7 @@ mod tests {
             column: 1,
             key: Some("style".into()),
             reason: Reason::UnknownValue {
+                found: "neon".into(),
                 allowed: vec!["light".into(), "dark".into()],
             },
         }
@@ -175,8 +176,9 @@ mod tests {
     fn the_notification_names_the_file_and_the_line() {
         let t = describe("/h/appearance.toml", &[mistake(3), mistake(5)]).expect("a notice");
         assert!(
-            t.body
-                .starts_with("/h/appearance.toml, line 3: style is not one of: light, dark")
+            t.body.starts_with(
+                "/h/appearance.toml, line 3: style: \"neon\" is not one of: light, dark"
+            )
         );
         assert!(t.body.contains("and 1 more"));
     }

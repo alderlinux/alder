@@ -4,6 +4,7 @@ use alder_view::{
     EmptyState, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Trailing, ViewError,
 };
 
+use crate::displays::{self, Displays};
 use crate::power::{self, Power};
 use crate::sound::{self, Sound};
 use crate::updates::{self, Updates};
@@ -52,8 +53,6 @@ pub enum Page {
     Firmware,
     /// About.
     About,
-    /// Night light: a page with no sidebar row, for the door (quick settings' chevron).
-    NightLight,
 }
 
 impl Page {
@@ -88,16 +87,11 @@ impl Page {
     ];
 
     /// The pages with no sidebar row of their own: only the door opens them.
-    pub const UNLISTED: [Self; 1] = [Self::NightLight];
+    pub const UNLISTED: [Self; 0] = [];
 
-    /// The sidebar row that is highlighted while the page is shown. Night light stands under
-    /// Displays until it is drawn (#1450).
+    /// The sidebar row that is highlighted while the page is shown.
     pub const fn row(self) -> Self {
-        if matches!(self, Self::NightLight) {
-            Self::Displays
-        } else {
-            self
-        }
+        self
     }
 
     /// The page's id: the sidebar row's, and the door's name for it.
@@ -126,7 +120,7 @@ impl Page {
             Self::Sharing => Home::Nowhere(
                 "To share a folder meanwhile, use net usershare add in a terminal. Others can reach it on a network marked Home or Work.",
             ),
-            Self::Displays => Home::Module("kcm_kscreen"),
+            Self::Displays => Home::Written,
             Self::Sound => Home::Written,
             Self::Printers => Home::Nowhere(
                 "To add or manage a printer meanwhile, open localhost:631 in a web browser and sign in with your own name and password.",
@@ -149,12 +143,14 @@ impl Page {
             Self::Firmware => Home::Nowhere(
                 "Meanwhile, run fwupdmgr update in a terminal to install what your machine\u{2019}s maker has published.",
             ),
-            Self::NightLight => Home::Module("kcm_nightlight"),
         }
     }
 
-    /// The page with this id.
+    /// The page with this id. `"nightlight"` routes to Displays, where Night light lives (#1450).
     pub fn from_id(id: &str) -> Option<Self> {
+        if id == "nightlight" {
+            return Some(Self::Displays);
+        }
         Self::GROUPS
             .into_iter()
             .flatten()
@@ -185,7 +181,6 @@ impl Page {
             Self::SystemUpdates => ("updates", "System Updates", "refresh-cw"),
             Self::Firmware => ("firmware", "Firmware", "cpu"),
             Self::About => ("about", "About", "info"),
-            Self::NightLight => ("nightlight", "Night light", "moon"),
         }
     }
 }
@@ -222,6 +217,8 @@ pub struct Elsewhere {
 pub enum Body {
     /// The Appearance page.
     Appearance(Box<Appearance>),
+    /// The Displays page (Night light + display arrangement).
+    Displays(Box<Displays>),
     /// The Sound page.
     Sound(Box<Sound>),
     /// The Power page.
@@ -301,6 +298,9 @@ fn body(state: &State) -> Result<Body, ViewError> {
     Ok(match page.home() {
         Home::Written if page == Page::About => {
             Body::About(Box::new(about::view(state.machine.as_ref())?))
+        }
+        Home::Written if page == Page::Displays => {
+            Body::Displays(Box::new(displays::view(&state.displays)?))
         }
         Home::Written if page == Page::Sound => Body::Sound(Box::new(sound::view(&state.sound)?)),
         Home::Written if page == Page::Power => Body::Power(Box::new(power::view(&state.power)?)),
