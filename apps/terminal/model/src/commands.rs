@@ -19,11 +19,12 @@ pub const APP: &str = "app";
 pub const SEARCH: &str = "search";
 
 /// Id, title and chord of every command of the `app` context that has a chord.
-const APP_COMMANDS: [(&str, &str, &str); 15] = [
+const APP_COMMANDS: [(&str, &str, &str); 16] = [
     ("tab.new", "New tab", "Ctrl+Shift+T"),
     ("tab.menu", "New tab options", "Ctrl+Shift+Down"),
     ("tab.host", "New tab in Alder (system)", "Ctrl+Alt+0"),
     ("pane.search", "Search in pane", "Ctrl+Shift+F"),
+    ("pane.links", "Open link in pane", "Ctrl+Shift+O"),
     ("pane.close", "Close pane", "Ctrl+Shift+W"),
     ("pane.split-right", "Split right", "Ctrl+Shift+D"),
     ("pane.split-down", "Split down", "Ctrl+Shift+S"),

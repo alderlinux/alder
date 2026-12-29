@@ -257,6 +257,7 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
     css.push_str(&crate::search::style(tokens)?);
     css.push_str(&crate::gutter::style(tokens)?);
     css.push_str(&crate::paths::style(tokens)?);
+    css.push_str(&crate::links::style(tokens)?);
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&css);
     gtk::style_context_add_provider_for_display(

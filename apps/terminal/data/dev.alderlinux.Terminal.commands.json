@@ -34,6 +34,14 @@
       "title": "Search in pane"
     },
     {
+      "chord": "Ctrl+Shift+O",
+      "context": "app",
+      "enabled": true,
+      "id": "pane.links",
+      "keywords": [],
+      "title": "Open link in pane"
+    },
+    {
       "chord": "Ctrl+Shift+W",
       "context": "app",
       "enabled": true,

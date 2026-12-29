@@ -284,7 +284,8 @@ impl Item {
 
     /// The user chose entry `id` of the menu.
     pub fn menu_click(&self, id: i32) {
-        if let Some(path) = self.data.borrow().menu_path.clone() {
+        let path = self.data.borrow().menu_path.clone();
+        if let Some(path) = path {
             menu::click(&self.conn, &self.key.bus_name, &path, id);
         }
     }

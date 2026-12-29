@@ -59,7 +59,7 @@ struct SoundLink {
     machine: Option<Machine>,
     changes: RefCell<Option<Running>>,
     meter: RefCell<Option<(DeviceId, Running)>>,
-    live: RefCell<Option<sound_page::Live>>,
+    live: RefCell<Option<Rc<sound_page::Live>>>,
     /// A read is already on its way.
     reading: Cell<bool>,
 }
@@ -72,7 +72,8 @@ thread_local! {
 /// Runs `f` on the main loop with the window, if it is still there. Callable from any thread.
 fn on_screen(f: impl FnOnce(&Rc<Screen>) + std::marker::Send + 'static) {
     glib::idle_add_once(move || {
-        if let Some(screen) = SCREEN.with(|s| s.borrow().upgrade()) {
+        let screen = SCREEN.with(|s| s.borrow().upgrade());
+        if let Some(screen) = screen {
             f(&screen);
         }
     });
@@ -287,7 +288,7 @@ impl Screen {
             &content,
         );
         frame.add_css_class("settings");
-        *self.sound.live.borrow_mut() = live;
+        *self.sound.live.borrow_mut() = live.map(Rc::new);
         let had = focused(&self.window);
         self.window.set_content(Some(&frame));
         if self.wallpaper_dialog.borrow().is_none()
@@ -323,7 +324,8 @@ impl Screen {
             && let Some(chooser) = &page.wallpaper.chooser
         {
             let content = pages::wallpaper_dialog(page, chooser, &self.tokens, send);
-            if let Some(dialog) = self.wallpaper_dialog.borrow().clone() {
+            let existing = self.wallpaper_dialog.borrow().clone();
+            if let Some(dialog) = existing {
                 dialog.set_child(Some(&content));
                 if let Some(widget) = had.and_then(|name| find(&content, name)) {
                     widget.grab_focus();
@@ -353,8 +355,11 @@ impl Screen {
             });
             *self.wallpaper_dialog.borrow_mut() = Some(dialog.clone());
             dialog.present(Some(&self.window));
-        } else if let Some(dialog) = self.wallpaper_dialog.borrow_mut().take() {
-            dialog.close();
+        } else {
+            let dialog = self.wallpaper_dialog.borrow_mut().take();
+            if let Some(dialog) = dialog {
+                dialog.close();
+            }
         }
     }
 
@@ -410,30 +415,38 @@ impl Screen {
     }
 
     fn read_power(self: &Rc<Self>) {
-        if let Some(machine) = &self.power
-            && self.state.borrow().page() == Page::Power
-        {
-            let heard = machine.read();
-            if self.state.borrow().power().heard() != Some(&heard) {
-                self.apply(Event::Power(PowerEvent::Heard(heard)));
-            }
+        let Some(machine) = &self.power else {
+            return;
+        };
+        if self.state.borrow().page() != Page::Power {
+            return;
+        }
+        let heard = machine.read();
+        let changed = self.state.borrow().power().heard() != Some(&heard);
+        if changed {
+            self.apply(Event::Power(PowerEvent::Heard(heard)));
         }
     }
 
     fn read_files(self: &Rc<Self>) {
-        if let Some(store) = &self.store
-            && self.state.borrow().page() == Page::Power
-        {
+        let Some(store) = &self.store else {
+            return;
+        };
+        if self.state.borrow().page() == Page::Power {
             self.apply(Event::Power(power_report(store)));
         }
     }
 
     fn show_sound(&self, show: impl FnOnce(&sound_page::Live, &model::sound::Sound)) {
-        if let Some(live) = self.sound.live.borrow().as_ref()
-            && let Ok(view) = model::view(&self.state.borrow())
+        let live = self.sound.live.borrow().clone();
+        let Some(live) = live else {
+            return;
+        };
+        let view = model::view(&self.state.borrow());
+        if let Ok(view) = view
             && let Body::Sound(page) = &view.body
         {
-            show(live, page);
+            show(&live, page);
         }
     }
 
@@ -487,9 +500,10 @@ impl Screen {
                 return;
             };
             screen.sound.reading.set(false);
-            if let Some(machine) = &screen.sound.machine
-                && screen.state.borrow().page() == Page::Sound
-            {
+            let Some(machine) = &screen.sound.machine else {
+                return;
+            };
+            if screen.state.borrow().page() == Page::Sound {
                 let heard = machine.read();
                 screen.apply(Event::Sound(SoundEvent::Heard(heard)));
             }
@@ -769,7 +783,8 @@ impl Screen {
 
 /// Hands the open window an event from outside: a door.
 pub fn deliver(event: Event) {
-    if let Some(screen) = SCREEN.with(|s| s.borrow().upgrade()) {
+    let screen = SCREEN.with(|s| s.borrow().upgrade());
+    if let Some(screen) = screen {
         screen.apply(event);
     }
 }

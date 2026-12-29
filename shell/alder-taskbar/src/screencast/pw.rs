@@ -89,7 +89,8 @@ fn read(node: u32, updates: &Updates, quit: pw::channel::Receiver<()>) -> Result
     let beat = mainloop.loop_().add_timer({
         let (pending, updates) = (pending.clone(), updates.clone());
         move |_| {
-            if let Some(f) = pending.borrow_mut().take() {
+            let frame = pending.borrow_mut().take();
+            if let Some(f) = frame {
                 super::say(&updates, Update::Frame(f));
             }
         }

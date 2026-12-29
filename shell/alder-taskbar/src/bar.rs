@@ -340,13 +340,15 @@ fn task_button(
         tracing::debug!("click {}: {:?}", it.app, action);
         match action {
             ClickAction::Activate(w) => {
-                if let Some(k) = &s.borrow().kwin {
-                    k.activate(w);
+                let kwin = s.borrow().kwin.clone();
+                if let Some(k) = kwin {
+                    k.borrow().activate(w);
                 }
             }
             ClickAction::Minimize(w) => {
-                if let Some(k) = &s.borrow().kwin {
-                    k.minimize(w);
+                let kwin = s.borrow().kwin.clone();
+                if let Some(k) = kwin {
+                    k.borrow().minimize(w);
                 }
             }
             ClickAction::Launch(app) => launch::launch(&app),
@@ -387,8 +389,9 @@ fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gt
                 b.set_valign(gtk::Align::Center);
                 let (id, s) = (e.id, shared.clone());
                 b.connect_clicked(move |_| {
-                    if let Some(k) = &s.borrow().kwin {
-                        k.activate_desktop(id);
+                    let kwin = s.borrow().kwin.clone();
+                    if let Some(k) = kwin {
+                        k.borrow().activate_desktop(id);
                     }
                 });
                 b.upcast()
@@ -405,8 +408,9 @@ fn pager_widgets(entries: &[PagerEntry], names: bool, shared: &Shared) -> Vec<gt
                 b.set_tooltip_text(Some(&e.name));
                 let (id, s) = (e.id, shared.clone());
                 b.connect_clicked(move |_| {
-                    if let Some(k) = &s.borrow().kwin {
-                        k.activate_desktop(id);
+                    let kwin = s.borrow().kwin.clone();
+                    if let Some(k) = kwin {
+                        k.borrow().activate_desktop(id);
                     }
                 });
                 b.upcast()
@@ -655,11 +659,10 @@ fn wire_status(
             let done = coalescer.clone();
             glib::MainContext::default().invoke(move || {
                 done.finish();
-                STATUS_REDRAW.with(|slot| {
-                    if let Some(cb) = slot.borrow().as_ref().and_then(Weak::upgrade) {
-                        cb();
-                    }
-                });
+                let cb = STATUS_REDRAW.with(|slot| slot.borrow().as_ref().and_then(Weak::upgrade));
+                if let Some(cb) = cb {
+                    cb();
+                }
             });
         }
     });

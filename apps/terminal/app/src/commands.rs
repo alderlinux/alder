@@ -86,15 +86,16 @@ impl Commands {
 
     pub(crate) fn dispatch_key(
         &self,
-        key: gdk::Key,
-        mods: gdk::ModifierType,
+        (key, mods): (gdk::Key, gdk::ModifierType),
         numbered: &impl Fn(MenuKey) -> Option<Event>,
         search: &impl Fn(Action) -> bool,
+        links: &impl Fn() -> bool,
         send: &impl Fn(Event) -> bool,
         clip: &impl Fn(Clip) -> bool,
     ) -> bool {
         match self.command(key, mods) {
             Some("pane.search") => search(Action::Open),
+            Some("pane.links") => links(),
             Some("search.close") => search(Action::Close),
             Some("search.next") => search(Action::Next),
             Some("search.previous") => search(Action::Previous),
@@ -109,13 +110,14 @@ impl Commands {
         self,
         numbered: impl Fn(MenuKey) -> Option<Event> + 'static,
         search: impl Fn(Action) -> bool + 'static,
+        links: impl Fn() -> bool + 'static,
         send: impl Fn(Event) -> bool + 'static,
         clip: impl Fn(Clip) -> bool + 'static,
     ) -> gtk::EventControllerKey {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(move |_, key, _, mods| {
-            let handled = self.dispatch_key(key, mods, &numbered, &search, &send, &clip);
+            let handled = self.dispatch_key((key, mods), &numbered, &search, &links, &send, &clip);
             if handled {
                 glib::Propagation::Stop
             } else {
@@ -231,8 +233,7 @@ mod tests {
                 let run = |search_open: bool| {
                     hit.borrow_mut().clear();
                     commands.dispatch_key(
-                        key,
-                        mods,
+                        (key, mods),
                         &numbered,
                         &|action| {
                             if action == Action::Open || search_open {
@@ -241,6 +242,10 @@ mod tests {
                             } else {
                                 false
                             }
+                        },
+                        &|| {
+                            hit.borrow_mut().push("links".into());
+                            true
                         },
                         &|event| {
                             hit.borrow_mut().push(format!("event:{event:?}"));
@@ -272,15 +277,15 @@ mod tests {
                 }
             }
         }
-        assert_eq!(bound_count, 15 + 3 + 9);
+        assert_eq!(bound_count, 16 + 3 + 9);
 
         // Shell/VTE control chords must never be intercepted when search is closed.
         let never_handled = |key, mods| {
             commands.dispatch_key(
-                key,
-                mods,
+                (key, mods),
                 &|_| Some(Event::ChooseHost),
                 &|action| action == Action::Open,
+                &|| true,
                 &|_| true,
                 &|_| true,
             )
@@ -322,6 +327,7 @@ mod tests {
         );
         let searching = [
             "pane.search",
+            "pane.links",
             "edit.copy",
             "edit.paste",
             "search.close",
@@ -346,6 +352,8 @@ mod tests {
         let resolve = |key, mods| Commands::event(commands.command(key, mods)?, |_| None);
         assert_eq!(commands.command(Key::F, both), Some("pane.search"));
         assert_eq!(commands.command(Key::f, ctrl), None);
+        assert_eq!(commands.command(Key::O, both), Some("pane.links"));
+        assert_eq!(commands.command(Key::o, ctrl), None);
         // Ctrl+Shift+C and V are the clipboard; a plain Ctrl+C or Ctrl+V stays the program's.
         assert_eq!(commands.command(Key::C, both), Some("edit.copy"));
         assert_eq!(commands.command(Key::V, both), Some("edit.paste"));

@@ -18,6 +18,16 @@ Item {
     readonly property bool isDark: Math.max(Kirigami.Theme.backgroundColor.r,
         Kirigami.Theme.backgroundColor.g, Kirigami.Theme.backgroundColor.b) < 0.5
     readonly property var c: isDark ? Tokens.dark : Tokens.light
+    // The backdrop, not the card's light/dark theme, selects the backdrop scrim and clock ink
+    // (#988, 19-lock-screen / lock.css).
+    readonly property bool dawnBackdrop: paper.source.toString().indexOf("fen-dawn") !== -1
+    readonly property color backdropScrim: dawnBackdrop ? Tokens.light.scrim : Tokens.dark.scrim
+    readonly property color clockInk: dawnBackdrop
+        ? Tokens.light.brand
+        : (isDark ? c.ink : Tokens.light.paperRaised)
+    readonly property color dateInk: dawnBackdrop
+        ? Tokens.light.brand
+        : (isDark ? c.ink : Tokens.light.paper)
 
     property bool awake: false          // the card is up (any key or pointer move)
     property bool failed: false         // the last attempt was wrong
@@ -125,7 +135,7 @@ Item {
         }
         Rectangle {
             anchors.fill: parent
-            color: ui.c.scrim
+            color: ui.backdropScrim
             opacity: ui.awake ? 1 : 0.5
             Behavior on opacity { NumberAnimation { duration: Tokens.slow } }
         }
@@ -147,7 +157,7 @@ Item {
             font.weight: Font.Normal
             font.variableAxes: ({ "opsz": 144, "SOFT": 60 })
             font.features: ({ "tnum": 1 })
-            color: ui.isDark ? ui.c.ink : Tokens.light.paperRaised
+            color: ui.clockInk
             text: Qt.formatTime(clock.now, "hh:mm")
             style: Text.Outline
             styleColor: "transparent"
@@ -157,7 +167,7 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             font.family: Tokens.ui
             font.pixelSize: Tokens.fsHeading
-            color: ui.isDark ? ui.c.ink2 : Tokens.light.paper
+            color: ui.dateInk
             text: Qt.formatDate(clock.now, "dddd, d MMMM")
         }
     }

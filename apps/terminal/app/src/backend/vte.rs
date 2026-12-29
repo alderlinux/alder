@@ -25,6 +25,74 @@ pub struct Grid {
     pub(crate) ledger: std::rc::Rc<Ledger>,
 }
 
+/// One validated link found in a VTE viewport together with its probe coordinate for revalidation.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LocatedLink {
+    pub(crate) link: alder_terminal_model::links::WebLink,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+/// VTE-native hyperlink (OSC 8) and plain web URL probe bound to one terminal grid.
+#[derive(Clone)]
+pub(crate) struct LinkProbe {
+    terminal: glib::WeakRef<Terminal>,
+    tag: i32,
+}
+
+const MAX_VISIBLE_LINKS: usize = 64;
+
+impl LinkProbe {
+    /// Inspect the cell at widget coordinate `(x, y)`.
+    /// OSC 8 always takes precedence over plain-URL matching so spoofed display text
+    /// cannot override or bypass an OSC 8 target.
+    pub(crate) fn at(&self, x: f64, y: f64) -> Option<alder_terminal_model::links::WebLink> {
+        let term = self.terminal.upgrade()?;
+        if !term.is_mapped() || !term.allows_hyperlink() {
+            return None;
+        }
+        if let Some(uri) = term.check_hyperlink_at(x, y) {
+            return alder_terminal_model::links::recognise_osc8(&uri);
+        }
+        let (text, id) = term.check_match_at(x, y);
+        if id != self.tag {
+            return None;
+        }
+        alder_terminal_model::links::recognise_plain(&text?)
+    }
+
+    /// Scan the currently visible cells for validated web links in reading order,
+    /// deduplicating repeated cells of the same link while preserving a concrete
+    /// coordinate for activation-time revalidation.
+    pub(crate) fn visible(&self) -> Vec<LocatedLink> {
+        let Some(term) = self.terminal.upgrade() else {
+            return Vec::new();
+        };
+        if !term.is_mapped() || !term.allows_hyperlink() {
+            return Vec::new();
+        }
+        let cw = term.char_width().max(1) as f64;
+        let ch = term.char_height().max(1) as f64;
+        let width = f64::from(term.width());
+        let height = f64::from(term.height());
+        let mut found: Vec<LocatedLink> = Vec::new();
+        let mut y = ch * 0.5;
+        while y < height && found.len() < MAX_VISIBLE_LINKS {
+            let mut x = cw * 0.5;
+            while x < width && found.len() < MAX_VISIBLE_LINKS {
+                if let Some(link) = self.at(x, y)
+                    && !found.iter().any(|existing| existing.link == link)
+                {
+                    found.push(LocatedLink { link, x, y });
+                }
+                x += cw;
+            }
+            y += ch;
+        }
+        found
+    }
+}
+
 fn rgba(c: alder_tokens::Rgba) -> gdk::RGBA {
     let [r, g, b, a] = [c.r, c.g, c.b, c.a].map(|v| f32::from(v) / f32::from(u8::MAX));
     gdk::RGBA::new(r, g, b, a)
@@ -114,6 +182,30 @@ impl Grid {
                 text?.into(),
                 term.property::<Option<String>>("current-directory-uri")?,
             ))
+        })
+    }
+
+    /// Match VTE-native OSC 8 hyperlinks and plain `http`/`https` URLs without
+    /// depending on file recognition or OSC 7 working directories (#1010).
+    ///
+    /// OSC 8 cells always take precedence over plain-URL regexes: if an OSC 8 cell
+    /// carries an unsupported or malformed destination (e.g. `file://` or `javascript:`),
+    /// it fails closed and never falls through to matching spoofed display text.
+    pub(crate) fn link_probe<F: Fn() + 'static>(&self, clear: F) -> Result<LinkProbe, String> {
+        let terminal = &self.terminal;
+        terminal.set_allow_hyperlink(true);
+        let flags = vte4::ffi::VTE_REGEX_FLAGS_DEFAULT.unsigned_abs() | PCRE2_MULTILINE;
+        let regex = Regex::for_match(
+            r#"(?i)(?<![\p{L}\p{N}_.:/-])https?://[^\s<>"'`\x00-\x1f\x7f]+"#,
+            flags,
+        )
+        .map_err(|e| e.to_string())?;
+        let tag = terminal.match_add_regex(&regex, 0);
+        terminal.match_set_cursor_name(tag, "pointer");
+        terminal.connect_contents_changed(move |_| clear());
+        Ok(LinkProbe {
+            terminal: terminal.downgrade(),
+            tag,
         })
     }
 

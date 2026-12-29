@@ -13,6 +13,7 @@ pub use command::{CommandError, Exit, HostCommand};
 pub mod fixtures;
 mod grove;
 pub use grove::StartId;
+pub mod links;
 mod menu;
 pub mod paths;
 pub use menu::{MenuGrove, MenuKey};

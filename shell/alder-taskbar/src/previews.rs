@@ -309,8 +309,11 @@ fn arm(shared: &Shared) {
         p.timer = Some(glib::timeout_add_local_once(
             Duration::from_millis(wait),
             move || {
-                if let Some(p) = s.borrow_mut().previews.as_mut() {
-                    p.timer = None;
+                {
+                    let mut a = s.borrow_mut();
+                    if let Some(p) = a.previews.as_mut() {
+                        p.timer = None;
+                    }
                 }
                 send(&s, Event::Tick);
             },
@@ -365,21 +368,21 @@ fn show(shared: &Shared, app: &AppId) {
         let (widget, mut slot) = card_widget(card, &item, shared);
         row.append(&widget);
         // The live stream, asked for now; the stills cover the card until its first frame.
-        let uuid = shared
-            .borrow()
-            .kwin
-            .as_ref()
-            .and_then(|k| k.uuid(card.window).map(str::to_owned));
+        let kwin = shared.borrow().kwin.clone();
+        let uuid = kwin.and_then(|k| k.borrow().uuid(card.window).map(str::to_owned));
         if let Some(uuid) = uuid {
             slot.stream = Some(Stream::open(uuid.trim_matches(['{', '}'])));
             slot.source = Source::Starting { since: now() };
         }
         slots.insert(card.window, slot);
     }
-    if let Some(p) = shared.borrow_mut().previews.as_mut() {
-        p.stop_periodic();
-        p.slots = slots;
-        p.shown = true;
+    {
+        let mut a = shared.borrow_mut();
+        if let Some(p) = a.previews.as_mut() {
+            p.stop_periodic();
+            p.slots = slots;
+            p.shown = true;
+        }
     }
     popover.popup();
     sync_timers(shared);
@@ -415,8 +418,11 @@ pub fn on_windows_changed(shared: &Shared) {
     if let Some(app) = app {
         // The icon buttons were rebuilt: the anchor is a stale widget now.
         let button = bar::button_for(shared, &app);
-        if let Some(p) = shared.borrow_mut().previews.as_mut() {
-            p.anchor = button.map(|b| b.upcast());
+        {
+            let mut a = shared.borrow_mut();
+            if let Some(p) = a.previews.as_mut() {
+                p.anchor = button.map(|b| b.upcast());
+            }
         }
         show(shared, &app);
     }
@@ -426,11 +432,13 @@ fn capture_all(shared: &Shared) {
     let (conn, generation, windows) = {
         let mut a = shared.borrow_mut();
         let uuids: HashMap<WindowId, String> = match (&a.kwin, &a.previews) {
-            (Some(k), Some(p)) => p
-                .slots
-                .keys()
-                .filter_map(|w| k.uuid(*w).map(|u| (*w, u.to_owned())))
-                .collect(),
+            (Some(k), Some(p)) => {
+                let k = k.borrow();
+                p.slots
+                    .keys()
+                    .filter_map(|w| k.uuid(*w).map(|u| (*w, u.to_owned())))
+                    .collect()
+            }
             _ => return,
         };
         let Some(p) = a.previews.as_mut() else { return };
@@ -573,8 +581,9 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     close.set_tooltip_text(Some("Close"));
     let (id, s) = (card.window, shared.clone());
     close.connect_clicked(move |_| {
-        if let Some(k) = &s.borrow().kwin {
-            k.close(id);
+        let kwin = s.borrow().kwin.clone();
+        if let Some(k) = kwin {
+            k.borrow().close(id);
         }
     });
     head.append(&close);
@@ -625,8 +634,9 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
     let click = gtk::GestureClick::new();
     let (id, s) = (card.window, shared.clone());
     click.connect_released(move |_, _, _, _| {
-        if let Some(k) = &s.borrow().kwin {
-            k.activate(id);
+        let kwin = s.borrow().kwin.clone();
+        if let Some(k) = kwin {
+            k.borrow().activate(id);
         }
         send(&s, Event::Click);
     });

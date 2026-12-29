@@ -54,7 +54,7 @@ pub(crate) struct Ledger {
     key: RandomState,
     state: RefCell<Observations>,
     marks: Cell<bool>,
-    refresh: RefCell<Option<Box<dyn Fn()>>>,
+    refresh: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
 impl Ledger {
@@ -93,7 +93,7 @@ impl Ledger {
     }
 
     pub(crate) fn on_change(&self, queue: impl Fn() + 'static) {
-        self.refresh.replace(Some(Box::new(queue)));
+        self.refresh.replace(Some(Rc::new(queue)));
     }
 
     pub(crate) fn marks_enabled(&self) -> bool {
@@ -107,7 +107,8 @@ impl Ledger {
     }
 
     fn changed(&self) {
-        if let Some(queue) = self.refresh.borrow().as_ref() {
+        let queue = self.refresh.borrow().clone();
+        if let Some(queue) = queue {
             queue();
         }
     }

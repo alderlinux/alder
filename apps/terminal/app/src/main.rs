@@ -18,6 +18,7 @@ mod commands;
 mod groves;
 mod gutter;
 mod header;
+mod links;
 mod menu;
 mod panes;
 mod paths;

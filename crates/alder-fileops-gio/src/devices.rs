@@ -440,7 +440,8 @@ impl Devices for GioDevices {
                     if alive.load(Ordering::SeqCst) {
                         GioDevices::refresh(&shared);
                     } else {
-                        for id in held.borrow_mut().drain(..) {
+                        let drained: Vec<_> = held.borrow_mut().drain(..).collect();
+                        for id in drained {
                             m.disconnect(id);
                         }
                     }

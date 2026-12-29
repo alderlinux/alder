@@ -64,6 +64,7 @@ fn the_ids_and_chords_are_the_ones_the_window_already_binds() {
     for (id, chord) in [
         ("tab.new", "Ctrl+Shift+T"),
         ("pane.search", "Ctrl+Shift+F"),
+        ("pane.links", "Ctrl+Shift+O"),
         ("pane.split-right", "Ctrl+Shift+D"),
         ("tab.grove.9", "Ctrl+Alt+9"),
         ("tab.host", "Ctrl+Alt+0"),
@@ -76,7 +77,7 @@ fn the_ids_and_chords_are_the_ones_the_window_already_binds() {
             Some(id)
         );
     }
-    assert_eq!(keys.table().commands().len(), 15 + 3 + 9 + 3);
+    assert_eq!(keys.table().commands().len(), 16 + 3 + 9 + 3);
 }
 
 /// Replacement row 11: a shell's own keys are never taken from the program in the tab.

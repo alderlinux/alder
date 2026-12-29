@@ -27,8 +27,10 @@ pub(crate) struct Window {
     start_dialog: Option<(model::StartId, adw::Dialog)>,
     stack: gtk::Stack,
     search: Option<Rc<Search>>,
+    link_chooser: Option<Rc<crate::links::Chooser>>,
     overlay: gtk::Overlay,
     sessions: BTreeMap<PaneId, Grid>,
+    links: BTreeMap<PaneId, crate::links::PaneLinks>,
     notices: notifications::Notices,
     pages: BTreeMap<model::TabId, crate::panes::Page>,
     send: header::SendEvent,
@@ -102,6 +104,7 @@ fn build(
                 if let Some(driver) = restore.upgrade() {
                     let ui = driver.borrow();
                     if ui.search.is_none()
+                        && ui.link_chooser.is_none()
                         && !ui.header.menu.popover.is_visible()
                         && let Some(target) = ui.focus_target()
                     {
@@ -129,8 +132,10 @@ fn build(
             start_dialog: None,
             stack,
             search: None,
+            link_chooser: None,
             overlay,
             sessions: BTreeMap::new(),
+            links: BTreeMap::new(),
             notices: notifications::Notices::new(app, weak.clone()),
             pages: BTreeMap::new(),
             send,
@@ -178,7 +183,9 @@ fn build(
     let weak = Rc::downgrade(&driver);
     driver.borrow().header.menu.popover.connect_show(move |_| {
         if let Some(driver) = weak.upgrade() {
-            driver.borrow_mut().search = None;
+            let mut ui = driver.borrow_mut();
+            ui.search = None;
+            ui.link_chooser = None;
         }
     });
     // A popover is a separate GTK native; its keys need the same table as the
@@ -193,6 +200,12 @@ fn build(
             .upgrade()
             .is_some_and(|driver| clipboard_action(&driver, clip))
     };
+    let link_weak = Rc::downgrade(&driver);
+    let open_links = move || {
+        link_weak
+            .upgrade()
+            .is_some_and(|driver| links_action(&driver))
+    };
     driver
         .borrow()
         .header
@@ -201,6 +214,7 @@ fn build(
         .add_controller(commands.clone().controller(
             numbered.clone(),
             search.clone(),
+            open_links.clone(),
             move |event| {
                 receiver
                     .upgrade()
@@ -211,6 +225,7 @@ fn build(
     window.add_controller(commands.controller(
         numbered,
         search,
+        open_links,
         move |event| shortcut(&keys, event),
         clip,
     ));
@@ -352,11 +367,11 @@ pub(crate) fn present(
             // Stabilise the entry caret, just as replay does for the VTE cursor.
             window.settings().set_gtk_cursor_blink(false);
         }
-        if options.show_search
-            && search_action(&driver, Action::Open)
-            && let Some(search) = &driver.borrow().search
-        {
-            search.replay(model::fixtures::SEARCH_OPEN);
+        if options.show_search && search_action(&driver, Action::Open) {
+            let search = driver.borrow().search.clone();
+            if let Some(search) = search {
+                search.replay(model::fixtures::SEARCH_OPEN);
+            }
         }
         return Ok(Rc::downgrade(&driver));
     }
@@ -402,15 +417,70 @@ fn clipboard_action(driver: &Rc<RefCell<Window>>, clip: Clip) -> bool {
     true
 }
 
+fn close_links(driver: &Rc<RefCell<Window>>) -> bool {
+    let mut ui = driver.borrow_mut();
+    if ui.link_chooser.take().is_none() {
+        return false;
+    }
+    if let Some(target) = ui.focus_target() {
+        target.grab_focus();
+    }
+    true
+}
+
+fn links_action(driver: &Rc<RefCell<Window>>) -> bool {
+    if driver.borrow().has_dialog() {
+        return false;
+    }
+    let button = driver.borrow().header.menu.button.clone();
+    button.popdown();
+    let (pane, overlay) = {
+        let mut ui = driver.borrow_mut();
+        if ui.link_chooser.take().is_some() {
+            if let Some(target) = ui.focus_target() {
+                target.grab_focus();
+            }
+            return true;
+        }
+        ui.search = None;
+        let Some(pane) = ui.state.focused().and_then(|id| ui.links.get(&id)).cloned() else {
+            return false;
+        };
+        (pane, ui.overlay.clone())
+    };
+    let weak_notice = Rc::downgrade(driver);
+    let weak_close = Rc::downgrade(driver);
+    let chooser = crate::links::Chooser::open(
+        &pane,
+        &overlay,
+        move |msg| {
+            if let Some(driver) = weak_notice.upgrade() {
+                driver.borrow().notice(Text::new(msg));
+            }
+        },
+        move || {
+            if let Some(driver) = weak_close.upgrade() {
+                close_links(&driver);
+            }
+        },
+    );
+    driver.borrow_mut().link_chooser = chooser;
+    true
+}
+
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
     use crate::backend::Direction;
     if driver.borrow().has_dialog() {
         return false;
     }
+    if action == Action::Close && close_links(driver) {
+        return true;
+    }
     if action == Action::Open {
         let button = driver.borrow().header.menu.button.clone();
         button.popdown();
         let mut ui = driver.borrow_mut();
+        ui.link_chooser = None;
         if let Some(search) = &ui.search {
             search.focus();
             return true;
@@ -451,6 +521,7 @@ fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
     if matches!(event, Event::MoveFocus(_)) && !driver.borrow().state.is_split() {
         return false;
     }
+    driver.borrow_mut().link_chooser = None;
     let button = driver.borrow().header.menu.button.clone();
     if matches!(event, Event::ChooseGrove(_)) {
         dispatch(driver, event);
@@ -498,10 +569,11 @@ fn listener(weak: Weak<RefCell<Window>>, id: PaneId) -> Listener {
         // Shell batches are already outside the VTE signal. Consume the
         // corresponding row observation before accepting any other batch.
         if let Report::Mark(mark) = report {
-            if let Some(driver) = weak.upgrade()
-                && driver.borrow().sessions.contains_key(&id)
-            {
-                dispatch(&driver, Event::Mark(id, mark));
+            if let Some(driver) = weak.upgrade() {
+                let alive = driver.borrow().sessions.contains_key(&id);
+                if alive {
+                    dispatch(&driver, Event::Mark(id, mark));
+                }
             }
             return;
         }
@@ -509,10 +581,11 @@ fn listener(weak: Weak<RefCell<Window>>, id: PaneId) -> Listener {
         // report cannot affect a replacement tab, even after a failed spawn.
         let weak = weak.clone();
         glib::idle_add_local_once(move || {
-            if let Some(driver) = weak.upgrade()
-                && driver.borrow().sessions.contains_key(&id)
-            {
-                dispatch(&driver, session_event(id, report));
+            if let Some(driver) = weak.upgrade() {
+                let alive = driver.borrow().sessions.contains_key(&id);
+                if alive {
+                    dispatch(&driver, session_event(id, report));
+                }
             }
         });
     })
@@ -841,6 +914,7 @@ impl Window {
         #[cfg(not(feature = "fixture"))]
         let fixture = false;
         crate::paths::install(&grid, &widget, place, fixture, &self.tokens)?;
+        let pane_links = crate::links::install(&grid, &widget, fixture, &self.tokens)?;
         let send = self.send.clone();
         widget.connect_has_focus_notify(move |widget| {
             if widget.has_focus() {
@@ -856,6 +930,7 @@ impl Window {
                 });
             }
         });
+        self.links.insert(id, pane_links);
         self.sessions.insert(id, grid);
         Ok(())
     }
@@ -935,6 +1010,8 @@ impl Window {
                     self.stack.remove(&page.root);
                 }
                 self.sessions.clear();
+                self.links.clear();
+                self.link_chooser = None;
                 self.waiting.clear();
                 self.notices.retain(|_| false);
                 self.header.show(Vec::new());
@@ -957,6 +1034,7 @@ impl Window {
                 });
                 self.sessions
                     .retain(|id, _| tabs.iter().any(|tab| tab.panes.iter().any(|p| p.id == *id)));
+                self.links.retain(|id, _| self.sessions.contains_key(id));
                 self.waiting.retain(|id, _| self.sessions.contains_key(id));
                 self.notices.retain(|id| self.sessions.contains_key(&id));
                 let mut focus = focus;
@@ -978,7 +1056,11 @@ impl Window {
                         .focused()
                         .is_some_and(|id| !self.waiting.contains_key(&id)),
                 );
-                if focus && self.search.is_none() && !self.header.menu.popover.is_visible() {
+                if focus
+                    && self.search.is_none()
+                    && self.link_chooser.is_none()
+                    && !self.header.menu.popover.is_visible()
+                {
                     self.focus_target()
                         .ok_or("no grid for focused pane")?
                         .grab_focus();
