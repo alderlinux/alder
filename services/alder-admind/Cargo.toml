@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "The privileged helper: owns dev.alderlinux.Admin1 on the system bus, runs as root, and writes one file below /etc or signals one process for a caller polkit has authorised."
+description = "The privileged helper: owns dev.alderlinux.Admin1 on the system bus, runs as root, and signals one process for a caller polkit has authorised."
 
 [package.metadata.tauten]
 tier = "edge"

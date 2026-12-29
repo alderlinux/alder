@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "The privileged helper's contract and logic with no bus and no root: the path rule (admit), the answers and refusals, the ports Admin, Backend, Tree, Processes and Authority with in-memory fakes, the write and signal procedures. No I/O."
+description = "The privileged helper's contract and logic with no bus and no root: the answers and refusals, the ports Admin, Backend, AsyncBackend, Processes, Authority and AsyncAuthority with in-memory fakes, and the signal procedure. No I/O."
 
 [package.metadata.tauten]
 tier = "core"

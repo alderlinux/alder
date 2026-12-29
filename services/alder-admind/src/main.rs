@@ -2,13 +2,12 @@
 //! call and gone thirty seconds after the last.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use alder_admin::{Backend, Service};
+use alder_admin::{AsyncBackend, AsyncService};
 use alder_admin_client::{BUS_NAME, serve};
-use alder_admind::{Polkit, RealProcs, RealTree, TracingJournal};
+use alder_admind::{Polkit, RealProcs, TracingJournal};
 
 /// Without a call for this long, the service has no reason to stay.
 const IDLE_EXIT: Duration = Duration::from_secs(30);
@@ -22,19 +21,11 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
     };
-    let tree = match RealTree::open(Path::new("/etc")) {
-        Ok(t) => t,
-        Err(e) => {
-            tracing::error!("cannot open /etc: {e}");
-            return glib::ExitCode::FAILURE;
-        }
-    };
-    let backend: Rc<RefCell<dyn Backend>> = Rc::new(RefCell::new(Service::new(
-        tree,
+    let backend: Rc<dyn AsyncBackend> = Rc::new(AsyncService::new(
         RealProcs::new("/proc"),
         Polkit::new(system),
         TracingJournal,
-    )));
+    ));
 
     let main_loop = glib::MainLoop::new(None, false);
     let last = Rc::new(Cell::new(Instant::now()));

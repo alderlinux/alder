@@ -3,19 +3,10 @@
 use crate::authority::{FakeAuthority, Verdict};
 use crate::process::{ProcInfo, Processes};
 use crate::service::{Backend, MemJournal, Service};
-use crate::tree::MemTree;
 use crate::{AdminError, Caller, SignalKind};
 
-/// What Editor and Monitor call. The real one is a client of `dev.alderlinux.Admin1`.
+/// What Monitor calls. The real one is a client of `dev.alderlinux.Admin1`.
 pub trait Admin {
-    /// Replaces or creates one regular file strictly below `/etc` with `content` if its SHA-256
-    /// is `expected` (`""`: it must not exist). Returns the SHA-256 now on disk. Asks the person.
-    fn write_file(
-        &mut self,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-    ) -> Result<String, AdminError>;
     /// Sends `signal` to the process with this pid and start time. `false`: there is no such
     /// process, and nothing was sent. Asks the person.
     fn signal(&mut self, pid: u32, start_time: u64, signal: SignalKind)
@@ -115,17 +106,17 @@ impl Processes for MemProcesses {
     }
 }
 
-/// The fake [`Admin`]: the real logic over an in-memory tree and process table, with an authority
+/// The fake [`Admin`]: the real logic over an in-memory process table, with an authority
 /// that says yes or no. Tests arrange and inspect `service`.
 pub struct FakeAdmin {
-    pub service: Service<MemTree, MemProcesses, FakeAuthority, MemJournal>,
+    pub service: Service<MemProcesses, FakeAuthority, MemJournal>,
     pub caller: Caller,
 }
 
 impl FakeAdmin {
-    pub fn new(tree: MemTree, procs: MemProcesses, authority: FakeAuthority) -> Self {
+    pub fn new(procs: MemProcesses, authority: FakeAuthority) -> Self {
         Self {
-            service: Service::new(tree, procs, authority, MemJournal::default()),
+            service: Service::new(procs, authority, MemJournal::default()),
             caller: Caller {
                 bus_name: ":1.1".to_owned(),
                 uid: Some(1000),
@@ -134,27 +125,13 @@ impl FakeAdmin {
         }
     }
 
-    /// An administrator who always says yes, an empty `/etc` and no processes.
+    /// An administrator who always says yes and an empty process table.
     pub fn allowing() -> Self {
-        Self::new(
-            MemTree::new(),
-            MemProcesses::new(999),
-            FakeAuthority::saying(Verdict::Yes),
-        )
+        Self::new(MemProcesses::new(999), FakeAuthority::saying(Verdict::Yes))
     }
 }
 
 impl Admin for FakeAdmin {
-    fn write_file(
-        &mut self,
-        path: &str,
-        expected: &str,
-        content: &[u8],
-    ) -> Result<String, AdminError> {
-        let caller = self.caller.clone();
-        self.service.write_file(&caller, path, expected, content)
-    }
-
     fn signal(
         &mut self,
         pid: u32,

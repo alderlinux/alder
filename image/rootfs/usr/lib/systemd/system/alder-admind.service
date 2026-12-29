@@ -1,0 +1,38 @@
+[Unit]
+Description=Alder administrator helper (dev.alderlinux.Admin1)
+
+[Service]
+Type=dbus
+BusName=dev.alderlinux.Admin1
+ExecStart=/usr/libexec/alder-admind
+# Runs as root, signals one process for a polkit-authorised caller, and nothing else. It exits by
+# itself thirty seconds after the last call.
+User=root
+
+# No network at all (the system bus is a file socket and still works), no home folders, and no
+# writable filesystem paths.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+NoNewPrivileges=yes
+UMask=0077
+
+# Only CAP_KILL is needed, to signal another user's process through pidfd_send_signal.
+CapabilityBoundingSet=CAP_KILL
+AmbientCapabilities=

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "alder-admin's port Admin over dev.alderlinux.Admin1 on the system bus, alder-proc's Signals through SignalProcess, and serve, which exports any Backend at the object (the service's and the tests')."
+description = "alder-admin's port Admin over dev.alderlinux.Admin1 on the system bus, alder-proc's Signals through SignalProcess, and serve, which exports any AsyncBackend at the object (the service's and the tests')."
 
 [package.metadata.tauten]
 tier = "edge"
