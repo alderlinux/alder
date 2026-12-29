@@ -416,6 +416,10 @@ mod derived_tests {
             value(&p, KdeFile::Kxkbrc, "Layout", "Options"),
             "grp:win_space_toggle"
         );
+        assert_eq!(
+            value(&p, KdeFile::Kxkbrc, "Layout", "ResetOldOptions"),
+            "true"
+        );
         let ini = &p
             .files
             .iter()
@@ -438,6 +442,53 @@ mod derived_tests {
                 .iter()
                 .any(|s| s.key == "button-layout" && s.value == "icon:close")
         );
+    }
+
+    /// #1481: KWin ignores `kxkbrc` `[Layout] Options` unless `ResetOldOptions=true` is written.
+    #[test]
+    fn kxkbrc_sets_reset_old_options_for_every_keyboard_switch_value() {
+        let cases = [
+            ("", "grp:alt_shift_toggle"),
+            (
+                "[keyboard]\nswitch = \"alt_shift\"\n",
+                "grp:alt_shift_toggle",
+            ),
+            (
+                "[keyboard]\nswitch = \"ctrl_shift\"\n",
+                "grp:ctrl_shift_toggle",
+            ),
+            (
+                "[keyboard]\nswitch = \"super_space\"\n",
+                "grp:win_space_toggle",
+            ),
+            ("[keyboard]\nswitch = \"caps_lock\"\n", "grp:caps_toggle"),
+            ("[keyboard]\nswitch = \"none\"\n", ""),
+        ];
+        for (toml, expected_option) in cases {
+            let p = plan_of("", "", toml);
+            assert_eq!(
+                value(&p, KdeFile::Kxkbrc, "Layout", "ResetOldOptions"),
+                "true",
+                "missing ResetOldOptions=true for {toml:?}"
+            );
+            assert_eq!(
+                value(&p, KdeFile::Kxkbrc, "Layout", "Options"),
+                expected_option,
+                "unexpected Options for {toml:?}"
+            );
+            let kxkb_writes: Vec<&KeyWrite> = p
+                .keys
+                .iter()
+                .filter(|k| k.file == KdeFile::Kxkbrc)
+                .collect();
+            let rendered = set_keys("", &kxkb_writes);
+            assert!(
+                rendered.contains("[Layout]\n")
+                    && rendered.contains("ResetOldOptions=true\n")
+                    && rendered.contains(&format!("Options={expected_option}\n")),
+                "rendered kxkbrc for {toml:?}:\n{rendered}"
+            );
+        }
     }
 
     #[test]

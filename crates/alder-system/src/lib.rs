@@ -1035,6 +1035,8 @@ pub fn volume() -> Option<Volume> {
     parse_wpctl_volume(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// Sets the default audio output's master volume (`0..=100`), preserving any non-centred
+/// left/right channel balance (#1406).
 pub fn set_volume(percent: u8) {
     sound::queue_default_volume(percent);
 }

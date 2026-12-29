@@ -23,8 +23,9 @@
 //! If the picture cannot be loaded the surface is the paper colour from the tokens, never black.
 
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use alder_config::ConfigStore as _;
 use alder_domain::daylight::{Choice, Mood, Place, Schedule, UnixSecs, place_for_zone};
@@ -36,6 +37,79 @@ use gtk4_layer_shell::{Edge, Layer, LayerShell};
 const DEFAULT_DIR: &str = "/usr/share/backgrounds/alder";
 const CROSSFADE_MS: u32 = 1500;
 const TICK_SECONDS: u32 = 30;
+/// Bounded exponential backoff when decoding or reading a wallpaper fails or times out (#1498).
+const RETRY_DELAYS: [Duration; 5] = [
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+];
+const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Result of reporting a load failure or timeout to [`RetryState`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RetryOutcome {
+    /// The failure belonged to a superseded attempt or target; ignore it.
+    Stale,
+    /// Schedule another attempt under this generation after `delay`.
+    Retry { generation: u64, delay: Duration },
+    /// Every retry in [`RETRY_DELAYS`] has been spent for the current target.
+    Exhausted,
+}
+
+/// Bounded retry state for the currently requested `(epoch, mood)` wallpaper.
+/// Changing the target (source, config, file, or mood) or completing a load resets the attempt
+/// count and advances `generation` so any earlier in-flight decode or timer becomes a no-op.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct RetryState {
+    generation: u64,
+    target: Option<(u32, Mood)>,
+    failures: usize,
+}
+
+impl RetryState {
+    /// Start loading a new `(epoch, mood)` target with a fresh retry budget.
+    fn begin_target(&mut self, epoch: u32, mood: Mood) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.target = Some((epoch, mood));
+        self.failures = 0;
+        self.generation
+    }
+
+    fn is_current(&self, generation: u64, epoch: u32, mood: Mood) -> bool {
+        self.generation == generation && self.target == Some((epoch, mood))
+    }
+
+    /// Accept a decoded texture if `(epoch, mood)` is still the requested target, clearing any
+    /// pending retry timer by advancing `generation`.
+    fn on_success(&mut self, epoch: u32, mood: Mood) -> bool {
+        if self.target != Some((epoch, mood)) {
+            return false;
+        }
+        self.failures = 0;
+        self.generation = self.generation.wrapping_add(1);
+        true
+    }
+
+    /// Record a failed or timed-out attempt for `(generation, epoch, mood)`.
+    fn on_failure(&mut self, generation: u64, epoch: u32, mood: Mood) -> RetryOutcome {
+        if !self.is_current(generation, epoch, mood) {
+            return RetryOutcome::Stale;
+        }
+        if let Some(&delay) = RETRY_DELAYS.get(self.failures) {
+            self.failures = self.failures.saturating_add(1);
+            self.generation = self.generation.wrapping_add(1);
+            RetryOutcome::Retry {
+                generation: self.generation,
+                delay,
+            }
+        } else {
+            self.generation = self.generation.wrapping_add(1);
+            RetryOutcome::Exhausted
+        }
+    }
+}
 
 /// What is drawn: one picture, or the scheduled moods.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,6 +171,8 @@ struct State {
     shown: Cell<Option<Mood>>,
     /// The picture on show, decoded, for a surface that appears later (a monitor plugged in).
     current: RefCell<Option<(u32, Mood, gdk::Texture)>>,
+    /// Bounded retry schedule for the active load target.
+    retry: RefCell<RetryState>,
     /// The zone name the cached place was resolved for.
     zone: RefCell<Option<String>>,
     place: Cell<Option<Place>>,
@@ -162,26 +238,90 @@ impl State {
     fn show(self: &Rc<Self>, mood: Mood) {
         self.shown.set(Some(mood));
         let epoch = self.epoch.get();
+        let generation = self.retry.borrow_mut().begin_target(epoch, mood);
+        self.attempt_load(generation, epoch, mood);
+    }
+
+    fn attempt_load(self: &Rc<Self>, generation: u64, epoch: u32, mood: Mood) {
+        if !self.retry.borrow().is_current(generation, epoch, mood) {
+            return;
+        }
         let file = self.file_for(mood);
         if !file.exists() {
             tracing::warn!("{} does not exist", file.display());
+            self.handle_failure(generation, epoch, mood, &file);
             return;
         }
+        // Guard against slow I/O stalling the decoder indefinitely at session start (#1498).
+        let timeout_slot: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+        let timeout_for_cb = Rc::clone(&timeout_slot);
+        let state_timeout = self.clone();
+        let file_timeout = file.clone();
+        let timeout_id = glib::timeout_add_local_once(LOAD_TIMEOUT, move || {
+            timeout_for_cb.borrow_mut().take();
+            if state_timeout
+                .retry
+                .borrow()
+                .is_current(generation, epoch, mood)
+            {
+                tracing::warn!(
+                    "{}: timed out after {} s",
+                    file_timeout.display(),
+                    LOAD_TIMEOUT.as_secs()
+                );
+                state_timeout.handle_failure(generation, epoch, mood, &file_timeout);
+            }
+        });
+        *timeout_slot.borrow_mut() = Some(timeout_id);
+
         let state = self.clone();
         glib::spawn_future_local(async move {
             let path = file.clone();
             let loaded = gio::spawn_blocking(move || gdk::Texture::from_filename(&path)).await;
+            if let Some(id) = timeout_slot.borrow_mut().take() {
+                id.remove();
+            }
             match loaded {
                 Ok(Ok(texture)) => {
                     // A newer change may have arrived while this one was decoding.
-                    if state.epoch.get() == epoch && state.shown.get() == Some(mood) {
+                    if state.retry.borrow_mut().on_success(epoch, mood) {
                         state.apply(epoch, mood, &texture);
                     }
                 }
-                Ok(Err(e)) => tracing::warn!("{}: {e}", file.display()),
-                Err(_) => tracing::warn!("{}: the decoder stopped", file.display()),
+                Ok(Err(e)) => {
+                    tracing::warn!("{}: {e}", file.display());
+                    state.handle_failure(generation, epoch, mood, &file);
+                }
+                Err(_) => {
+                    tracing::warn!("{}: the decoder stopped", file.display());
+                    state.handle_failure(generation, epoch, mood, &file);
+                }
             }
         });
+    }
+
+    fn handle_failure(self: &Rc<Self>, generation: u64, epoch: u32, mood: Mood, file: &Path) {
+        let outcome = self.retry.borrow_mut().on_failure(generation, epoch, mood);
+        match outcome {
+            RetryOutcome::Retry {
+                generation: next_gen,
+                delay,
+            } => {
+                tracing::info!("{}: retrying in {} s", file.display(), delay.as_secs());
+                let state = self.clone();
+                glib::timeout_add_local_once(delay, move || {
+                    state.attempt_load(next_gen, epoch, mood);
+                });
+            }
+            RetryOutcome::Exhausted => {
+                tracing::error!(
+                    "{}: giving up after {} retries",
+                    file.display(),
+                    RETRY_DELAYS.len()
+                );
+            }
+            RetryOutcome::Stale => {}
+        }
     }
 
     /// Put an already decoded picture on every stack; the fade is then only compositing.
@@ -361,6 +501,7 @@ fn main() -> glib::ExitCode {
         stacks: RefCell::new(Vec::new()),
         shown: Cell::new(None),
         current: RefCell::new(None),
+        retry: RefCell::new(RetryState::default()),
         zone: RefCell::new(None),
         place: Cell::new(None),
     });
@@ -422,6 +563,87 @@ mod tests {
         assert_eq!(
             from_text("[wallpaper]\nmood = \"dusk\"\nfile = \"/p/me.png\"\n"),
             Source::Pinned(PathBuf::from("/p/me.png"))
+        );
+    }
+
+    #[test]
+    fn retry_schedule_is_bounded_exponential_and_stops() {
+        let mut retry = RetryState::default();
+        let mut gen_id = retry.begin_target(0, Mood::Dawn);
+        let mut seen_delays = Vec::new();
+        loop {
+            match retry.on_failure(gen_id, 0, Mood::Dawn) {
+                RetryOutcome::Retry { generation, delay } => {
+                    seen_delays.push(delay);
+                    gen_id = generation;
+                }
+                RetryOutcome::Exhausted => break,
+                RetryOutcome::Stale => panic!("unexpected stale outcome"),
+            }
+        }
+        assert_eq!(seen_delays, RETRY_DELAYS);
+        assert!(RETRY_DELAYS.is_sorted());
+        // Reporting the exhausted attempt a second time is ignored as stale.
+        assert_eq!(retry.on_failure(gen_id, 0, Mood::Dawn), RetryOutcome::Stale);
+    }
+
+    #[test]
+    fn retry_resets_on_mood_and_source_change_and_ignores_stale_attempts() {
+        let mut retry = RetryState::default();
+        let first = retry.begin_target(0, Mood::Dawn);
+        let RetryOutcome::Retry {
+            generation: second,
+            delay,
+        } = retry.on_failure(first, 0, Mood::Dawn)
+        else {
+            panic!("expected first retry");
+        };
+        assert_eq!(delay, Duration::from_secs(2));
+        // A late failure from the timed-out first attempt must not advance or re-schedule retries.
+        assert_eq!(retry.on_failure(first, 0, Mood::Dawn), RetryOutcome::Stale);
+        assert!(retry.is_current(second, 0, Mood::Dawn));
+
+        // Mood change resets backoff to the first delay and invalidates the previous generation.
+        let dusk = retry.begin_target(0, Mood::Dusk);
+        assert!(!retry.is_current(second, 0, Mood::Dawn));
+        assert_eq!(retry.on_failure(second, 0, Mood::Dawn), RetryOutcome::Stale);
+        assert_eq!(
+            retry.on_failure(dusk, 0, Mood::Dusk),
+            RetryOutcome::Retry {
+                generation: dusk.wrapping_add(1),
+                delay: Duration::from_secs(2),
+            }
+        );
+
+        // Source/config/file change bumps epoch and resets backoff again.
+        let pinned = retry.begin_target(1, Mood::Dusk);
+        assert!(!retry.on_success(0, Mood::Dusk));
+        assert_eq!(
+            retry.on_failure(pinned, 1, Mood::Dusk),
+            RetryOutcome::Retry {
+                generation: pinned.wrapping_add(1),
+                delay: Duration::from_secs(2),
+            }
+        );
+    }
+
+    #[test]
+    fn success_cancels_pending_retry_and_rejects_old_targets() {
+        let mut retry = RetryState::default();
+        let first = retry.begin_target(0, Mood::Dawn);
+        let RetryOutcome::Retry {
+            generation: scheduled_retry,
+            ..
+        } = retry.on_failure(first, 0, Mood::Dawn)
+        else {
+            panic!("expected retry");
+        };
+        // If the slow decode finishes before the retry timer fires, apply it and cancel the retry.
+        assert!(retry.on_success(0, Mood::Dawn));
+        assert!(!retry.is_current(scheduled_retry, 0, Mood::Dawn));
+        assert_eq!(
+            retry.on_failure(scheduled_retry, 0, Mood::Dawn),
+            RetryOutcome::Stale
         );
     }
 }

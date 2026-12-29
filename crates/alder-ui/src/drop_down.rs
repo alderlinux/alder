@@ -4,11 +4,9 @@
 //! The shortcut is KWin's, registered with `org.kde.kglobalaccel` exactly as the launcher's Super
 //! key is (`docs/kwin-findings.md`). Nothing here grabs a key itself.
 
-use crate::global_keys::Registration;
+use crate::global_keys::{Registration, register_shortcut};
 use gtk4 as gtk;
 use gtk4::gio;
-use gtk4::glib;
-use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::rc::Rc;
 
@@ -58,23 +56,6 @@ pub struct Shortcut {
     pub key: i32,
 }
 
-const SET_PRESENT_NO_AUTOLOAD: u32 = 2 | 4;
-
-fn call(conn: &gio::DBusConnection, method: &str, args: glib::Variant) -> Result<(), glib::Error> {
-    conn.call_sync(
-        Some("org.kde.kglobalaccel"),
-        "/kglobalaccel",
-        "org.kde.KGlobalAccel",
-        method,
-        Some(&args),
-        None,
-        gio::DBusCallFlags::NONE,
-        2000,
-        gio::Cancellable::NONE,
-    )
-    .map(drop)
-}
-
 /// The object path KWin sends a component's keys on.
 pub fn component_path(component: &str) -> String {
     let name: String = component
@@ -100,8 +81,8 @@ pub fn watch(conn: &gio::DBusConnection, shortcut: Shortcut, pressed: Rc<dyn Fn(
     );
     // Held for the life of the process.
     std::mem::forget(signal);
-    Registration::keep(conn, move |conn| {
-        let ids = vec![
+    Registration::keep(conn, move |conn| async move {
+        let ids = [
             shortcut.component,
             shortcut.action,
             shortcut.component_title,
@@ -109,17 +90,13 @@ pub fn watch(conn: &gio::DBusConnection, shortcut: Shortcut, pressed: Rc<dyn Fn(
         ];
         // `a(ai)`: a list of sequences, each a struct holding an array of up to four key codes.
         let keys: Vec<(Vec<i32>,)> = vec![(vec![shortcut.key, 0, 0, 0],)];
-        let done = call(conn, "doRegister", (ids.clone(),).to_variant()).and_then(|()| {
-            call(
-                conn,
-                "setShortcutKeys",
-                (ids, keys, SET_PRESENT_NO_AUTOLOAD).to_variant(),
-            )
-        });
-        if let Err(error) = &done {
-            tracing::warn!(%error, action = shortcut.action, "kglobalaccel");
+        match register_shortcut(&conn, ids, keys).await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, action = shortcut.action, "kglobalaccel");
+                false
+            }
         }
-        done.is_ok()
     });
 }
 

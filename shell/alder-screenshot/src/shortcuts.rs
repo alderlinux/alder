@@ -5,35 +5,16 @@ use alder_config::areas::keys;
 use alder_config::{Config, ConfigStore};
 use alder_config_gio::Store;
 use alder_shell_model::screenshot::{Target, commands, qt_keys};
-use alder_ui::global_keys::Registration;
+use alder_ui::global_keys::{Registration, register_shortcut};
 use gtk4::gio;
-use gtk4::glib;
-use gtk4::glib::variant::ToVariant;
 
 const NAME: &str = "org.kde.kglobalaccel";
 const COMPONENT: &str = "alder-screenshot";
 const PATH: &str = "/component/alder_screenshot";
-/// `SetPresent | NoAutoloading`: the file says what the keys are, not what KWin remembers.
-const FLAGS: u32 = 2 | 4;
 
-fn call(conn: &gio::DBusConnection, method: &str, args: glib::Variant) -> Result<(), glib::Error> {
-    conn.call_sync(
-        Some(NAME),
-        "/kglobalaccel",
-        "org.kde.KGlobalAccel",
-        method,
-        Some(&args),
-        None,
-        gio::DBusCallFlags::NONE,
-        2000,
-        gio::Cancellable::NONE,
-    )
-    .map(drop)
-}
-
-/// Tell KWin the chords `config` gives each screenshot command; `none` unbinds it. False if KWin
-/// did not take one.
-fn register(conn: &gio::DBusConnection, config: &Config) -> bool {
+/// Tell KWin the chords `config` gives each screenshot command asynchronously; `none` unbinds it.
+/// False if KWin did not take one.
+async fn register(conn: &gio::DBusConnection, config: &Config) -> bool {
     let table = match commands() {
         Ok(t) => t,
         Err(e) => {
@@ -54,7 +35,7 @@ fn register(conn: &gio::DBusConnection, config: &Config) -> bool {
             Some(k) => k.chord_of(command.id()),
             None => command.chord(),
         };
-        let ids = vec![
+        let ids = [
             COMPONENT,
             command.id().as_str(),
             "Screenshots",
@@ -72,14 +53,7 @@ fn register(conn: &gio::DBusConnection, config: &Config) -> bool {
         {
             tracing::warn!("keys.toml: {c} cannot be a global shortcut yet");
         }
-        let done = call(conn, "doRegister", (ids.clone(),).to_variant()).and_then(|()| {
-            call(
-                conn,
-                "setShortcutKeys",
-                (ids, sequences, FLAGS).to_variant(),
-            )
-        });
-        if let Err(e) = done {
+        if let Err(e) = register_shortcut(conn, ids, sequences).await {
             tracing::warn!("kglobalaccel {}: {e}", command.id().as_str());
             taken = false;
         }
@@ -112,11 +86,14 @@ pub fn watch(
     std::mem::forget(signal);
     let at_start = store.clone();
     let kept = Registration::keep(conn, move |conn| {
-        let (config, diagnostics) = at_start.get(&keys::SCHEMA);
-        for d in &diagnostics {
-            tracing::warn!("keys.toml: {d:?}");
+        let store = at_start.clone();
+        async move {
+            let (config, diagnostics) = store.get(&keys::SCHEMA);
+            for d in &diagnostics {
+                tracing::warn!("keys.toml: {d:?}");
+            }
+            register(&conn, &config).await
         }
-        register(conn, &config)
     });
     store.follow(&keys::SCHEMA, move |_| kept.again())
 }

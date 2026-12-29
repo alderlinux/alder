@@ -249,6 +249,92 @@ pub(crate) fn sinks_from_server(server: &Server) -> Vec<crate::Sink> {
         .collect()
 }
 
+/// Scales a stereo `(left, right)` channel pair to a new master `target` volume (`0..=100`),
+/// preserving the louder-to-weaker channel ratio (#1406).
+///
+/// When `left == right` (including `(0, 0)`), both channels receive `target`. Otherwise the louder
+/// channel is set to `target` and the weaker channel is scaled proportionally with nearest-integer
+/// rounding.
+pub fn scale_sides((left, right): (u8, u8), target: u8) -> (u8, u8) {
+    let target = target.min(100);
+    let loud = u32::from(left.max(right));
+    if loud == 0 || left == right {
+        return (target, target);
+    }
+    let scale = |ch: u8| {
+        let scaled = u32::from(target)
+            .saturating_mul(u32::from(ch))
+            .saturating_add(loud / 2)
+            .checked_div(loud)
+            .unwrap_or(0);
+        u8::try_from(scaled.min(100)).unwrap_or(100)
+    };
+    if left > right {
+        (target, scale(right))
+    } else {
+        (scale(left), target)
+    }
+}
+
+/// How a master volume change should be applied to the default sink.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum VolumeTarget {
+    /// Balanced or mono output: set every channel to one percentage.
+    Scalar(u8),
+    /// Stereo output with an uneven L/R balance: set left and right explicitly on `sink`.
+    Stereo { sink: String, left: u8, right: u8 },
+}
+
+/// Decides whether changing the default sink's master volume to `percent` should set a scalar or
+/// explicit `(left, right)` levels so a user's L/R balance is preserved (#1406). Updates
+/// `remembered_balance` so dragging through `0%` and back up keeps the previous balance.
+pub(crate) fn plan_default_volume(
+    server: &Server,
+    percent: u8,
+    remembered_balance: &mut Option<(String, (u8, u8))>,
+) -> VolumeTarget {
+    let target = percent.min(100);
+    let sink = server
+        .default_sink
+        .as_deref()
+        .and_then(|name| server.sinks.iter().find(|n| n.name == name))
+        .or_else(|| server.sinks.first());
+    let Some(sink) = sink else {
+        return VolumeTarget::Scalar(target);
+    };
+    let Some((left, right)) = sink.sides else {
+        return VolumeTarget::Scalar(target);
+    };
+    let reference = if left != right {
+        *remembered_balance = Some((sink.name.clone(), (left, right)));
+        Some((left, right))
+    } else if left > 0 {
+        if remembered_balance
+            .as_ref()
+            .is_some_and(|(name, _)| name == &sink.name)
+        {
+            *remembered_balance = None;
+        }
+        None
+    } else {
+        remembered_balance
+            .as_ref()
+            .filter(|(name, _)| name == &sink.name)
+            .map(|(_, pair)| *pair)
+    };
+    match reference {
+        Some(pair) => {
+            let (new_left, new_right) = scale_sides(pair, target);
+            VolumeTarget::Stereo {
+                sink: sink.name.clone(),
+                left: new_left,
+                right: new_right,
+            }
+        }
+        None => VolumeTarget::Scalar(target),
+    }
+}
+
 /// Extracts the default output's [`Volume`] from a parsed [`Server`].
 pub(crate) fn volume_from_server(server: &Server) -> Option<Volume> {
     let sink = server
@@ -316,6 +402,9 @@ struct AudioCache {
     server: Option<Server>,
     subscribers: usize,
     optimistic_volume: Option<Volume>,
+    /// Last non-zero uneven `(left, right)` balance seen per default sink, so moving volume to 0%
+    /// and back up does not collapse the balance (#1406).
+    remembered_balance: Option<(String, (u8, u8))>,
 }
 
 static AUDIO_CACHE: OnceLock<Mutex<AudioCache>> = OnceLock::new();
@@ -495,10 +584,44 @@ fn execute_batch(batch: PendingAudioOps) {
         }
     }
     if let Some(percent) = batch.default_volume {
-        let pct = format!("{}%", percent.min(100));
-        if !run_pactl_change(&["set-sink-volume", "@DEFAULT_SINK@", &pct]) {
-            let arg = format!("{:.2}", f64::from(percent.min(100)) / 100.0);
+        let clamped = percent.min(100);
+        // Use the live cache when `subscribe` is keeping it fresh; otherwise query PipeWire on
+        // this background worker thread so we see balance changes made in Settings -> Sound.
+        let snapshot = cache()
+            .lock()
+            .ok()
+            .and_then(|g| (g.subscribers > 0).then(|| g.server.clone()).flatten())
+            .unwrap_or_else(|| {
+                let (info, sinks) = read_sinks_json();
+                parse(&info, &sinks, "[]", "[]")
+            });
+        let target = cache()
+            .lock()
+            .ok()
+            .map_or(VolumeTarget::Scalar(clamped), |mut g| {
+                plan_default_volume(&snapshot, clamped, &mut g.remembered_balance)
+            });
+        let ok = match &target {
+            VolumeTarget::Stereo { sink, left, right } => {
+                let l = format!("{left}%");
+                let r = format!("{right}%");
+                run_pactl_change(&["set-sink-volume", sink, &l, &r])
+            }
+            VolumeTarget::Scalar(pct) => {
+                let arg = format!("{pct}%");
+                run_pactl_change(&["set-sink-volume", "@DEFAULT_SINK@", &arg])
+            }
+        };
+        if !ok {
+            let arg = format!("{:.2}", f64::from(clamped) / 100.0);
             super::run_wpctl(&["set-volume", "@DEFAULT_AUDIO_SINK@", &arg]);
+        } else if let VolumeTarget::Stereo { sink, left, right } = target
+            && let Ok(mut guard) = cache().lock()
+            && let Some(server) = guard.server.as_mut()
+            && let Some(node) = server.sinks.iter_mut().find(|n| n.name == sink)
+        {
+            node.sides = Some((left, right));
+            node.percent = left.max(right);
         }
     }
     for (name, (left, right)) in batch.sink_sides {
@@ -565,6 +688,18 @@ pub(crate) fn queue_default_sink(id: u32) {
 pub fn set_sink_sides(name: &str, left: u8, right: u8) {
     let key = name.to_owned();
     let pair = (left.min(100), right.min(100));
+    if let Ok(mut guard) = cache().lock() {
+        if pair.0 != pair.1 {
+            guard.remembered_balance = Some((key.clone(), pair));
+        } else if pair.0 > 0
+            && guard
+                .remembered_balance
+                .as_ref()
+                .is_some_and(|(sink, _)| sink == &key)
+        {
+            guard.remembered_balance = None;
+        }
+    }
     enqueue(|ops| {
         ops.sink_sides.insert(key, pair);
     });
@@ -860,5 +995,116 @@ mod tests {
         let taken = ops.take_all();
         assert!(ops.is_empty());
         assert_eq!(taken.default_volume, Some(75));
+    }
+
+    #[test]
+    fn scale_sides_preserves_balance_and_handles_boundaries() {
+        // Balanced channels stay equal at every target including 0% and 100%.
+        assert_eq!(scale_sides((50, 50), 80), (80, 80));
+        assert_eq!(scale_sides((50, 50), 0), (0, 0));
+        assert_eq!(scale_sides((50, 50), 100), (100, 100));
+        assert_eq!(scale_sides((0, 0), 65), (65, 65));
+
+        // Left-biased (2:1) preserves ratio across scaling and clamping.
+        assert_eq!(scale_sides((80, 40), 60), (60, 30));
+        assert_eq!(scale_sides((80, 40), 100), (100, 50));
+        assert_eq!(scale_sides((80, 40), 150), (100, 50));
+        assert_eq!(scale_sides((80, 40), 0), (0, 0));
+        // Hard-left keeps right silent.
+        assert_eq!(scale_sides((80, 0), 50), (50, 0));
+        assert_eq!(scale_sides((80, 0), 100), (100, 0));
+
+        // Right-biased (1:4) preserves ratio across scaling and boundaries.
+        assert_eq!(scale_sides((20, 80), 40), (10, 40));
+        assert_eq!(scale_sides((20, 80), 100), (25, 100));
+        assert_eq!(scale_sides((20, 80), 0), (0, 0));
+        // Hard-right keeps left silent.
+        assert_eq!(scale_sides((0, 60), 50), (0, 50));
+        assert_eq!(scale_sides((0, 60), 100), (0, 100));
+
+        // Nearest-integer rounding (100:33 at 50 -> 16.5 rounds to 17).
+        assert_eq!(scale_sides((100, 33), 50), (50, 17));
+    }
+
+    #[test]
+    fn plan_default_volume_preserves_balance_across_zero_and_respects_centering() {
+        let sink = |name: &str, sides: Option<(u8, u8)>| Node {
+            name: name.to_owned(),
+            percent: sides.map_or(50, |(l, r)| l.max(r)),
+            sides,
+            ..Node::default()
+        };
+        let mut remembered = None;
+
+        // Balanced stereo -> scalar.
+        let balanced = Server {
+            sinks: vec![sink("out.speaker", Some((50, 50)))],
+            default_sink: Some("out.speaker".into()),
+            ..Server::default()
+        };
+        assert_eq!(
+            plan_default_volume(&balanced, 70, &mut remembered),
+            VolumeTarget::Scalar(70)
+        );
+        assert!(remembered.is_none());
+
+        // Mono sink -> scalar.
+        let mono = Server {
+            sinks: vec![sink("bluez.headset", None)],
+            default_sink: Some("bluez.headset".into()),
+            ..Server::default()
+        };
+        assert_eq!(
+            plan_default_volume(&mono, 70, &mut remembered),
+            VolumeTarget::Scalar(70)
+        );
+
+        // Left-biased sink -> scaled stereo preserving 2:1 balance.
+        let left_biased = Server {
+            sinks: vec![sink("out.speaker", Some((80, 40)))],
+            default_sink: Some("out.speaker".into()),
+            ..Server::default()
+        };
+        assert_eq!(
+            plan_default_volume(&left_biased, 60, &mut remembered),
+            VolumeTarget::Stereo {
+                sink: "out.speaker".into(),
+                left: 60,
+                right: 30,
+            }
+        );
+
+        // Dragging down to 0% and back up restores the remembered balance.
+        let zeroed = Server {
+            sinks: vec![sink("out.speaker", Some((0, 0)))],
+            default_sink: Some("out.speaker".into()),
+            ..Server::default()
+        };
+        assert_eq!(
+            plan_default_volume(&zeroed, 100, &mut remembered),
+            VolumeTarget::Stereo {
+                sink: "out.speaker".into(),
+                left: 100,
+                right: 50,
+            }
+        );
+
+        // Switching to a different sink at (0, 0) does not inherit the first sink's balance.
+        let other_zeroed = Server {
+            sinks: vec![sink("out.hdmi", Some((0, 0)))],
+            default_sink: Some("out.hdmi".into()),
+            ..Server::default()
+        };
+        assert_eq!(
+            plan_default_volume(&other_zeroed, 50, &mut remembered),
+            VolumeTarget::Scalar(50)
+        );
+
+        // Re-centering the original sink clears the remembered balance.
+        assert_eq!(
+            plan_default_volume(&balanced, 40, &mut remembered),
+            VolumeTarget::Scalar(40)
+        );
+        assert!(remembered.is_none());
     }
 }
