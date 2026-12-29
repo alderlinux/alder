@@ -182,7 +182,8 @@ fn main() -> ExitCode {
         }
     });
     app.connect_open(move |app, files, _| {
-        if driver.borrow().is_none() {
+        let existed = driver.borrow().is_some();
+        if !existed {
             app.activate();
         }
         let Some(window) = driver.borrow().clone() else {
@@ -193,7 +194,15 @@ fn main() -> ExitCode {
             tracing::warn!("only local files can be opened");
         }
         window.open_paths(&paths);
-        if let Some(window) = app.active_window() {
+        // On cold start `app.activate()` already presented the new window and consumed the
+        // Wayland activation token; presenting again would send an untrusted self-token.
+        // On warm start (Editor already running behind Files), present once here with the
+        // activation token delivered in `Open`'s `platform_data` (#1499).
+        if existed
+            && let Some(window) = app
+                .active_window()
+                .or_else(|| app.windows().into_iter().next())
+        {
             window.present();
         }
     });
@@ -283,5 +292,21 @@ mod tests {
     fn an_unknown_scheme_or_argument_is_refused() {
         assert!(parse(&args(&["--scheme", "graphite"])).is_err());
         assert!(parse(&args(&["--wat"])).is_err());
+    }
+
+    #[test]
+    fn editor_desktop_and_service_support_dbus_activation_with_startup_notify() {
+        let desktop = include_str!("../../data/dev.alderlinux.Editor.desktop");
+        let service = include_str!("../../data/dev.alderlinux.Editor.service");
+        assert!(desktop.lines().any(|l| l == "DBusActivatable=true"));
+        assert!(desktop.lines().any(|l| l == "StartupNotify=true"));
+        assert!(desktop.lines().any(|l| l == "Exec=alder-editor %U"));
+        assert!(service.lines().any(|l| l == format!("Name={APP_ID}")));
+        assert!(
+            service
+                .lines()
+                .any(|l| l == "Exec=alder-editor --gapplication-service")
+        );
+        assert!(parse(&args(&["--gapplication-service"])).is_ok());
     }
 }

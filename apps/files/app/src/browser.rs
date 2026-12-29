@@ -1538,6 +1538,11 @@ impl Browser {
         }
         let scroll = gtk::ScrolledWindow::builder()
             .vexpand(true)
+            .hscrollbar_policy(if view.mode == model::ViewMode::Grid {
+                gtk::PolicyType::Never
+            } else {
+                gtk::PolicyType::Automatic
+            })
             .child(listing.widget())
             .build();
         match &view.load {
@@ -1617,7 +1622,11 @@ impl Browser {
             let Some(id) = controls.resolve(&chord, items.focused()) else {
                 return glib::Propagation::Proceed;
             };
-            let event = controls.event(&this.state.borrow(), id);
+            let event = controls.event_in_columns(
+                &this.state.borrow(),
+                id,
+                items.columns(this.icons.layout),
+            );
             match event {
                 Some(Event::Select(keys)) => {
                     let pos = keys

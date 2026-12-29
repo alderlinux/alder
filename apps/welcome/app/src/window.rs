@@ -280,8 +280,12 @@ impl Shell {
     fn refresh_apps(self: &Rc<Self>) {
         let up = machine::network_up();
         let metered = machine::network_metered();
+        let low_battery = machine::low_battery();
         for key in AppKey::ALL {
-            self.send(Event::AppChanged(key, machine::status(key, up, metered)));
+            self.send(Event::AppChanged(
+                key,
+                machine::status(key, up, metered, low_battery),
+            ));
         }
     }
 }
@@ -417,6 +421,13 @@ pub fn open(
         gtk::gio::NetworkMonitor::default().connect_network_metered_notify(move |_| {
             me.refresh_apps();
         });
+        let me = Rc::clone(&shell);
+        if let Some(watch) = machine::watch_power(move || me.refresh_apps()) {
+            let slot = RefCell::new(Some(watch));
+            window.connect_destroy(move |_| {
+                slot.take();
+            });
+        }
     }
     // A restore fixture shows the dialog alone (a screenshot of one window).
     match restore {
