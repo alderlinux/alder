@@ -7,7 +7,7 @@ effects = []
 
 [components.alder_admin_client]
 match = ["alder_admin_client"]
-effects = ["fs.read"]
+effects = []
 
 [components.alder_admind]
 match = ["alder_admind"]

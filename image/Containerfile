@@ -52,15 +52,15 @@ RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target 
     && cargo build --release --locked -j8 \
       -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
       -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd \
-      -p alder-updated -p alder-vscode-sync \
+      -p alder-admind -p alder-updated -p alder-vscode-sync \
       -p alder-welcome -p groves -p alder-editor -p alder-terminal -p alder-files \
       -p alder-settings -p alder-monitor \
     && install -D -t /out/usr/libexec \
          target/release/alder-taskbar target/release/alder-launcher target/release/alder-quick-settings \
          target/release/alder-notifyd target/release/alder-wallpaper target/release/alder-lockd \
          target/release/alder-screenshot target/release/alder-appearance target/release/alder-config \
-         target/release/alder-backupd target/release/alder-updated target/release/alder-vscode-sync \
-         target/release/alder-welcome \
+         target/release/alder-backupd target/release/alder-admind target/release/alder-updated \
+         target/release/alder-vscode-sync target/release/alder-welcome \
     && install -Dm755 target/release/groves /out/usr/bin/groves \
     && install -Dm644 apps/groves/data/dev.alderlinux.Groves.desktop /out/usr/share/applications/dev.alderlinux.Groves.desktop \
     && install -Dm644 apps/groves/data/dev.alderlinux.Groves.metainfo.xml /out/usr/share/metainfo/dev.alderlinux.Groves.metainfo.xml \

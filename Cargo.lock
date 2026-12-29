@@ -22,7 +22,6 @@ name = "alder-admin"
 version = "0.1.0"
 dependencies = [
  "proptest",
- "sha2",
 ]
 
 [[package]]
@@ -33,7 +32,6 @@ dependencies = [
  "alder-proc",
  "gio",
  "glib",
- "rustix",
 ]
 
 [[package]]

@@ -278,8 +278,17 @@ fn ours(name: &str) -> bool {
     name.starts_with("dev.alderlinux.") || name.starts_with("org.freedesktop.impl.portal.")
 }
 
-/// The `Name=` of a D-Bus service file.
+/// The `Name=` of a D-Bus service file, or `None` when the file explicitly masks activation
+/// (`Exec=/usr/bin/false` or `Exec=/bin/false`).
 pub fn service_name(text: &str) -> Option<&str> {
+    let masked = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Exec="))
+        .map(str::trim)
+        .is_some_and(|e| matches!(e, "/usr/bin/false" | "/bin/false"));
+    if masked {
+        return None;
+    }
     text.lines()
         .find_map(|l| l.trim().strip_prefix("Name="))
         .map(str::trim)

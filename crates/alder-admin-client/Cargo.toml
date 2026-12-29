@@ -15,6 +15,5 @@ alder-admin = { path = "../alder-admin" }
 alder-proc = { path = "../alder-proc" }
 gio.workspace = true
 glib.workspace = true
-rustix.workspace = true
 
 [dev-dependencies]
