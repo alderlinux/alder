@@ -18,12 +18,12 @@ files=$(run 'for f in $(find /usr/share /usr/lib /etc \( -iname "*fedora*logo*" 
 
 osr=$(run 'cat /usr/lib/os-release')
 for key in NAME PRETTY_NAME ID VERSION VERSION_ID IMAGE_ID IMAGE_VERSION LOGO HOME_URL SUPPORT_URL BUG_REPORT_URL; do
-  printf '%s\n' "$osr" | grep -q "^$key=." || bad "os-release has no $key"
+  grep -q "^$key=." <<<"$osr" || bad "os-release has no $key"
 done
-printf '%s\n' "$osr" | grep -q '^NAME="Alder Linux"' || bad "os-release NAME is not Alder Linux"
-printf '%s\n' "$osr" | grep -q '^ID=alder$' || bad "os-release ID is not alder"
-if printf '%s\n' "$osr" | grep -v '^ID_LIKE=' | grep -qi fedora; then bad "os-release names Fedora outside ID_LIKE"; fi
-[ -z "$want" ] || printf '%s\n' "$osr" | grep -qx "IMAGE_VERSION=$want" || bad "IMAGE_VERSION is not $want"
+grep -q '^NAME="Alder Linux"' <<<"$osr" || bad "os-release NAME is not Alder Linux"
+grep -q '^ID=alder$' <<<"$osr" || bad "os-release ID is not alder"
+if grep -v '^ID_LIKE=' <<<"$osr" | grep -qi fedora; then bad "os-release names Fedora outside ID_LIKE"; fi
+[ -z "$want" ] || grep -qx "IMAGE_VERSION=$want" <<<"$osr" || bad "IMAGE_VERSION is not $want"
 logo=$(printf '%s\n' "$osr" | sed -n 's/^LOGO=//p')
 run "test -s /usr/share/icons/hicolor/scalable/apps/$logo.svg" || bad "the LOGO icon $logo is not installed"
 for f in /etc/issue /usr/lib/issue /etc/motd /usr/lib/motd; do
