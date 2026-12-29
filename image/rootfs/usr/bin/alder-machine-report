@@ -1,0 +1,633 @@
+#!/usr/bin/env bash
+# Collect a scrubbed hardware and health report for Alder Linux (#1355).
+# Usage: alder-machine-report [output-path]
+# Defaults to ~/alder-machine-report.txt, requires no root, and makes no system changes.
+set -uo pipefail
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat <<'EOF'
+Usage: alder-machine-report [OUTPUT_PATH]
+
+Write a scrubbed hardware and health report for this machine and print the
+output file path. Requires no root privileges and makes no system changes.
+
+Defaults to ~/alder-machine-report.txt.
+EOF
+  exit 0
+fi
+
+out=${1:-"${HOME:-/tmp}/alder-machine-report.txt"}
+ROOT=${ALDER_REPORT_ROOT:-}
+
+has() { command -v "$1" >/dev/null 2>&1; }
+
+run_cmd() {
+  local sec=$1
+  shift
+  if has timeout; then
+    timeout "${sec}s" "$@" 2>&1
+  else
+    "$@" 2>&1
+  fi
+}
+
+read_trimmed() {
+  local path=$1
+  if [[ -r "$path" ]]; then
+    tr -d '\0' <"$path" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+  fi
+}
+
+strip_ansi() {
+  sed -r 's/\x1B\[[0-9;?]*[ -/]*[@-~]//g'
+}
+
+section() {
+  printf '\n## %s\n' "$1"
+}
+
+pci_class_scan() {
+  local prefix=$1
+  local found=0 dev cls vendor device driver modalias
+  if [[ -d "$ROOT/sys/bus/pci/devices" ]]; then
+    for dev in "$ROOT"/sys/bus/pci/devices/*; do
+      [[ -d "$dev" ]] || continue
+      cls=$(read_trimmed "$dev/class")
+      [[ "$cls" == "$prefix"* ]] || continue
+      found=1
+      vendor=$(read_trimmed "$dev/vendor")
+      device=$(read_trimmed "$dev/device")
+      driver="(none)"
+      if [[ -L "$dev/driver" ]]; then
+        driver=$(basename "$(readlink "$dev/driver")")
+      fi
+      modalias=$(read_trimmed "$dev/modalias")
+      printf '%s class=%s vendor=%s device=%s driver=%s\n' \
+        "$(basename "$dev")" "${cls:-?}" "${vendor:-?}" "${device:-?}" "$driver"
+      [[ -z "$modalias" ]] || printf '  modalias=%s\n' "$modalias"
+    done
+  fi
+  return $(( found == 1 ? 0 : 1 ))
+}
+
+collect_report() {
+  local now
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo "unknown")
+
+  cat <<EOF
+# Alder Linux Machine Report
+
+Generated (UTC): ${now}
+Privacy notice: This report was generated without root privileges and made no
+system changes. The following values were automatically scrubbed before writing:
+  - Serial numbers and hardware UUIDs (DMI, disk, USB, machine-id) -> <SERIAL> / <UUID>
+  - MAC addresses (colon- and hyphen-separated) -> <MAC>
+  - Wi-Fi SSIDs (active, saved, visible, and log mentions) -> <SSID>
+  - Hostnames -> <HOSTNAME>
+  - Usernames -> <USER>
+  - Home directory paths -> <HOME>
+Please skim this file before posting publicly in case a custom device label or
+application log message contains personal information.
+
+EOF
+
+  section "System Identity"
+  local os_file=""
+  for f in "$ROOT/usr/lib/os-release" "$ROOT/etc/os-release"; do
+    if [[ -r "$f" ]]; then os_file=$f; break; fi
+  done
+  if [[ -n "$os_file" ]]; then
+    grep -E '^(NAME|PRETTY_NAME|VERSION|VERSION_ID|IMAGE_ID|IMAGE_VERSION|BUILD_ID)=' "$os_file" || true
+  else
+    echo "(os-release unavailable)"
+  fi
+  if [[ -r "$ROOT/usr/lib/alder-build" ]]; then
+    cat "$ROOT/usr/lib/alder-build"
+  fi
+  if has uname; then
+    printf 'Kernel: %s\n' "$(uname -srmo 2>/dev/null || uname -a)"
+  fi
+
+  section "Machine Model & Firmware"
+  local dmi_dir="$ROOT/sys/class/dmi/id" dmi_found=0 field val
+  if [[ -d "$dmi_dir" ]]; then
+    for field in sys_vendor product_name product_version product_family board_vendor board_name bios_vendor bios_version bios_date chassis_type; do
+      val=$(read_trimmed "$dmi_dir/$field")
+      if [[ -n "$val" ]]; then
+        printf '%s: %s\n' "$field" "$val"
+        dmi_found=1
+      fi
+    done
+  fi
+  if [[ -d "$ROOT/sys/firmware/efi" ]]; then
+    echo "boot_mode: UEFI"
+    dmi_found=1
+  elif [[ -d "$ROOT/sys/firmware" ]]; then
+    echo "boot_mode: BIOS (no /sys/firmware/efi)"
+    dmi_found=1
+  fi
+  [[ $dmi_found == 1 ]] || echo "(DMI and firmware metadata unavailable)"
+
+  section "CPU"
+  if has lscpu; then
+    run_cmd 5 lscpu | grep -E '^(Architecture|CPU op-mode|Address sizes|CPU\(s\)|Model name|Vendor ID|Thread|Core|Socket|NUMA|CPU max|CPU min|Virtualization|Hypervisor|Vulnerability)' || run_cmd 5 lscpu | head -25
+  elif [[ -r "$ROOT/proc/cpuinfo" ]]; then
+    awk -F: '/^model name/{m=$2; c++} END{printf "Model name:%s\nLogical CPUs: %d\n", m, c}' "$ROOT/proc/cpuinfo"
+  else
+    echo "(CPU information unavailable)"
+  fi
+
+  section "Memory"
+  local mem_printed=0
+  if has free; then
+    run_cmd 5 free -h && mem_printed=1
+  elif [[ -r "$ROOT/proc/meminfo" ]]; then
+    grep -E '^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree):' "$ROOT/proc/meminfo" && mem_printed=1
+  fi
+  if [[ -r "$ROOT/proc/swaps" ]]; then
+    echo "--- /proc/swaps ---"
+    cat "$ROOT/proc/swaps"
+    mem_printed=1
+  fi
+  if has zramctl; then
+    local zout
+    zout=$(run_cmd 5 zramctl 2>/dev/null || true)
+    if [[ -n "$zout" ]]; then
+      echo "--- zramctl ---"
+      printf '%s\n' "$zout"
+      mem_printed=1
+    fi
+  fi
+  [[ $mem_printed == 1 ]] || echo "(memory information unavailable)"
+
+  section "Disks & Btrfs Layout"
+  local disk_printed=0
+  if has lsblk; then
+    echo "--- lsblk ---"
+    run_cmd 5 lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,ROTA,TRAN || run_cmd 5 lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,ROTA,TRAN || true
+    disk_printed=1
+  fi
+  if has findmnt; then
+    echo "--- mounts (findmnt) ---"
+    run_cmd 5 findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS | grep -E ' (btrfs|ext4|xfs|vfat|fat|ntfs|fuse\.|overlay) ' || run_cmd 5 findmnt -rno TARGET,SOURCE,FSTYPE,OPTIONS | head -30
+    disk_printed=1
+  elif [[ -r "$ROOT/proc/mounts" ]]; then
+    echo "--- /proc/mounts ---"
+    grep -E ' (btrfs|ext4|xfs|vfat|overlay) ' "$ROOT/proc/mounts" | head -30 || true
+    disk_printed=1
+  fi
+  if has btrfs; then
+    echo "--- btrfs subvolumes & usage ---"
+    local btrfs_out="" target
+    for target in /sysroot /; do
+      [[ -d "$target" ]] || continue
+      if btrfs_out=$(run_cmd 5 btrfs subvolume list "$target" 2>&1) && [[ -n "$btrfs_out" ]]; then
+        printf 'subvolumes (%s):\n%s\n' "$target" "$btrfs_out"
+        break
+      fi
+    done
+    if [[ -z "$btrfs_out" ]]; then
+      echo "(btrfs subvolume list requires root or no btrfs root; check subvol=/compress= options in mounts above)"
+    fi
+    if run_cmd 5 btrfs filesystem df / >/dev/null 2>&1; then
+      run_cmd 5 btrfs filesystem df / || true
+    fi
+    disk_printed=1
+  fi
+  if has df; then
+    echo "--- df -hT ---"
+    run_cmd 5 df -hT -x tmpfs -x devtmpfs -x squashfs -x efivarfs 2>/dev/null || run_cmd 5 df -hT | head -20 || true
+    disk_printed=1
+  fi
+  [[ $disk_printed == 1 ]] || echo "(disk layout unavailable)"
+
+  section "Secure Boot & Kernel Modules"
+  echo "--- Secure Boot ---"
+  if has mokutil; then
+    run_cmd 5 mokutil --sb-state || true
+  elif has bootctl; then
+    run_cmd 5 bootctl status | grep -iE 'Secure Boot|Firmware|Product' || echo "(bootctl did not report Secure Boot state)"
+  else
+    echo "(mokutil and bootctl unavailable)"
+  fi
+  echo "--- NVIDIA / wl / Wi-Fi kernel modules ---"
+  local mods=""
+  if has lsmod; then
+    mods=$(run_cmd 5 lsmod | awk 'NR==1 || $1 ~ /^(nvidia|nouveau|wl|brcmfmac|brcmsmac|b43|bcma|iwlwifi|mt7|rtw|ath|amdgpu|i915|xe)$/' || true)
+  elif [[ -r "$ROOT/proc/modules" ]]; then
+    mods=$(awk '$1 ~ /^(nvidia|nouveau|wl|brcmfmac|brcmsmac|b43|bcma|iwlwifi|mt7|rtw|ath|amdgpu|i915|xe)$/ {print $1, $2}' "$ROOT/proc/modules" || true)
+  fi
+  if [[ -n "$mods" ]]; then
+    printf '%s\n' "$mods"
+  else
+    echo "(none of the watched graphics/Wi-Fi modules reported loaded)"
+  fi
+  if has modinfo; then
+    local mod minfo
+    for mod in nvidia wl; do
+      minfo=$(run_cmd 5 modinfo -F filename -F version -F signer "$mod" 2>/dev/null | paste -sd' | ' - || true)
+      if [[ -n "$minfo" ]]; then
+        printf 'modinfo %s: %s\n' "$mod" "$minfo"
+      else
+        printf 'modinfo %s: (not installed for current kernel)\n' "$mod"
+      fi
+    done
+  fi
+  if [[ -r "$ROOT/proc/cmdline" ]]; then
+    printf 'cmdline: %s\n' "$(cat "$ROOT/proc/cmdline")"
+  fi
+
+  section "GPU, Driver, Renderer & KWin Blur"
+  local gpu_printed=0
+  echo "--- Display adapters ---"
+  if has lspci; then
+    run_cmd 5 lspci -nnk | awk '/VGA|3D|Display/{p=4} p>0{print; p--}' && gpu_printed=1
+  elif pci_class_scan "0x03"; then
+    gpu_printed=1
+  else
+    echo "(no PCI display devices visible)"
+  fi
+  if ls "$ROOT"/sys/class/drm/card* >/dev/null 2>&1; then
+    echo "--- DRM devices ---"
+    ls -d "$ROOT"/sys/class/drm/card* 2>/dev/null | xargs -r -n1 basename | head -20
+    gpu_printed=1
+  fi
+  echo "--- Renderer ---"
+  if has glxinfo; then
+    run_cmd 5 glxinfo -B | head -25 && gpu_printed=1
+  else
+    echo "(glxinfo unavailable)"
+  fi
+  echo "--- KWin blur & compositor ---"
+  local kwin_printed=0
+  if has gdbus; then
+    local blur_loaded
+    if blur_loaded=$(run_cmd 5 gdbus call --session --dest org.kde.KWin --object-path /Effects --method org.kde.kwin.Effects.isEffectLoaded blur 2>&1); then
+      printf 'KWin blur effect loaded: %s\n' "$blur_loaded"
+      kwin_printed=1
+    fi
+    local kwin_info
+    if kwin_info=$(run_cmd 5 gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.supportInformation 2>/dev/null); then
+      printf '%s\n' "$kwin_info" | sed 's/\\n/\n/g' | grep -iE '^(Compositing|OpenGL|GL |Vulkan|GPU|Driver|Blur)' | head -20 || true
+      kwin_printed=1
+    fi
+  fi
+  if has kreadconfig6; then
+    local blur_en blur_str
+    blur_en=$(run_cmd 5 kreadconfig6 --file kwinrc --group Plugins --key blurEnabled --default true 2>/dev/null || true)
+    blur_str=$(run_cmd 5 kreadconfig6 --file kwinrc --group Effect-blur --key BlurStrength --default unset 2>/dev/null || true)
+    printf 'kwinrc blurEnabled=%s BlurStrength=%s\n' "${blur_en:-unset}" "${blur_str:-unset}"
+    kwin_printed=1
+  elif [[ -r "$ROOT/etc/xdg/kwinrc" ]]; then
+    grep -E '^(\[Effect-blur\]|BlurStrength=|NoiseStrength=|blurEnabled=)' "$ROOT/etc/xdg/kwinrc" || true
+    kwin_printed=1
+  fi
+  [[ $kwin_printed == 1 ]] || echo "(KWin session unavailable)"
+  [[ $gpu_printed == 1 || $kwin_printed == 1 ]] || echo "(GPU/renderer information unavailable)"
+
+  section "Outputs"
+  local out_printed=0
+  if has kscreen-doctor; then
+    local ks
+    if ks=$(run_cmd 5 kscreen-doctor -o 2>&1 | strip_ansi) && [[ -n "$ks" ]]; then
+      printf '%s\n' "$ks"
+      out_printed=1
+    fi
+  fi
+  if [[ $out_printed == 0 ]] && ls "$ROOT"/sys/class/drm/card*-*/status >/dev/null 2>&1; then
+    local conn st modes
+    for conn in "$ROOT"/sys/class/drm/card*-*; do
+      [[ -r "$conn/status" ]] || continue
+      st=$(read_trimmed "$conn/status")
+      modes=$(head -3 "$conn/modes" 2>/dev/null | paste -sd',' - || true)
+      printf '%s: %s (%s)\n' "$(basename "$conn")" "${st:-unknown}" "${modes:-no modes}"
+      out_printed=1
+    done
+  fi
+  [[ $out_printed == 1 ]] || echo "(no graphical outputs reported)"
+
+  section "Audio Sinks & Sources"
+  local audio_printed=0
+  if has pactl; then
+    local pinfo
+    if pinfo=$(run_cmd 5 pactl info 2>&1) && ! grep -qi 'Connection failure\|Connection refused' <<<"$pinfo"; then
+      printf '%s\n' "$pinfo" | grep -E '^(Server Name|Server Version|Default Sink|Default Source):' || printf '%s\n' "$pinfo" | head -10
+      echo "--- Sinks ---"
+      run_cmd 5 pactl list short sinks || true
+      echo "--- Sources ---"
+      run_cmd 5 pactl list short sources || true
+      audio_printed=1
+    fi
+  fi
+  if [[ $audio_printed == 0 ]] && has wpctl; then
+    local wp
+    if wp=$(run_cmd 5 wpctl status 2>&1) && [[ -n "$wp" ]]; then
+      printf '%s\n' "$wp" | head -40
+      audio_printed=1
+    fi
+  fi
+  if [[ $audio_printed == 0 ]] && [[ -r "$ROOT/proc/asound/cards" ]]; then
+    echo "--- /proc/asound/cards ---"
+    cat "$ROOT/proc/asound/cards"
+    audio_printed=1
+  fi
+  [[ $audio_printed == 1 ]] || echo "(audio daemon and ALSA cards unavailable)"
+
+  section "Wi-Fi & Bluetooth"
+  local net_printed=0
+  echo "--- Network / wireless PCI adapters ---"
+  if has lspci; then
+    run_cmd 5 lspci -nnk | awk '/Network controller|Wireless|Ethernet/{p=4} p>0{print; p--}' && net_printed=1
+  elif pci_class_scan "0x02"; then
+    net_printed=1
+  else
+    echo "(no PCI network devices visible)"
+  fi
+  echo "--- NetworkManager device state ---"
+  if has nmcli; then
+    run_cmd 5 nmcli -t -f DEVICE,TYPE,STATE,DRIVER device status || true
+    net_printed=1
+  else
+    echo "(nmcli unavailable)"
+  fi
+  echo "--- Bluetooth adapters & RFKill ---"
+  if ls "$ROOT"/sys/class/bluetooth/* >/dev/null 2>&1; then
+    ls -d "$ROOT"/sys/class/bluetooth/* 2>/dev/null | xargs -r -n1 basename
+    net_printed=1
+  fi
+  if has lsusb; then
+    local bt_usb
+    bt_usb=$(run_cmd 5 lsusb | grep -iE 'bluetooth|wireless|wifi|wi-fi|ax2|mt7|realtek|broadcom|intel' || true)
+    if [[ -n "$bt_usb" ]]; then
+      printf '%s\n' "$bt_usb"
+      net_printed=1
+    fi
+  fi
+  if has bluetoothctl; then
+    run_cmd 5 bluetoothctl show | head -20 || true
+    net_printed=1
+  fi
+  if has rfkill; then
+    run_cmd 5 rfkill list || true
+    net_printed=1
+  fi
+  [[ $net_printed == 1 ]] || echo "(Wi-Fi and Bluetooth information unavailable)"
+
+  section "Video Acceleration (vainfo)"
+  if has vainfo; then
+    run_cmd 5 vainfo | head -50 || true
+  else
+    echo "(vainfo unavailable)"
+  fi
+
+  section "Sleep States"
+  local sleep_printed=0 f
+  for f in mem_sleep state disk; do
+    if [[ -r "$ROOT/sys/power/$f" ]]; then
+      printf '/sys/power/%s: %s\n' "$f" "$(read_trimmed "$ROOT/sys/power/$f")"
+      sleep_printed=1
+    fi
+  done
+  [[ $sleep_printed == 1 ]] || echo "(/sys/power/mem_sleep unavailable)"
+
+  section "System Image (bootc status)"
+  if has bootc; then
+    run_cmd 10 bootc status --format=humanreadable || run_cmd 10 bootc status || true
+  else
+    echo "(bootc unavailable)"
+  fi
+
+  section "Failed Units"
+  echo "--- Failed system units ---"
+  if has systemctl; then
+    local sys_failed
+    sys_failed=$(run_cmd 5 systemctl --failed --no-pager --no-legend 2>&1 || true)
+    if [[ -n "$sys_failed" ]]; then
+      printf '%s\n' "$sys_failed"
+    else
+      echo "(none)"
+    fi
+    echo "--- Failed user units ---"
+    local usr_failed
+    usr_failed=$(run_cmd 5 systemctl --user --failed --no-pager --no-legend 2>&1 || true)
+    if [[ -n "$usr_failed" ]]; then
+      printf '%s\n' "$usr_failed"
+    else
+      echo "(none)"
+    fi
+  else
+    echo "(systemctl unavailable)"
+  fi
+
+  section "Boot Journal Errors"
+  if has journalctl; then
+    echo "--- System boot errors (err..emerg, last 100) ---"
+    local jsys
+    jsys=$(run_cmd 10 journalctl -b -p err..emerg --no-pager --no-hostname -n 100 2>&1 || true)
+    if [[ -n "$jsys" ]]; then
+      printf '%s\n' "$jsys"
+    else
+      echo "(none)"
+    fi
+    echo "--- User session boot errors (err..emerg, last 50) ---"
+    local jusr
+    jusr=$(run_cmd 10 journalctl --user -b -p err..emerg --no-pager --no-hostname -n 50 2>&1 || true)
+    if [[ -n "$jusr" ]]; then
+      printf '%s\n' "$jusr"
+    else
+      echo "(none)"
+    fi
+  else
+    echo "(journalctl unavailable)"
+  fi
+
+  section "Alder Process Memory (RSS / PSS)"
+  local proc_printed=0
+  if has ps; then
+    printf '%-8s %-24s %10s %10s\n' "PID" "COMM" "RSS_KB" "PSS_KB"
+    local pid comm rss pss smaps
+    while read -r pid comm rss; do
+      [[ -n "${pid:-}" ]] || continue
+      case "$comm" in
+        alder-*|groves|kwin_wayland|pipewire|wireplumber) ;;
+        *) continue ;;
+      esac
+      smaps="$ROOT/proc/$pid/smaps_rollup"
+      pss="n/a"
+      if [[ -r "$smaps" ]]; then
+        local r_val p_val
+        r_val=$(awk '/^Rss:/ {print $2; exit}' "$smaps" 2>/dev/null || true)
+        p_val=$(awk '/^Pss:/ {print $2; exit}' "$smaps" 2>/dev/null || true)
+        [[ -n "$r_val" ]] && rss=$r_val
+        [[ -n "$p_val" ]] && pss=$p_val
+      fi
+      printf '%-8s %-24s %10s %10s\n' "$pid" "$comm" "$rss" "$pss"
+      proc_printed=1
+    done < <(run_cmd 5 ps -eo pid=,comm=,rss= 2>/dev/null || true)
+  fi
+  [[ $proc_printed == 1 ]] || echo "(no Alder session processes running)"
+}
+
+# Collect live secrets (serials, SSIDs, hostnames, usernames, home paths) to scrub thoroughly.
+collect_scrub_metadata() {
+  local hosts="" users="" homes="" serials="" ssids="" v f
+
+  # Hostnames
+  for v in \
+    "$(has hostname && hostname -f 2>/dev/null || true)" \
+    "$(has hostname && hostname 2>/dev/null || true)" \
+    "$(has uname && uname -n 2>/dev/null || true)" \
+    "$(read_trimmed "$ROOT/etc/hostname")" \
+    "${HOSTNAME:-}"; do
+    [[ -n "$v" ]] && hosts+="${v}"$'\n'
+  done
+
+  # Usernames
+  for v in "${USER:-}" "${LOGNAME:-}" "$(id -un 2>/dev/null || true)"; do
+    [[ -n "$v" ]] && users+="${v}"$'\n'
+  done
+
+  # Home paths
+  for v in "${HOME:-}"; do
+    [[ -n "$v" && "$v" != "/" ]] && homes+="${v}"$'\n'
+  done
+  while IFS= read -r v; do
+    [[ -n "$v" ]] || continue
+    homes+="/var/home/${v}"$'\n'"/home/${v}"$'\n'
+  done <<<"$users"
+
+  # Hardware serials & UUIDs (if readable)
+  for f in \
+    "$ROOT/sys/class/dmi/id/product_serial" \
+    "$ROOT/sys/class/dmi/id/board_serial" \
+    "$ROOT/sys/class/dmi/id/chassis_serial" \
+    "$ROOT/sys/class/dmi/id/product_uuid" \
+    "$ROOT"/sys/block/*/device/serial \
+    "$ROOT"/sys/bus/usb/devices/*/serial; do
+    [[ -r "$f" ]] || continue
+    v=$(read_trimmed "$f")
+    [[ -n "$v" ]] && serials+="${v}"$'\n'
+  done
+
+  # Wi-Fi SSIDs (read-only cache; never triggers a scan)
+  if has nmcli; then
+    while IFS=: read -r name typ; do
+      if [[ "$typ" == "802-11-wireless" && -n "$name" ]]; then
+        ssids+="${name}"$'\n'
+      fi
+    done < <(run_cmd 5 nmcli -t -f NAME,TYPE connection show 2>/dev/null || true)
+    while IFS= read -r v; do
+      [[ -n "$v" && "$v" != "--" ]] && ssids+="${v}"$'\n'
+    done < <(run_cmd 5 nmcli -t -f SSID device wifi list --rescan no 2>/dev/null || true)
+  fi
+
+  ALDER_SCRUB_HOSTS=$hosts
+  ALDER_SCRUB_USERS=$users
+  ALDER_SCRUB_HOMES=$homes
+  ALDER_SCRUB_SERIALS=$serials
+  ALDER_SCRUB_SSIDS=$ssids
+}
+
+scrub_report() {
+  if has python3; then
+    ALDER_SCRUB_HOSTS="$ALDER_SCRUB_HOSTS" \
+    ALDER_SCRUB_USERS="$ALDER_SCRUB_USERS" \
+    ALDER_SCRUB_HOMES="$ALDER_SCRUB_HOMES" \
+    ALDER_SCRUB_SERIALS="$ALDER_SCRUB_SERIALS" \
+    ALDER_SCRUB_SSIDS="$ALDER_SCRUB_SSIDS" \
+    python3 -c '
+import os, re, sys
+
+text = sys.stdin.read()
+
+def lines(name):
+    raw = os.environ.get(name, "")
+    vals = []
+    for line in raw.splitlines():
+        s = line.strip()
+        if s and s not in vals:
+            vals.append(s)
+    return sorted(vals, key=len, reverse=True)
+
+# 1. Home paths first so /var/home/<user> becomes <HOME> cleanly.
+for h in lines("ALDER_SCRUB_HOMES"):
+    if len(h) > 1:
+        text = text.replace(h.rstrip("/"), "<HOME>")
+text = re.sub(r"/(?:var/)?home/[A-Za-z0-9._-]+", "<HOME>", text)
+
+# 2. Exact hardware serials & UUIDs read from sysfs.
+ignore_serials = {
+    "none", "default string", "to be filled by o.e.m.", "not specified",
+    "system serial number", "0", "00000000", "n/a", "unknown",
+}
+for s in lines("ALDER_SCRUB_SERIALS"):
+    if len(s) >= 4 and s.lower() not in ignore_serials:
+        text = re.sub(re.escape(s), "<SERIAL>", text, flags=re.IGNORECASE)
+
+# 3. Known Wi-Fi SSIDs from NetworkManager.
+for ssid in lines("ALDER_SCRUB_SSIDS"):
+    if len(ssid) >= 2:
+        text = text.replace(ssid, "<SSID>")
+
+# 4. Structural serial, UUID, MAC, and SSID patterns.
+text = re.sub(
+    r"(?i)(\b(?:serial(?:\s+number)?|s/n|serno|iSerial|product_serial|board_serial|chassis_serial)\s*[:=]\s*)([^\s,;]+)",
+    r"\1<SERIAL>",
+    text,
+)
+text = re.sub(
+    r"(?i)(\b(?:machine-id|product_uuid|system\s+uuid|dmi\s+uuid)\s*[:=]\s*)([0-9a-f-]+)",
+    r"\1<UUID>",
+    text,
+)
+text = re.sub(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b", "<MAC>", text)
+text = re.sub(r"\b(?:[0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}\b", "<MAC>", text)
+text = re.sub(
+    r"(?i)(\b(?:ssid|essid|bssid)\s*[:=]\s*)([\x27\"]?)([^\x27\"\r\n,;]+)\2",
+    r"\1<SSID>",
+    text,
+)
+text = re.sub(
+    r"(?i)(\b(?:activating connection|connected to)\s+)([\x27\"])([^\x27\"\r\n]+)\2",
+    r"\1\2<SSID>\2",
+    text,
+)
+
+# 5. Hostnames (full and short forms), skipping generic distro/loopback words.
+ignore_hosts = {"localhost", "localhost.localdomain", "alder", "alderlinux", "fedora", "linux"}
+host_tokens = set()
+for h in lines("ALDER_SCRUB_HOSTS"):
+    if h.lower() not in ignore_hosts and len(h) >= 2:
+        host_tokens.add(h)
+    short = h.split(".", 1)[0]
+    if short and short.lower() not in ignore_hosts and len(short) >= 3:
+        host_tokens.add(short)
+for h in sorted(host_tokens, key=len, reverse=True):
+    text = re.sub(r"(?<![A-Za-z0-9_.-])" + re.escape(h) + r"(?![A-Za-z0-9_.-])", "<HOSTNAME>", text, flags=re.IGNORECASE)
+
+# 6. Usernames (skip system/distro words).
+ignore_users = {"root", "nobody", "daemon", "bin", "sys", "alder", "linux"}
+for u in lines("ALDER_SCRUB_USERS"):
+    if u.lower() not in ignore_users and len(u) >= 2:
+        text = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(u) + r"(?![A-Za-z0-9_])", "<USER>", text)
+
+sys.stdout.write(text)
+'
+  else
+    # Minimal POSIX fallback if python3 is ever absent.
+    sed -E \
+      -e 's/([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/<MAC>/g' \
+      -e 's/([0-9A-Fa-f]{2}-){5}[0-9A-Fa-f]{2}/<MAC>/g' \
+      -e 's|/(var/)?home/[A-Za-z0-9._-]+|<HOME>|g'
+  fi
+}
+
+mkdir -p "$(dirname "$out")"
+tmp="${out}.tmp.$$"
+trap 'rm -f "$tmp"' EXIT
+
+collect_scrub_metadata
+collect_report | scrub_report >"$tmp"
+mv "$tmp" "$out"
+trap - EXIT
+printf '%s\n' "$out"

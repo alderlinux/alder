@@ -18,6 +18,9 @@
 # .containerignore keeps it out of this build's context.
 
 ARG FEDORA=45
+# Scope cargo target caches per checkout when parallel builds share one host (#1414).
+# CI uses the default id to preserve full cache reuse across runs.
+ARG ALDER_CACHE_ID=default
 
 # ---- The base of every stage: Fedora, with dnf told to leave a slow mirror (#1387) --------------
 # dnf's defaults (1000 bytes/s for 30 s) let one bad mirror feed a package at 15 KiB/s for a quarter
@@ -44,10 +47,12 @@ COPY tools /src/tools
 COPY apps /src/apps
 COPY design /src/design
 WORKDIR /src
+ARG ALDER_CACHE_ID=default
 ENV CARGO_HOME=/cargo-home
 # `touch`: COPY keeps the files' own mtimes, and cargo trusts mtimes, so a cached target/ would
 # otherwise skip a source file that is older than the cached build.
-RUN --mount=type=cache,target=/cargo-home --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=alder-cargo-home,target=/cargo-home,sharing=locked \
+    --mount=type=cache,id=alder-target-${ALDER_CACHE_ID},target=/src/target,sharing=locked \
     find crates shell services apps -type f -exec touch {} + \
     && cargo build --release --locked -j8 \
       -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
@@ -110,8 +115,10 @@ COPY tools /src/tools
 COPY apps /src/apps
 COPY design /src/design
 WORKDIR /src
+ARG ALDER_CACHE_ID=default
 ENV CARGO_HOME=/cargo-home-musl
-RUN --mount=type=cache,target=/cargo-home-musl --mount=type=cache,target=/src/target-musl \
+RUN --mount=type=cache,id=alder-cargo-home-musl,target=/cargo-home-musl,sharing=locked \
+    --mount=type=cache,id=alder-target-musl-${ALDER_CACHE_ID},target=/src/target-musl,sharing=locked \
     CARGO_TARGET_DIR=/src/target-musl \
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static" \
     cargo build --release --locked --target x86_64-unknown-linux-musl -p groves-init \

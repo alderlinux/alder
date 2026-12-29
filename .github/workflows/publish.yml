@@ -142,7 +142,11 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
+          # Exclude /sysroot (ostree repo objects hold copies of the base image's RPM database,
+          # which would otherwise list removed dnf5/rpm-ostree and duplicate packages, #1249).
+          syft scan "oci-archive:${RUNNER_TEMP}/in/alder-image.tar" \
+            --exclude '/sysroot' --exclude '/sysroot/**' \
+            -o "spdx-json=${RUNNER_TEMP}/sbom.spdx.json"
           # Every file of every package is listed by default (over 16 MB, the attest action's limit):
           # keep the packages, and the relationships between packages only.
           f="${RUNNER_TEMP}/sbom.spdx.json"; ls -l "$f"
@@ -151,6 +155,8 @@ jobs:
           n=$(jq '[.packages[]? | select(.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/"))] | length' "${RUNNER_TEMP}/sbom.spdx.json")
           ls -l "${RUNNER_TEMP}/sbom.spdx.json"
           test "$n" -gt 100 || { echo "SBOM lists only $n rpm packages"; exit 1; }
+          leaked=$(jq -r '[.packages[]? | select((.externalRefs[]?.referenceLocator | strings | startswith("pkg:rpm/")) and (.name == "dnf5" or .name == "rpm-ostree")) | .name] | unique | join(" ")' "${RUNNER_TEMP}/sbom.spdx.json")
+          test -z "$leaked" || { echo "SBOM lists removed package managers from /sysroot: $leaked"; exit 1; }
           echo "RPMS=$n" >> "$GITHUB_ENV"
       - name: Attach the SBOM
         uses: actions/attest-sbom@v4

@@ -227,7 +227,10 @@ jobs:
           f="${RUNNER_TEMP}/sbom.spdx.json"
           sudo podman save --format oci-archive -o /mnt/out/runtime.tar "$RUNTIME_NAME"
           sudo chown "$USER" /mnt/out/runtime.tar
-          syft scan "oci-archive:/mnt/out/runtime.tar" -o "spdx-json=$f"
+          # Exclude /sysroot so ostree repo objects do not duplicate RPM entries (#1249).
+          syft scan "oci-archive:/mnt/out/runtime.tar" \
+            --exclude '/sysroot' --exclude '/sysroot/**' \
+            -o "spdx-json=$f"
           rm -f /mnt/out/runtime.tar
           ls -l "$f"
           jq 'del(.files) | .relationships |= map(select((.spdxElementId | startswith("SPDXRef-File") | not) and (.relatedSpdxElement | startswith("SPDXRef-File") | not)))' "$f" > "$f.small" && mv "$f.small" "$f"

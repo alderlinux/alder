@@ -386,22 +386,70 @@ sign_dev() { # sign what was just pushed as :dev; its digest is in $OUT/b.digest
     --new-bundle-format=false --allow-insecure-registry "localhost:5000/alder@$(cat "$OUT/b.digest")" >"$OUT/cosign.log" 2>&1 \
     || { cat "$OUT/cosign.log"; fail "cosign could not sign B"; }
 }
-# Let one of the image's own timers start its service, five seconds from now, and wait for the run
-# to end; its journal is left in TIMER_LOG. The drop-in stays in /etc, so after a restart the timer
-# also runs shortly after boot.
+# Let one of the image's own timers start its service, five seconds from now, and wait for that
+# run to end; its journal is left in TIMER_LOG.
+# Stops the timer and waits for any already-running invocation of the service to finish first,
+# filters strictly to a brand-new InvocationID and post-quiesce timestamp (so a pre-existing run
+# after boot or rollback can never be misjudged, #1433), and removes the temporary drill.conf
+# drop-in cleanly after the run.
 TIMER_LOG=
+timer_state() { # timer_state <unit.service>
+  root_sh "systemctl is-active $1 2>/dev/null || true"
+}
+timer_invocation() { # timer_invocation <unit.service>
+  root_sh "systemctl show -p InvocationID --value $1 2>/dev/null || true"
+}
+timer_cleanup() { # timer_cleanup <unit name without suffix>
+  root_sh "rm -f /etc/systemd/system/$1.timer.d/drill.conf
+    rmdir /etc/systemd/system/$1.timer.d 2>/dev/null || true
+    systemctl daemon-reload
+    systemctl restart $1.timer 2>/dev/null || true"
+}
 fire_timer() { # fire_timer <unit name without suffix>
-  local since u=$1
+  local u=$1 since prev_inv cur_inv state extra_u="" unit_log settled=0 done=0
+  [[ "$u" == alder-update ]] && extra_u="-u alder-updated.service"
+  root_sh "systemctl stop $u.timer 2>/dev/null || true
+    rm -f /etc/systemd/system/$u.timer.d/drill.conf
+    rmdir /etc/systemd/system/$u.timer.d 2>/dev/null || true
+    systemctl daemon-reload"
+  for _ in $(seq 1 "${TIMER_TRIES:-180}"); do
+    state=$(timer_state "$u.service")
+    case "$state" in
+      active|activating|reloading|deactivating) nap 5 ;;
+      *) settled=1; break ;;
+    esac
+  done
+  [[ $settled == 1 ]] || { timer_cleanup "$u"; fail "previous $u.service run did not finish before firing timer (state: ${state:-unknown})"; }
+  prev_inv=$(timer_invocation "$u.service")
   since=$(root_sh "mkdir -p /etc/systemd/system/$u.timer.d
     printf '[Timer]\nOnBootSec=\nOnUnitInactiveSec=\nRandomizedDelaySec=0\nAccuracySec=1s\nOnActiveSec=5s\n' >/etc/systemd/system/$u.timer.d/drill.conf
-    systemctl daemon-reload; systemctl reset-failed $u.service 2>/dev/null
+    systemctl daemon-reload; systemctl reset-failed $u.service 2>/dev/null || true
     date +%s; systemctl restart $u.timer")
-  for _ in $(seq 1 180); do
+  TIMER_LOG=
+  for _ in $(seq 1 "${TIMER_TRIES:-180}"); do
     nap 5
-    TIMER_LOG=$(root_sh "journalctl -u $u.service --since @$since --no-pager -o cat") || continue
-    if grep -qE '^(Finished|Failed to start) ' <<<"$TIMER_LOG"; then sed 's/^/   | /' <<<"$TIMER_LOG" | tail -12; return 0; fi
+    cur_inv=$(timer_invocation "$u.service")
+    state=$(timer_state "$u.service")
+    [[ -n "$cur_inv" && "$cur_inv" != "$prev_inv" ]] || continue
+    case "$state" in
+      active|activating|reloading|deactivating) continue ;;
+    esac
+    unit_log=$(root_sh "journalctl -u $u.service --since @$since --no-pager -o cat") || continue
+    grep -qE '^(Finished|Failed to start) ' <<<"$unit_log" || continue
+    if [[ -n "$extra_u" ]]; then
+      TIMER_LOG=$(root_sh "journalctl -u $u.service $extra_u --since @$since --no-pager -o cat") || continue
+    else
+      TIMER_LOG=$unit_log
+    fi
+    done=1
+    break
   done
-  fail "the timer did not run $u.service to an end: $TIMER_LOG"
+  timer_cleanup "$u"
+  if [[ $done == 1 ]]; then
+    sed 's/^/   | /' <<<"$TIMER_LOG" | tail -12
+    return 0
+  fi
+  fail "the timer did not run $u.service to an end (prev_inv=${prev_inv:-none} cur_inv=${cur_inv:-none} state=${state:-unknown}): $TIMER_LOG"
 }
 staged_digest() { root_sh 'bootc status --format=json' | jq -r '.status.staged.image.imageDigest // "none"'; }
 
@@ -548,7 +596,71 @@ failed='
   grep -q "ALDER_XRES='2560'" "$wsl_dir/wsl.args" || fail "selftest: start_vm dropped ALDER_XRES on WSL"
   grep -q "ALDER_YRES='1600'" "$wsl_dir/wsl.args" || fail "selftest: start_vm dropped ALDER_YRES on WSL"
   rm -rf "$wsl_dir"
-  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session, and WSL forwards ALDER_DISPLAY=none"; exit 0
+  # fire_timer quiescing, InvocationID filtering, and drill.conf cleanup (#1433).
+  ft_dir=$(mktemp -d)
+  (
+    nap() { :; }
+    echo 0 >"$ft_dir/poll"
+    echo 0 >"$ft_dir/armed"
+    : >"$ft_dir/ops"
+    root_sh() {
+      local cmd=$1 n armed
+      printf '%s\n' "$cmd" >>"$ft_dir/ops"
+      case "$cmd" in
+        *"systemctl is-active "*)
+          n=$(cat "$ft_dir/poll"); n=$((n + 1)); echo "$n" >"$ft_dir/poll"
+          armed=$(cat "$ft_dir/armed")
+          if [[ "$armed" == 0 ]]; then
+            # Pre-existing run is still activating on polls 1-2, finishes on poll 3.
+            if [[ $n -le 2 ]]; then echo activating; else echo inactive; fi
+          else
+            # Poll 4: timer not fired yet (still old inv, inactive).
+            # Poll 5: new run activating. Poll 6+: new run finished.
+            if [[ $n -eq 5 ]]; then echo activating; else echo inactive; fi
+          fi ;;
+        *"InvocationID"*)
+          n=$(cat "$ft_dir/poll"); armed=$(cat "$ft_dir/armed")
+          if [[ "$armed" == 0 || $n -le 4 ]]; then echo old-inv-111; else echo new-inv-222; fi ;;
+        *"OnActiveSec=5s"*)
+          echo 1 >"$ft_dir/armed"
+          echo 1700000100 ;;
+        *"journalctl -u alder-update.service -u alder-updated.service --since @1700000100"*)
+          printf 'system update check finished state=idle\nFinished alder-update.service.\n' ;;
+        *"journalctl -u alder-update.service --since @1700000100"*)
+          printf 'Finished alder-update.service.\n' ;;
+        *"journalctl"*)
+          printf 'STALE-PREEXISTING-RUN\nFinished alder-update.service.\n' ;;
+      esac
+    }
+    TIMER_TRIES=10 fire_timer alder-update >/dev/null
+    printf '%s\n' "$TIMER_LOG" >"$ft_dir/log"
+  ) || fail "selftest: fire_timer failed when waiting out a pre-existing run"
+  grep -q 'systemctl stop alder-update.timer' "$ft_dir/ops" || fail "selftest: fire_timer did not stop the timer first"
+  grep -q 'system update check finished state=idle' "$ft_dir/log" || fail "selftest: fire_timer did not capture the new run's journal"
+  ! grep -q 'STALE-PREEXISTING-RUN' "$ft_dir/log" || fail "selftest: fire_timer captured a pre-existing run"
+  [[ "$(grep -c 'rm -f /etc/systemd/system/alder-update.timer.d/drill.conf' "$ft_dir/ops")" -ge 2 ]] \
+    || fail "selftest: fire_timer did not clean up drill.conf after the run"
+  # If no new InvocationID ever arrives, fire_timer must fail (never judge the old run) and clean up.
+  : >"$ft_dir/ops2"
+  if (
+    nap() { :; }
+    root_sh() {
+      printf '%s\n' "$1" >>"$ft_dir/ops2"
+      case "$1" in
+        *"systemctl is-active "*) echo inactive ;;
+        *"InvocationID"*) echo stuck-old-inv ;;
+        *"OnActiveSec=5s"*) echo 1700000200 ;;
+        *"journalctl"*) printf 'Finished stale run.\n' ;;
+      esac
+    }
+    TIMER_TRIES=3 fire_timer alder-update >/dev/null 2>&1
+  ); then
+    fail "selftest: fire_timer judged a pre-existing InvocationID when no new run started"
+  fi
+  [[ "$(grep -c 'rm -f /etc/systemd/system/alder-update.timer.d/drill.conf' "$ft_dir/ops2")" -ge 2 ]] \
+    || fail "selftest: fire_timer did not clean up drill.conf on timeout"
+  rm -rf "$ft_dir"
+  log "selftest: the journal and /boot verdicts accept good input and reject the fault, and a reboot is a new boot id, and the session verdict rejects each broken session, and fire_timer waits out pre-existing runs and cleans up drill.conf, and WSL forwards ALDER_DISPLAY=none"; exit 0
 fi
 # The default apps (issues 138, 144): the three Flatpaks arrive by
 # themselves after first boot (alder-flatpak-preinstall.service, from Flathub, over the VM's NAT).
@@ -721,42 +833,44 @@ check_default_apps_retry "image A"
 
 log "3. publish B as :dev; the update timer refuses it unsigned and stages it signed"
 command -v cosign >/dev/null || fail "cosign is needed to sign image B"
-[[ "$("${SSH[@]}" 'systemctl is-enabled alder-update-stage.timer; systemctl is-active alder-update-stage.timer' | paste -sd' ')" == "enabled active" ]] \
+[[ "$("${SSH[@]}" 'systemctl is-enabled alder-update.timer; systemctl is-active alder-update.timer' | paste -sd' ')" == "enabled active" ]] \
   || fail "the image's update timer is not enabled and running"
 rm -f "$OUT/drill.key" "$OUT/drill.pub"
 (cd "$OUT" && COSIGN_PASSWORD= cosign generate-key-pair --output-key-prefix drill >/dev/null 2>&1) || fail "cosign could not make a key"
 if sabotage no-sig-policy; then log "   SABOTAGE no-sig-policy"; else require_signatures; fi
 if sabotage no-upgrade; then
   log "   SABOTAGE no-upgrade: B is not published"
-  fire_timer alder-update-stage
+  fire_timer alder-update
 else
   podman tag localhost:5000/alder:$B localhost:5000/alder:dev
   podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
-  fire_timer alder-update-stage
+  fire_timer alder-update
   grep -q 'A signature was required, but no signature exists' <<<"$TIMER_LOG" \
     || fail "the unsigned image was not refused"
   [[ "$(staged_digest)" == none ]] || fail "an unsigned image was staged"
-  [[ "$("${SSH[@]}" 'systemctl show -p NRestarts --value alder-update-stage.service')" == 0 ]] \
+  [[ "$("${SSH[@]}" 'systemctl show -p NRestarts --value alder-update.service')" == 0 ]] \
     || fail "the refused run was restarted"
   log "   the unsigned B is refused and nothing is staged"
   sign_dev
   nic=$("${SSH[@]}" "ip -4 route show default | cut -d' ' -f5 | head -1")
   root_sh "nmcli device modify $nic connection.metered yes" >/dev/null
-  fire_timer alder-update-stage
+  fire_timer alder-update
   grep -q 'the connection is metered' <<<"$TIMER_LOG" || fail "a metered connection was not skipped"
   [[ "$(staged_digest)" == none ]] || fail "an image was staged over a metered connection"
   root_sh "nmcli device modify $nic connection.metered unknown" >/dev/null
   before_stage=$(boot_id)
-  fire_timer alder-update-stage
+  fire_timer alder-update
   [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the signed B"
   nap 30
   [[ "$(boot_id)" == "$before_stage" ]] || fail "the machine restarted by itself after staging"
   [[ "$(build_marker | head -1)" == "ALDER_BUILD=$A" ]] || fail "B runs before any restart"
   for _ in $(seq 1 12); do
-    said=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-update-ready.service' || true)
-    [[ "$said" == active ]] && break; nap 5
+    said=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active alder-update-notify.service' || true)
+    noticed=$("${SSH[@]}" 'XDG_RUNTIME_DIR=/run/user/$(id -u) journalctl --user -b -u alder-update-notify.service --no-pager -o cat' 2>/dev/null || true)
+    [[ "$said" == active ]] && grep -q 'raised update-ready notification' <<<"$noticed" && break; nap 5
   done
-  [[ "$said" == active ]] || fail "the session did not say that an update is ready (alder-update-ready.service is $said)"
+  [[ "$said" == active ]] && grep -q 'raised update-ready notification' <<<"$noticed" \
+    || fail "the session did not say that an update is ready (alder-update-notify.service is $said)"
   log "   the signed B is staged by the timer, the machine did not restart, and the session was told"
 fi
 # The staged deployment is only applied at shutdown by this unit, which libostree starts when it
@@ -793,8 +907,9 @@ check_boot "image A again"
 expect_build "$A" "after the rollback"
 if ! sabotage no-rollback && ! sabotage no-upgrade; then
   log "   the update timer does not bring back the image that was rolled back from"
-  fire_timer alder-update-stage
-  grep -q 'kept as the previous system' <<<"$TIMER_LOG" || fail "after the rollback the timer did not skip the image left behind"
+  fire_timer alder-update
+  grep -qE 'kept as the previous system|system update check finished.*state="?idle"?' <<<"$TIMER_LOG" \
+    || fail "after the rollback the timer did not skip the image left behind"
   [[ "$(staged_digest)" == none ]] || fail "after the rollback the timer staged the image left behind"
 fi
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
@@ -810,7 +925,7 @@ printf 'FROM localhost:5000/alder:%s\nRUN ln -sf /usr/bin/false /usr/bin/kwin_wa
 podman tag localhost:5000/alder:broken localhost:5000/alder:dev
 podman push -q --tls-verify=false --digestfile "$OUT/b.digest" localhost:5000/alder:dev
 sign_dev
-fire_timer alder-update-stage
+fire_timer alder-update
 [[ "$(staged_digest)" == "$(cat "$OUT/b.digest")" ]] || fail "the timer did not stage the broken image"
 reboot_vm
 expect_build broken "after the broken update"
@@ -834,8 +949,9 @@ vm_sudo bootc rollback | tail -2 | sed 's/^/   /'
 reboot_vm
 expect_build "$A" "a plain restart after bootc rollback"
 check_session "stayed on the previous system" stayed
-fire_timer alder-update-stage
-grep -q 'kept as the previous system' <<<"$TIMER_LOG" || fail "the timer did not skip the broken image"
+fire_timer alder-update
+grep -qE 'kept as the previous system|system update check finished.*state="?idle"?' <<<"$TIMER_LOG" \
+  || fail "the timer did not skip the broken image"
 [[ "$(staged_digest)" == none ]] || fail "the timer staged the broken image again"
 vm_sudo bootc status --format=humanreadable | sed 's/^/   /'
 log "done; the VM is left running"
