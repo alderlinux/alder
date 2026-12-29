@@ -112,10 +112,11 @@ COPY design /src/design
 WORKDIR /src
 ENV CARGO_HOME=/cargo-home-musl
 RUN --mount=type=cache,target=/cargo-home-musl --mount=type=cache,target=/src/target-musl \
-    CARGO_TARGET_DIR=/src/target-musl RUSTFLAGS="-C target-feature=+crt-static" \
-    cargo build --release --locked -p groves-init \
-    && strip /src/target-musl/release/groves-init \
-    && install -Dm755 /src/target-musl/release/groves-init /out/usr/libexec/alder/groves-init
+    CARGO_TARGET_DIR=/src/target-musl \
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static" \
+    cargo build --release --locked --target x86_64-unknown-linux-musl -p groves-init \
+    && strip /src/target-musl/x86_64-unknown-linux-musl/release/groves-init \
+    && install -Dm755 /src/target-musl/x86_64-unknown-linux-musl/release/groves-init /out/usr/libexec/alder/groves-init
 
 # ---- negativo17's packages, pinned (#1464) -----------------------------------------------------
 # The NVIDIA driver comes from negativo17.org, a single server. packages.lock names each file and its

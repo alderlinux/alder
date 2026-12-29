@@ -45,7 +45,7 @@ podman run --rm "$img" bash -euc '
   test -f /usr/lib/systemd/user/alder-vscode-update.service || fail "missing alder-vscode-update.service"
   test -f /usr/lib/systemd/user/alder-vscode-update.timer || fail "missing alder-vscode-update.timer"
   test -L /usr/lib/systemd/user/timers.target.wants/alder-vscode-update.timer || fail "alder-vscode-update.timer is not enabled"
-  test "$(XDG_DATA_DIRS=/usr/share gio mime x-scheme-handler/vscode | sed -n "s/^Default application for .*: //p")" = code-url-handler.desktop || fail "x-scheme-handler/vscode does not point at code-url-handler.desktop"
+  grep -qx "x-scheme-handler/vscode=code-url-handler.desktop" /usr/share/applications/mimeapps.list || fail "x-scheme-handler/vscode does not point at code-url-handler.desktop"
   ! grep -q "^\[Flatpak Preinstall com\.visualstudio\.code\]" /usr/share/flatpak/preinstall.d/alder.preinstall || fail "com.visualstudio.code must not be in preinstall.d"
   test ! -e /usr/share/code && test ! -e /etc/yum.repos.d/vscode.repo || fail "Microsoft VS Code files or repo found in the image"
   # podman-docker (#720): tools that expect `docker` (a VS Code that is not the Flatpak, Dev Containers,

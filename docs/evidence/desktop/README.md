@@ -1,14 +1,14 @@
-# The desktop, as the website shows it (#1396, #1500)
+# The desktop, as the website shows it (#1396, #1500, v4 visual craft)
 
-23 December 2026. The development VM (software renderer, 1280×800, 1×), running the second ISO's image (`0ffdf5a`, `sha256:78952e47…`) with the development overlay, less its calculator package. Screens are QEMU `screendump`s, not retouched or composed. Blur is not forced.
+29 December 2026. The development VM booted in QEMU/KVM (`-device virtio-vga,xres=2560,yres=1600`) at **2560×1600 (2× HiDPI, 1280×800 logical)** with KWin blur enabled (`image/vm/vmctl.sh blur on`), running `main-3f557105` with the development overlay. Captured reproducibly with [`image/vm/capture-desktop.sh`](../../../image/vm/capture-desktop.sh) via QEMU `screendump`, not retouched or composed.
 
 | Picture | What was done |
 | --- | --- |
-| [desk.png](desk.png) | Files in list view and Terminal, opened from the taskbar, sized with a KWin script; a few commands typed |
-| [welcome.png](welcome.png) | Welcome once VS Code and Chrome had installed |
-| [files.png](files.png) | Files in Home, sized with a KWin script |
-| [launcher.png](launcher.png) | The launcher with Terminal minimised |
-| [quick-settings.png](quick-settings.png) | Quick settings from the status group |
-| [lock.png](lock.png) | `loginctl lock-sessions`, then a key |
+| [desk.png](desk.png) | Files on `~/Projects/alder` and Terminal, placed with KWin scripting over Fen Dawn (light style, frost on) |
+| [desk-dark.png](desk-dark.png) | Files on `~/Projects/alder` and Terminal over Fen Dusk (Warm Charcoal dark style, frost on) |
+| [launcher.png](launcher.png) | `alder-launcher` over the blurred dark desktop with pinned apps and open windows |
+| [quick-settings.png](quick-settings.png) | `alder-quick-settings` above the frosted taskbar with tinted-copper active tile and flush sliders |
+| [lock.png](lock.png) | `loginctl lock-sessions` with Fraunces clock and opaque password card over Fen Dawn |
+| [welcome.png](welcome.png) | `alder-welcome` after `alder-vscode-sync` installed native user-space VS Code, showing Terminal, VS Code, and Google Chrome Ready |
 
-Set up by hand, to look like an installed machine: a sample account `test` (full name "Test User") signed in automatically, the computer named `test-laptop`, a few example files in its home, and `/var/home` as its own `home` subvolume, mounted, as the installer lays it out. Not run: real hardware, a GPU, an installer-made disk, the release image without the overlay.
+Not run: bare-metal GPU, installer-made disk, or the release image without the dev overlay.
