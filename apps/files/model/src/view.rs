@@ -44,8 +44,14 @@ pub struct BrowserView {
     pub grove_home: Option<crate::doors::Doors>,
     /// Supplied grove facts, if any.
     pub grove_notes: Option<crate::doors::HomeNotes>,
-    /// Which presentation is active.
+    /// Which wide-mode presentation preference is remembered (`Grid` or `List`).
     pub mode: ViewMode,
+    /// Whether the window is wide or narrow.
+    pub layout: crate::LayoutMode,
+    /// Active narrow page (`Folder` when wide).
+    pub narrow_page: crate::NarrowPage,
+    /// Effective presentation (`NarrowRows` while narrow, else `Grid` or `List`).
+    pub presentation: crate::Presentation,
     /// Active column, direction and grouping.
     pub sort: Sort,
     /// Outstanding request or failure, if any.
@@ -191,6 +197,9 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
         grove_notes: grove_home.as_ref().and(state.listing.grove_notes.clone()),
         grove_home,
         mode: state.tab.mode,
+        layout: state.layout(),
+        narrow_page: state.narrow_page(),
+        presentation: state.presentation(),
         sort: state.tab.sort,
         load: state.load.clone(),
         entries,

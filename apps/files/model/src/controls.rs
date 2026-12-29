@@ -134,10 +134,11 @@ impl Controls {
     /// Refuses malformed view names, selections or ambiguous commands.
     pub fn new(state: &State, view: &BrowserView) -> Result<Self, CommandError> {
         let app = Context::new("app")?;
-        let listing = Context::new(match view.mode {
-            ViewMode::Grid => "grid",
-            ViewMode::List => "list",
-        })?;
+        let single_column = matches!(
+            view.presentation,
+            crate::Presentation::List | crate::Presentation::NarrowRows
+        );
+        let listing = Context::new(if single_column { "list" } else { "grid" })?;
         let mut commands = Vec::new();
         for (id, name, key) in [
             ("left", "Select left", "Left"),
@@ -147,7 +148,7 @@ impl Controls {
             ("open", "Open selection", "Enter"),
             ("tab.folder", "Open folder in new tab", "Ctrl+Enter"),
         ] {
-            if view.mode == ViewMode::List && matches!(id, "left" | "right") {
+            if single_column && matches!(id, "left" | "right") {
                 continue;
             }
             commands.push(
@@ -196,13 +197,18 @@ impl Controls {
             )?
             .with_chord(Chord::parse("Ctrl+D")?),
         );
-        if view.mode == ViewMode::List {
+        if single_column {
+            let sort_ctx = if view.presentation == crate::Presentation::NarrowRows {
+                app.clone()
+            } else {
+                listing.clone()
+            };
             for (id, title) in [
                 ("sort.name", "Sort by name"),
                 ("sort.size", "Sort by size"),
                 ("sort.modified", "Sort by modification time"),
             ] {
-                commands.push(Command::new(CommandId::new(id)?, title, listing.clone())?);
+                commands.push(Command::new(CommandId::new(id)?, title, sort_ctx.clone())?);
             }
         }
         for (id, title, chord) in [
@@ -499,10 +505,7 @@ impl Controls {
             direction @ ("left" | "right" | "above" | "below") => {
                 let entries = state.entries();
                 let pos = current.and_then(|key| state.position(key));
-                let columns = match state.tab.mode {
-                    ViewMode::Grid => usize::from(grid_columns.max(1)),
-                    ViewMode::List => 1,
-                };
+                let columns = usize::from(state.presentation().columns(grid_columns));
                 let next = match (pos, direction) {
                     (None, _) => 0,
                     (Some(i), "left") => i.checked_sub(1)?,

@@ -11,6 +11,7 @@ pub mod fixtures;
 pub mod groves;
 pub mod jobs;
 mod messages;
+pub mod narrow;
 pub mod project;
 pub mod show;
 mod sidebar;
@@ -28,6 +29,7 @@ use alder_fileops::{
 };
 pub use devices::{Click, Notice};
 pub use messages::{Contents, Secondary, Selection, Status};
+pub use narrow::{LayoutMode, NarrowPage, Presentation};
 pub use sidebar::{Grove, Places};
 pub use sort::{Sort, SortField};
 pub use tabs::{ScrollAnchor, TabId, TabView};
@@ -165,6 +167,8 @@ pub struct State {
     /// The device clicked, to open once it is mounted.
     opening: Option<DeviceId>,
     notice: Option<Notice>,
+    layout: narrow::LayoutMode,
+    narrow: narrow::NarrowStack,
 }
 
 /// Inputs from the window and its adapters.
@@ -225,6 +229,12 @@ pub enum Event {
     Ejected(Name),
     /// The port refused to add anything to this folder: it is read only for us.
     WriteRefused(Path),
+    /// The window crossed the narrow-layout breakpoint (`width < threshold` vs `>= threshold`).
+    LayoutChanged(narrow::LayoutMode),
+    /// Navigate to a specific page while in narrow mode (`Places`, `Folder`, or `Details`).
+    NarrowNavigate(narrow::NarrowPage),
+    /// Pop the top narrow page (Back button, Escape, or edge swipe).
+    NarrowBack,
 }
 
 /// At most one effect for the edge per step.
@@ -254,6 +264,42 @@ impl State {
     /// The requested location, including while loading or after failure.
     pub fn current(&self) -> Option<&Path> {
         self.tab.current.as_ref()
+    }
+
+    /// Whether the window is currently in wide or narrow layout mode.
+    #[must_use]
+    pub fn layout(&self) -> narrow::LayoutMode {
+        self.layout
+    }
+
+    /// The single narrow page currently active (`Folder` when in wide mode).
+    #[must_use]
+    pub fn narrow_page(&self) -> narrow::NarrowPage {
+        self.narrow.active()
+    }
+
+    /// The full narrow navigation stack, always starting with [`NarrowPage::Folder`].
+    #[must_use]
+    pub fn narrow_stack(&self) -> &[narrow::NarrowPage] {
+        self.narrow.pages()
+    }
+
+    /// Whether a narrow Back / Escape / edge-swipe action has a page to pop.
+    #[must_use]
+    pub fn can_narrow_back(&self) -> bool {
+        self.layout.is_narrow() && self.narrow.can_pop()
+    }
+
+    /// The remembered wide-mode view preference (`Grid` or `List`), preserved across narrow mode.
+    #[must_use]
+    pub fn wide_mode(&self) -> ViewMode {
+        self.tab.mode
+    }
+
+    /// Effective presentation: wide mode uses `wide_mode()`, narrow mode always uses two-line rows.
+    #[must_use]
+    pub fn presentation(&self) -> narrow::Presentation {
+        narrow::Presentation::for_layout(self.layout, self.tab.mode)
     }
 
     /// Whether New folder and New document are on offer here: until a refusal says otherwise.
@@ -439,6 +485,20 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
     ) {
         state.opening = None;
     }
+    // Navigating to a folder, tab, or device returns narrow mode to the Folder page.
+    if matches!(
+        event,
+        Event::GoTo(_)
+            | Event::Back
+            | Event::Forward
+            | Event::Up
+            | Event::NewTab(_)
+            | Event::Door(_)
+            | Event::FocusTab(_)
+            | Event::DeviceClicked(_)
+    ) {
+        state.narrow.reset_to_folder();
+    }
     let command = match event {
         Event::NewTab(path) => state.new_tab(path),
         Event::Door(door) => state.open_door(&door),
@@ -530,6 +590,27 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             state.refused.insert(path);
             Command::Redraw
         }
+        Event::LayoutChanged(mode) => {
+            if state.layout != mode {
+                state.layout = mode;
+                if mode.is_wide() {
+                    state.narrow.reset_to_folder();
+                }
+            }
+            Command::None
+        }
+        Event::NarrowNavigate(page) => {
+            if state.layout.is_narrow() {
+                state.narrow.navigate(page);
+            }
+            Command::None
+        }
+        Event::NarrowBack => {
+            if state.layout.is_narrow() {
+                state.narrow.pop();
+            }
+            Command::None
+        }
     };
     (state, command)
 }
@@ -540,6 +621,8 @@ mod create_tests;
 mod devices_tests;
 #[cfg(test)]
 mod jobs_tests;
+#[cfg(test)]
+mod narrow_tests;
 #[cfg(test)]
 mod properties;
 #[cfg(test)]

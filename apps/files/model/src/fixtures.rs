@@ -724,6 +724,76 @@ pub fn grove_rust() -> Result<(State, MemFs), Box<dyn Error>> {
     Ok((step(state, Event::SortChanged(sort)).0, fs))
 }
 
+/// The `15t` sample (`Pictures` with two-line rows below 640 px and Grid above 640 px).
+///
+/// # Errors
+/// Reports invalid sample data or an unreadable listing.
+pub fn narrow() -> Result<(State, MemFs), Box<dyn Error>> {
+    let mut b = MemFs::build()
+        .volume(
+            "/",
+            VolumeSpec::new("This laptop", Size::new(512_000_000_000)),
+        )
+        // Leaves ~212 GB free on the sample laptop volume, matching `15t-files-narrow`.
+        .file("/var/other", FileSpec::sized(Size::new(300_000_000_000)))
+        .volume(
+            "/media/KINGSTON",
+            VolumeSpec::new("KINGSTON", Size::new(32_000_000_000)).ejectable(),
+        )
+        .folder(&format!("{HOME}/Desktop"))
+        .folder(&format!("{HOME}/Documents"))
+        .folder(&format!("{HOME}/Downloads"))
+        .folder(&format!("{HOME}/Projects"))
+        .folder(&format!("{HOME}/Pictures"));
+    for (name, ..) in GROVES {
+        b = b.folder(&format!("{HOME}/Groves/{name}"));
+    }
+    let pictures = format!("{HOME}/Pictures");
+    for (folder, count) in [("Lisbon", 214u32), ("Screenshots", 312), ("Wallpapers", 18)] {
+        b = b.folder(&format!("{pictures}/{folder}"));
+        for n in 1..=count {
+            b = b.file(&format!("{pictures}/{folder}/item-{n}"), FileSpec::text(""));
+        }
+    }
+    // Today, 08:11 (3 minutes before NOW = 08:14 UTC) and Yesterday, 18:20 UTC.
+    let today_0811 = Mtime::new(NOW - 180_000);
+    let yesterday_1820 = Mtime::new(NOW - (13 * 3_600 + 54 * 60) * 1_000);
+    for (name, bytes, mtime) in [
+        ("IMG_4790.HEIC", 2_400_000, today_0811),
+        ("IMG_4791.HEIC", 3_100_000, today_0811),
+        ("lease-renewal-2027.pdf", 214_000, yesterday_1820),
+    ] {
+        b = b.file(
+            &format!("{pictures}/{name}"),
+            FileSpec::sized(Size::new(bytes)).modified(mtime),
+        );
+    }
+    for n in 1..=12 {
+        b = b.trashed(&format!("{HOME}/old-{n}"), FileSpec::text(""));
+    }
+    let fs = b.finish()?;
+    let groves = sample_places(&groves())?;
+    let home = Path::parse(HOME)?;
+    let places = Places {
+        home: Some(home.clone()),
+        groves,
+        volumes: fs.volumes()?,
+        devices: Vec::new(),
+        show_eject: true,
+        network: vec![(RowId::new("nas")?, Text::new("nas · Photos"))],
+        bookmarks: Vec::new(),
+        trash_count: Some(u32::try_from(fs.count()?)?),
+    };
+    let state = step(no_folder(), Event::PlacesChanged(places)).0;
+    let state = visit(
+        state,
+        &fs,
+        [Path::parse("/home")?, home, Path::parse(&pictures)?],
+        "IMG_4791.HEIC",
+    )?;
+    Ok((state, fs))
+}
+
 /// An unknown name gives `None`.
 ///
 /// # Errors
@@ -736,6 +806,7 @@ pub fn named(name: &str) -> Result<Option<State>, Box<dyn Error>> {
         "home-no-groves" => home_no_groves().map(|(state, _)| Some(state)),
         "grove-rust" => grove_rust().map(|(state, _)| Some(state)),
         "project" => project().map(|(state, _)| Some(state)),
+        "narrow" => narrow().map(|(state, _)| Some(state)),
         "kinds" => kinds(ViewMode::Grid).map(|(state, _)| Some(state)),
         "kinds-list" => kinds(ViewMode::List).map(|(state, _)| Some(state)),
         "copy-conflict" => copy_conflict().map(|c| Some(c.state)),
