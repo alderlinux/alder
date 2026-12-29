@@ -62,6 +62,7 @@ pub struct BootcDeployments<R> {
     runner: R,
     origin: Option<Origin>,
     announced: Vec<ImageDigest>,
+    last_diagnostic: Option<String>,
 }
 
 impl<R> BootcDeployments<R> {
@@ -72,6 +73,7 @@ impl<R> BootcDeployments<R> {
             runner,
             origin: None,
             announced: Vec::new(),
+            last_diagnostic: None,
         }
     }
 
@@ -93,8 +95,21 @@ impl<R> BootcDeployments<R> {
     }
 }
 
-fn classify_failure(stderr: &[u8]) -> PortError {
-    let text = String::from_utf8_lossy(stderr).to_ascii_lowercase();
+fn failure_detail(out: &CommandOutput) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stderr = stderr.trim();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stdout = stdout.trim();
+    match (stderr.is_empty(), stdout.is_empty()) {
+        (false, true) => stderr.to_owned(),
+        (true, false) => stdout.to_owned(),
+        (false, false) => format!("{stderr} | {stdout}"),
+        (true, true) => format!("exit code {}", out.code),
+    }
+}
+
+fn classify_failure(detail: &str) -> PortError {
+    let text = detail.to_ascii_lowercase();
     if text.contains("timeout")
         || text.contains("timed out")
         || text.contains("connection reset")
@@ -129,22 +144,37 @@ fn raw_staged_digest(bytes: &[u8]) -> Option<String> {
         .map(str::to_owned)
 }
 
+impl<R> crate::service::DiagnosticPort for BootcDeployments<R> {
+    fn clear_diagnostic(&mut self) {
+        self.last_diagnostic = None;
+    }
+
+    fn last_diagnostic(&self) -> Option<&str> {
+        self.last_diagnostic.as_deref()
+    }
+}
+
 impl<R: CommandRunner> BootcDeployments<R> {
     fn read_status_raw(&mut self) -> Result<(BootcStatus, Vec<u8>), PortError> {
         let out = self
             .runner
             .run("bootc", &["status", "--format=json"])
             .map_err(|e| {
-                tracing::warn!(error = %e, "bootc status failed to run");
+                let detail = e.to_string();
+                self.last_diagnostic = Some(detail.clone());
+                tracing::warn!(error = %detail, "bootc status failed to run: {detail}");
                 map_io_error(&e)
             })?;
         if !out.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            tracing::warn!(code = out.code, stderr = %stderr.trim(), "bootc status failed");
-            return Err(classify_failure(&out.stderr));
+            let detail = failure_detail(&out);
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(code = out.code, stderr = %detail, "bootc status failed: {detail}");
+            return Err(classify_failure(&detail));
         }
         let parsed = BootcStatus::parse(&out.stdout).map_err(|e| {
-            tracing::warn!(error = %e, "could not parse bootc status");
+            let detail = e.to_string();
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(error = %detail, "could not parse bootc status: {detail}");
             PortError::Refused
         })?;
         self.origin = parsed.origin.clone();
@@ -163,17 +193,23 @@ impl<R: CommandRunner> Deployments for BootcDeployments<R> {
             .runner
             .run("bootc", &["upgrade", "--download-only", "--quiet"])
             .map_err(|e| {
-                tracing::warn!(error = %e, "bootc upgrade --download-only failed to run");
+                let detail = e.to_string();
+                self.last_diagnostic = Some(detail.clone());
+                tracing::warn!(
+                    error = %detail,
+                    "bootc upgrade --download-only failed to run: {detail}"
+                );
                 map_io_error(&e)
             })?;
         if !out.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
+            let detail = failure_detail(&out);
+            self.last_diagnostic = Some(detail.clone());
             tracing::warn!(
                 code = out.code,
-                stderr = %stderr.trim(),
-                "bootc upgrade --download-only failed"
+                stderr = %detail,
+                "bootc upgrade --download-only failed: {detail}"
             );
-            return Err(classify_failure(&out.stderr));
+            return Err(classify_failure(&detail));
         }
         Ok(())
     }
@@ -181,20 +217,21 @@ impl<R: CommandRunner> Deployments for BootcDeployments<R> {
     fn verify(&mut self, image: &ImageDigest) -> Result<(), PortError> {
         let (status, raw) = self.read_status_raw()?;
         if status.signature != Signature::ContainerPolicy {
-            tracing::warn!(
-                signature = ?status.signature,
-                "refusing image because signature policy is not containerPolicy"
-            );
+            let detail = "refusing image because signature policy is not containerPolicy";
+            self.last_diagnostic = Some(detail.to_owned());
+            tracing::warn!(signature = ?status.signature, "{detail}");
             return Err(PortError::Refused);
         }
         // After `bootc upgrade --download-only`, the verified deployment appears under
         // `status.staged` (with `downloadOnly: true` or `false`). Ensure its digest matches.
         let downloaded = raw_staged_digest(&raw);
         if downloaded.as_deref() != Some(image.as_str()) {
+            let detail = "downloaded deployment digest did not match expected digest";
+            self.last_diagnostic = Some(detail.to_owned());
             tracing::warn!(
                 expected = %image,
                 found = ?downloaded,
-                "downloaded deployment digest did not match expected digest"
+                "{detail}"
             );
             return Err(PortError::Refused);
         }
@@ -208,13 +245,16 @@ impl<R: CommandRunner> Deployments for BootcDeployments<R> {
             .runner
             .run("bootc", &["upgrade", "--quiet"])
             .map_err(|e| {
-                tracing::warn!(error = %e, "bootc upgrade failed to run");
+                let detail = e.to_string();
+                self.last_diagnostic = Some(detail.clone());
+                tracing::warn!(error = %detail, "bootc upgrade failed to run: {detail}");
                 map_io_error(&e)
             })?;
         if !out.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            tracing::warn!(code = out.code, stderr = %stderr.trim(), "bootc upgrade failed");
-            return Err(classify_failure(&out.stderr));
+            let detail = failure_detail(&out);
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(code = out.code, stderr = %detail, "bootc upgrade failed: {detail}");
+            return Err(classify_failure(&detail));
         }
         Ok(())
     }
@@ -222,13 +262,16 @@ impl<R: CommandRunner> Deployments for BootcDeployments<R> {
     fn roll_back(&mut self) -> Result<(), PortError> {
         tracing::info!("queuing bootc rollback for next reboot");
         let out = self.runner.run("bootc", &["rollback"]).map_err(|e| {
-            tracing::warn!(error = %e, "bootc rollback failed to run");
+            let detail = e.to_string();
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(error = %detail, "bootc rollback failed to run: {detail}");
             map_io_error(&e)
         })?;
         if !out.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            tracing::warn!(code = out.code, stderr = %stderr.trim(), "bootc rollback failed");
-            return Err(classify_failure(&out.stderr));
+            let detail = failure_detail(&out);
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(code = out.code, stderr = %detail, "bootc rollback failed: {detail}");
+            return Err(classify_failure(&detail));
         }
         Ok(())
     }
@@ -244,10 +287,12 @@ impl<R: CommandRunner> Registry for BootcDeployments<R> {
             }
         };
         if origin.transport != "registry" {
-            tracing::warn!(
-                transport = %origin.transport,
-                "cannot inspect newest digest for non-registry transport"
+            let detail = format!(
+                "cannot inspect newest digest for non-registry transport {}",
+                origin.transport
             );
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(transport = %origin.transport, "{detail}");
             return Err(PortError::Refused);
         }
         let target = format!("docker://{}", origin.image);
@@ -258,19 +303,24 @@ impl<R: CommandRunner> Registry for BootcDeployments<R> {
                 &["inspect", "--no-tags", "--format", "{{.Digest}}", &target],
             )
             .map_err(|e| {
-                tracing::warn!(error = %e, "skopeo inspect failed to run");
+                let detail = e.to_string();
+                self.last_diagnostic = Some(detail.clone());
+                tracing::warn!(error = %detail, "skopeo inspect failed to run: {detail}");
                 map_io_error(&e)
             })?;
         if !out.success() {
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            tracing::warn!(code = out.code, stderr = %stderr.trim(), "skopeo inspect failed");
-            return Err(classify_failure(&out.stderr));
+            let detail = failure_detail(&out);
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(code = out.code, stderr = %detail, "skopeo inspect failed: {detail}");
+            return Err(classify_failure(&detail));
         }
         let text = std::str::from_utf8(&out.stdout)
             .map_err(|_| PortError::Refused)?
             .trim();
         ImageDigest::parse(text).map_err(|_| {
-            tracing::warn!(digest = %text, "skopeo returned invalid digest");
+            let detail = format!("skopeo returned invalid digest: {text}");
+            self.last_diagnostic = Some(detail.clone());
+            tracing::warn!(digest = %text, "{detail}");
             PortError::Refused
         })
     }

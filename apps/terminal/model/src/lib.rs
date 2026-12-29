@@ -5,6 +5,7 @@ pub mod blocks;
 mod close;
 mod command;
 pub mod commands;
+pub mod env_forward;
 pub mod settings;
 use close::Scope;
 pub use close::{CloseId, Foreground};

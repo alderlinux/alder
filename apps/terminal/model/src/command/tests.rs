@@ -59,6 +59,34 @@ fn the_callers_directory_is_absolute() {
 }
 
 #[test]
+fn command_environment_is_filtered_and_redacted_in_debug() {
+    let command = HostCommand::with_environment(
+        words(&["env"]),
+        Some("/tmp".into()),
+        vec![
+            ("FOO".into(), "secret-value-123".into()),
+            ("PATH".into(), "/custom/bin:/usr/bin".into()),
+            ("LD_PRELOAD".into(), "/tmp/evil.so".into()),
+            ("BASH_ENV".into(), "/tmp/evil.sh".into()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        command.environment(),
+        &[
+            ("PATH".into(), "/custom/bin:/usr/bin".into()),
+            ("FOO".into(), "secret-value-123".into()),
+        ]
+    );
+    let debug = format!("{command:?}");
+    assert!(debug.contains("FOO") && debug.contains("PATH"));
+    assert!(
+        !debug.contains("secret-value-123"),
+        "Debug must never expose env values"
+    );
+}
+
+#[test]
 fn the_title_is_the_programs_file_name() {
     let name = |program: &str| {
         HostCommand::new(words(&[program]), None)

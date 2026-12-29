@@ -68,7 +68,7 @@ pub enum Reason {
     /// A number outside the key's range.
     OutOfRange { min: String, max: String },
     /// A word not in the key's list (or an accent the tokens do not have).
-    UnknownValue { allowed: Vec<String> },
+    UnknownValue { found: String, allowed: Vec<String> },
     /// A key this schema does not have; `nearest` is the closest one it does.
     UnknownKey { nearest: Option<String> },
     /// A key under a name it used to have; `current` is the name to use.
@@ -186,6 +186,7 @@ impl Kind {
                     Ok(value.clone())
                 } else {
                     Err(Reason::UnknownValue {
+                        found: t.clone(),
                         allowed: words.iter().map(|w| (*w).to_owned()).collect(),
                     })
                 }
@@ -202,7 +203,10 @@ impl Kind {
                 if names.contains(t) {
                     Ok(value.clone())
                 } else {
-                    Err(Reason::UnknownValue { allowed: names })
+                    Err(Reason::UnknownValue {
+                        found: t.clone(),
+                        allowed: names,
+                    })
                 }
             }
             (Kind::App, Value::Text(t)) => match AppId::parse(t) {

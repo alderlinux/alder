@@ -88,6 +88,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         viewer: None,
         owner_names: Default::default(),
         battery: None,
+        power_profile: None,
         wifi: None,
         folders: Default::default(),
         drives: Vec::new(),
@@ -165,7 +166,10 @@ fn scoped(row: [u64; 7]) -> Sample {
     s.capacity = Some((Bytes::new(2_000_000_000), Bytes::new(4_000_000_000)));
     s.battery = Some(Battery {
         level: Permille::new(760).unwrap(),
+        state: crate::BatteryState::OnBattery,
         left: None,
+        health: None,
+        charge_limit: None,
     });
     s
 }

@@ -71,6 +71,9 @@ pub struct StatusSummary {
     pub ready_for_reboot: bool,
     /// Configured update origin, if known.
     pub origin: Option<OriginSummary>,
+    /// Human-readable diagnostic from the latest check, skip, or refusal, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl StatusSummary {
@@ -90,6 +93,7 @@ impl StatusSummary {
                     policy_enforced: s.signature == Signature::ContainerPolicy,
                     ready_for_reboot,
                     origin: s.origin.as_ref().map(OriginSummary::from),
+                    detail: None,
                 }
             }
             None => Self {
@@ -101,6 +105,7 @@ impl StatusSummary {
                 policy_enforced: false,
                 ready_for_reboot: false,
                 origin: None,
+                detail: None,
             },
         }
     }
@@ -242,17 +247,29 @@ pub trait ServiceBackend {
     fn rollback(&mut self, caller: &Caller) -> Result<(StatusSummary, bool), ServiceError>;
 }
 
+/// Optional diagnostic detail surfaced from the deployment and registry ports.
+pub trait DiagnosticPort {
+    /// Clears any previously recorded diagnostic before starting a new operation.
+    fn clear_diagnostic(&mut self) {}
+
+    /// Returns the latest human-readable diagnostic from a failed or refused command.
+    fn last_diagnostic(&self) -> Option<&str> {
+        None
+    }
+}
+
 /// The update service combining [`Driver`], [`ConditionsSource`], and [`Authority`].
 pub struct UpdateService<P, T, C, A> {
     driver: Driver<P, T>,
     conditions: C,
     authority: A,
     last_summary: Option<StatusSummary>,
+    last_detail: Option<String>,
 }
 
 impl<P, T, C, A> UpdateService<P, T, C, A>
 where
-    P: Deployments + Registry + Announce,
+    P: Deployments + Registry + Announce + DiagnosticPort,
     T: Tree,
     C: ConditionsSource,
     A: Authority,
@@ -271,7 +288,7 @@ where
     ) -> Result<(Self, Loaded), FsError> {
         let (mut driver, loaded) = Driver::start(ports, file)?;
         if let Err(e) = driver.send(Input::Look).and_then(|_| driver.run()) {
-            tracing::warn!(error = %e, "initial deployment status refresh failed");
+            tracing::warn!(error = %e, "initial deployment status refresh failed: {e}");
         }
         let initial = StatusSummary::from_parts(driver.state().phase(), driver.last_status());
         let service = Self {
@@ -279,6 +296,7 @@ where
             conditions,
             authority,
             last_summary: Some(initial),
+            last_detail: None,
         };
         Ok((service, loaded))
     }
@@ -327,8 +345,9 @@ where
     fn refresh_summary(&mut self) -> Result<(StatusSummary, bool), ServiceError> {
         self.driver.send(Input::Look)?;
         self.driver.run()?;
-        let summary =
+        let mut summary =
             StatusSummary::from_parts(self.driver.state().phase(), self.driver.last_status());
+        summary.detail = self.last_detail.clone();
         let changed = self.last_summary.as_ref() != Some(&summary);
         self.last_summary = Some(summary.clone());
         Ok((summary, changed))
@@ -337,7 +356,7 @@ where
 
 impl<P, T, C, A> ServiceBackend for UpdateService<P, T, C, A>
 where
-    P: Deployments + Registry + Announce,
+    P: Deployments + Registry + Announce + DiagnosticPort,
     T: Tree,
     C: ConditionsSource,
     A: Authority,
@@ -351,16 +370,20 @@ where
             caller,
             "Authentication is required to check for system updates",
         )?;
+        self.driver.ports_mut().clear_diagnostic();
+        self.last_detail = None;
         let conditions = self.conditions.read();
         if let Some(why) = skip_reason(conditions) {
             tracing::info!(
                 reason = why,
-                "skipping update download under download rules"
+                "skipping update download under download rules: {why}"
             );
+            self.last_detail = Some(why.to_owned());
             return self.refresh_summary();
         }
         self.driver.send(Input::Tick(conditions))?;
         self.driver.run()?;
+        self.last_detail = self.driver.ports().last_diagnostic().map(str::to_owned);
         self.refresh_summary()
     }
 
@@ -369,14 +392,17 @@ where
             caller,
             "Authentication is required to download and stage a system update",
         )?;
+        self.driver.ports_mut().clear_diagnostic();
+        self.last_detail = None;
         let conditions = self.conditions.read();
         if !welcome(conditions) {
             let why = skip_reason(conditions).unwrap_or("download conditions are not met");
-            tracing::info!(reason = why, "refusing stage under download rules");
+            tracing::info!(reason = why, "refusing stage under download rules: {why}");
             return Err(ServiceError::ConditionsNotMet(why));
         }
         self.driver.send(Input::Tick(conditions))?;
         self.driver.run()?;
+        self.last_detail = self.driver.ports().last_diagnostic().map(str::to_owned);
         self.refresh_summary()
     }
 
@@ -385,6 +411,8 @@ where
             caller,
             "Authentication is required to roll back to the previous system image",
         )?;
+        self.driver.ports_mut().clear_diagnostic();
+        self.last_detail = None;
         self.driver.send(Input::Look)?;
         self.driver.run()?;
         if self
@@ -396,11 +424,14 @@ where
         }
         self.driver.send(Input::RollBack)?;
         self.driver.run()?;
+        self.last_detail = self.driver.ports().last_diagnostic().map(str::to_owned);
         let (summary, changed) = self.refresh_summary()?;
         if !summary.rollback_queued {
-            return Err(ServiceError::Failed(
-                "rollback could not be queued".to_owned(),
-            ));
+            let msg = self
+                .last_detail
+                .clone()
+                .unwrap_or_else(|| "rollback could not be queued".to_owned());
+            return Err(ServiceError::Failed(msg));
         }
         Ok((summary, changed))
     }

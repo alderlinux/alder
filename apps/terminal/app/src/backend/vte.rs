@@ -284,12 +284,17 @@ impl Backend for Grid {
             .iter()
             .map(|(k, v)| format!("{k}={v}"))
             .collect();
+        let spawn_flags = if launch.environment.iter().any(|(k, _)| k == "PATH") {
+            glib::SpawnFlags::SEARCH_PATH_FROM_ENVP
+        } else {
+            glib::SpawnFlags::SEARCH_PATH
+        };
         self.terminal.spawn_async(
             PtyFlags::DEFAULT,
             launch.directory.as_deref(),
             &argv,
             &env.iter().map(String::as_str).collect::<Vec<_>>(),
-            glib::SpawnFlags::SEARCH_PATH,
+            spawn_flags,
             || {},
             -1,
             Some(&self.pending),

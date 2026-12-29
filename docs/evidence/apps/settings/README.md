@@ -23,7 +23,7 @@ cargo xtask shot --out docs/evidence/apps/settings/appearance-light-light.png --
 - The fixture's scheme is chosen on the command line, so `appearance-light` in charcoal (and the reverse) has no drawing.
 - Search and the menu are drawn and do nothing. The wallpaper row opens a menu and the system file chooser; neither is drawn, so both are provisional (#1404).
 - The preview cards have no drop shadow under the little window, and the dark wallpaper's stars are too faint to see at this size.
-- The wrong-value banner does not quote the word found (#1331), and the managed banner sets the file names in the text face, not monospace.
+- The managed banner sets the file names in the text face, not monospace. The wrong-value banner quotes the refused word (`“orange” is not an accent. ...`, #1331).
 - In the managed state the accent row's words keep their colour and the swatches dim, as drawn; GTK dims a little differently from the mockup's half opacity.
 
 ## Sound (#416)
@@ -122,3 +122,27 @@ $ gapplication action dev.alderlinux.Settings open "['--page','about']"
 `door-about.png` is the window after the last command. With the app not running and its D-Bus
 service file in place, `gapplication action ... open "['--page','printers']"` started it on the
 Printers placeholder.
+
+## Displays & Night light (#1450)
+
+| Fixture | Light | Warm charcoal |
+| --- | --- | --- |
+| `displays` | [GTK](displays-light.png) | [GTK](displays-charcoal.png) |
+| `displays-manual` | | [GTK](displays-manual-charcoal.png) |
+
+Night light reads and writes `~/.config/kwinrc` (`[NightColor]`) and stays in sync with KWin's
+`org.kde.KWin.NightLight` D-Bus interface (the same interface Quick Settings watches and toggles).
+Clicking Night light in Quick Settings opens `dev.alderlinux.Settings` at Displays (`--page displays`).
+
+## System Updates (#1365, #1366)
+
+| Fixture | Light | Warm charcoal | Mockup |
+| --- | --- | --- | --- |
+| `updates-ready` / `updates-ready-dark` | [GTK](updates-ready-light.png) | [GTK](updates-ready-dark.png) | [m2-1-system-updates.png](../../../../design/mockups/m2-1-system-updates.png) |
+| `updates-rollback` | [GTK](updates-rollback-light.png) | [GTK](updates-rollback-charcoal.png) | |
+| `updates-up-to-date` | [GTK](updates-up-to-date-light.png) | | |
+| `updates-error` | [GTK](updates-error-light.png) | | |
+
+Live deployment status, checks, and Polkit-gated rollback go through `dev.alderlinux.Update1`
+(`alder-updated`) over the system bus, with zero shell commands from Settings. Restart asks
+`org.freedesktop.login1` to reboot via D-Bus.

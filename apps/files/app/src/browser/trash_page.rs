@@ -336,7 +336,7 @@ impl Browser {
     }
 
     /// "This cannot be undone": the only way anything leaves the Trash for good.
-    fn ask_purge(self: &Rc<Self>, ask: trash::PurgeAsk) {
+    pub(super) fn ask_purge(self: &Rc<Self>, ask: trash::PurgeAsk) {
         let Some(window) = self.window.upgrade() else {
             return;
         };

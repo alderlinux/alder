@@ -32,10 +32,14 @@ pub struct OverviewView {
     pub cpu_page: Result<crate::processor::ProcessorPage, ViewError>,
     /// Memory detail from the same tick and scope partition (14f).
     pub memory_page: Result<crate::memory::MemoryPage, ViewError>,
+    /// Graphics detail from the same tick and scope partition (14g); `None` when GPU use is absent.
+    pub graphics_page: Result<Option<crate::graphics::GraphicsPage>, ViewError>,
     /// The Network page (14i).
     pub network_page: Result<crate::network::NetworkPage, ViewError>,
     /// The Storage page (14h).
     pub storage_page: Result<crate::storage::StoragePage, ViewError>,
+    /// The Power page (14j); `None` when neither battery nor power meter exists (RFC Q5).
+    pub power_page: Result<Option<crate::power::PowerPage>, ViewError>,
     /// Memory tile with a segmented bar instead of a time series.
     pub memory: MemoryCard,
     /// Omitted when GPU use cannot be read.
@@ -329,8 +333,10 @@ pub(crate) fn with_accounts(r: &Readings, accounts: Accounts) -> OverviewView {
         processor,
         cpu_page: r.cpu_page(),
         memory_page: r.memory_page(&accounts),
+        graphics_page: r.graphics_page(&accounts),
         network_page: r.network_page(&accounts),
         storage_page: r.storage_page(&accounts),
+        power_page: r.power_page(&accounts),
         memory,
         graphics,
         network,

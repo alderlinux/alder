@@ -11,6 +11,7 @@
 
 mod about;
 mod appearance;
+pub mod displays;
 pub mod door;
 pub mod fixtures;
 mod pages;
@@ -183,6 +184,7 @@ pub struct State {
     /// Why the last write did not happen, when the store did not say the file is managed.
     unsaved: Option<String>,
     sound: sound::SoundState,
+    displays: displays::DisplaysState,
     power: power::PowerState,
     updates_page: updates::UpdatesState,
     updates: u32,
@@ -211,6 +213,7 @@ impl State {
             pending: BTreeMap::new(),
             unsaved: None,
             sound: sound::SoundState::default(),
+            displays: displays::DisplaysState::default(),
             power: power::PowerState::default(),
             updates_page: updates::UpdatesState::default(),
             updates: 0,
@@ -229,6 +232,11 @@ impl State {
     /// The Sound page's part.
     pub fn sound(&self) -> &sound::SoundState {
         &self.sound
+    }
+
+    /// The Displays page's part.
+    pub fn displays(&self) -> &displays::DisplaysState {
+        &self.displays
     }
 
     /// The Power page's part.
@@ -254,6 +262,8 @@ pub enum Event {
     Started,
     /// Something on the Sound page.
     Sound(sound::SoundEvent),
+    /// Something on the Displays page (Night light & display arrangement).
+    Displays(displays::DisplaysEvent),
     /// Something on the Power page.
     Power(power::PowerEvent),
     /// Something on the System Updates page.
@@ -297,6 +307,8 @@ pub enum Command {
     None,
     /// Change the machine's sound, then report it with [`sound::SoundEvent::Heard`].
     Sound(sound::SoundCommand),
+    /// Read or apply Night light settings on Displays, then report with [`displays::DisplaysEvent`].
+    Displays(displays::DisplaysCommand),
     /// Change the power mode or a file, then report it with a [`power::PowerEvent`].
     Power(power::PowerCommand),
     /// Carry out an action for System Updates, then report it with an [`updates::UpdatesEvent`].
@@ -331,11 +343,21 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
             }
             state.page = page;
             state.unopened = None;
+            if page == Page::Displays {
+                state.displays.set_kscreen_failed(false);
+            }
             match left.then(|| state.sound.leave()).flatten() {
                 Some(command) => Command::Sound(command),
                 None => entered(page),
             }
         }
+        Event::Displays(event) => match displays::step(&mut state.displays, event) {
+            Some(displays::DisplaysCommand::OpenKscreen) => {
+                Command::OpenModule(Page::Displays, "kcm_kscreen")
+            }
+            Some(command) => Command::Displays(command),
+            None => Command::None,
+        },
         Event::Power(event) => match power::step(&mut state.power, event) {
             Some(command) => Command::Power(command),
             None => Command::None,
@@ -343,7 +365,10 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         Event::Updates(event) => {
             let sync_badge = matches!(
                 event,
-                updates::UpdatesEvent::Snapshot(_) | updates::UpdatesEvent::RollbackQueued
+                updates::UpdatesEvent::Snapshot(_)
+                    | updates::UpdatesEvent::CheckFailed(_)
+                    | updates::UpdatesEvent::RollbackQueued
+                    | updates::UpdatesEvent::RollbackCancelled(_)
             );
             let cmd = updates::step(&mut state.updates_page, event);
             if sync_badge {
@@ -379,6 +404,9 @@ pub fn step(mut state: State, event: Event) -> (State, Command) {
         }
         Event::ModuleFailed(page) => {
             state.unopened = Some(page);
+            if page == Page::Displays {
+                state.displays.set_kscreen_failed(true);
+            }
             Command::None
         }
         Event::Choose(change) => {
@@ -441,6 +469,7 @@ fn entered(page: Page) -> Command {
     match page {
         // Read each time, so that the free space is today's.
         Page::About => Command::ReadMachine,
+        Page::Displays => Command::Displays(displays::DisplaysCommand::Read),
         Page::SystemUpdates => Command::Updates(updates::UpdatesCommand::Refresh),
         _ => Command::None,
     }

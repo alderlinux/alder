@@ -1,19 +1,33 @@
 //! Edge adapter for Settings → System Updates (`#1547`, `#1365`, `#1366`, RFC `#1517`).
 //!
-//! Reads live `bootc status --format=json`, quiet Flatpak/VS Code status files, read-only
-//! `fwupdmgr get-updates --json` metadata, and `~/.config/alder/updates.toml`. Never runs in
-//! `--fixture` mode. Firmware is never flashed unless the user explicitly confirmed the dialog.
+//! Talks strictly over system D-Bus to `dev.alderlinux.Update1` (`alder-updated`) for deployment
+//! status, update checks, and Polkit-gated rollback/cancel — ZERO shell commands or `pkexec` for
+//! system updates or rollback. Restart asks `org.freedesktop.login1` to reboot via D-Bus.
+//! Never runs in `--fixture` mode. Firmware is never flashed unless the user explicitly confirmed
+//! the dialog.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use alder_settings_model::updates::{
-    FirmwareSummary, LayerStatus, LayerSummary, Preferences, StatusKind, UpdatesSnapshot,
-    format_preferences, parse_bootc_status, parse_fwupd_updates, parse_preferences,
-    snapshot_from_bootc,
+    BootcInfo, FirmwareSummary, LayerStatus, LayerSummary, Preferences, StatusKind,
+    UpdatesSnapshot, format_preferences, parse_fwupd_updates, parse_preferences,
+    parse_updated_status, snapshot_from_bootc,
 };
-use alder_settings_model::version as os_version;
+use libadwaita::gio;
+use libadwaita::prelude::*;
+
+const UPDATE_BUS: &str = "dev.alderlinux.Update1";
+const UPDATE_PATH: &str = "/dev/alderlinux/Update1";
+const UPDATE_IFACE: &str = "dev.alderlinux.Update1";
+const STATUS_TIMEOUT_MS: i32 = 15_000;
+const ACTION_TIMEOUT_MS: i32 = 120_000;
+
+const LOGIND_BUS: &str = "org.freedesktop.login1";
+const LOGIND_PATH: &str = "/org/freedesktop/login1";
+const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
+const REBOOT_TIMEOUT_MS: i32 = 5_000;
 
 fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
@@ -135,110 +149,131 @@ fn read_layers() -> LayerStatus {
     }
 }
 
-/// Reads live `bootc status --format=json` and background layer summaries.
+fn call_update_daemon(method: &str, timeout_ms: i32) -> Result<BootcInfo, String> {
+    let conn = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE)
+        .map_err(|error| format!("Could not connect to the system bus: {error}"))?;
+    let reply = conn
+        .call_sync(
+            Some(UPDATE_BUS),
+            UPDATE_PATH,
+            UPDATE_IFACE,
+            method,
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            timeout_ms,
+            gio::Cancellable::NONE,
+        )
+        .map_err(|error| format_dbus_error(&error))?;
+    let json = reply
+        .child_value(0)
+        .get::<String>()
+        .ok_or_else(|| "Unexpected reply from the update service.".to_owned())?;
+    parse_updated_status(&json)
+        .map_err(|error| format!("Could not read update service status ({error:?})."))
+}
+
+fn format_dbus_error(error: &libadwaita::glib::Error) -> String {
+    let msg = error.message();
+    if msg.contains("NotAuthorized") {
+        "Authentication was cancelled or not authorized.".to_owned()
+    } else if msg.contains("NoRollback") {
+        "No previous version is available to roll back to.".to_owned()
+    } else if msg.contains("UnknownMethod") {
+        "This action is not yet supported by the running update service.".to_owned()
+    } else if msg.contains("ServiceUnknown") || msg.contains("NameHasNoOwner") {
+        "The Alder update service is not running on this computer.".to_owned()
+    } else {
+        msg.to_owned()
+    }
+}
+
+/// Subscribes to `dev.alderlinux.Update1.Changed` on the system bus so live daemon changes
+/// refresh the open System Updates page automatically.
+pub fn watch_updates(changed: impl Fn() + 'static) {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else {
+        return;
+    };
+    let subscription = conn.subscribe_to_signal(
+        Some(UPDATE_BUS),
+        Some(UPDATE_IFACE),
+        Some("Changed"),
+        Some(UPDATE_PATH),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| changed(),
+    );
+    // Held for the life of the window.
+    std::mem::forget(subscription);
+}
+
+/// Reads live deployment status from `dev.alderlinux.Update1.Status()` and background layers.
 pub fn read_snapshot() -> UpdatesSnapshot {
     let layers = read_layers();
-    match Command::new("bootc")
-        .args(["status", "--format=json"])
-        .output()
-    {
-        Ok(out) if out.status.success() => match std::str::from_utf8(&out.stdout) {
-            Ok(text) => match parse_bootc_status(text) {
-                Ok(info) => {
-                    snapshot_from_bootc(&info, Some("Last checked just now".to_owned()), layers)
-                }
-                Err(error) => {
-                    tracing::warn!(?error, "could not parse bootc status");
-                    fallback_snapshot(layers, "Could not read bootc deployment status.")
-                }
-            },
-            Err(error) => {
-                tracing::warn!(%error, "bootc status output was not UTF-8");
-                fallback_snapshot(layers, "Could not read bootc deployment status.")
-            }
-        },
-        Ok(out) => {
-            let detail = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-            if detail.is_empty() {
-                fallback_snapshot(layers, "bootc is not managing this installation.")
-            } else {
-                fallback_snapshot(layers, &detail)
+    match call_update_daemon("Status", STATUS_TIMEOUT_MS) {
+        Ok(info) => snapshot_from_bootc(&info, Some("Last checked just now".to_owned()), layers),
+        Err(message) => {
+            tracing::warn!(%message, "could not read dev.alderlinux.Update1.Status");
+            UpdatesSnapshot {
+                status: StatusKind::Error { message },
+                last_checked: Some("Last checked just now".to_owned()),
+                deployments: Vec::new(),
+                layers,
             }
         }
-        Err(_) => fallback_snapshot(layers, "This computer is not running a bootc image."),
     }
 }
 
-fn fallback_snapshot(layers: LayerStatus, note: &str) -> UpdatesSnapshot {
-    let version = std::fs::read_to_string("/etc/os-release")
-        .ok()
-        .as_deref()
-        .and_then(os_version);
-    let status = match version {
-        Some(ver) => StatusKind::UpToDate {
-            version: ver,
-            detail: note.to_owned(),
-        },
-        None => StatusKind::Error {
-            message: note.to_owned(),
-        },
-    };
-    UpdatesSnapshot {
-        status,
-        last_checked: Some("Last checked just now".to_owned()),
-        deployments: Vec::new(),
-        layers,
-    }
-}
-
-/// Triggers an update check and refreshes the full snapshot.
+/// Triggers an update check via `dev.alderlinux.Update1.CheckNow()` and refreshes the snapshot.
 pub fn check_now() -> Result<UpdatesSnapshot, String> {
-    // Refresh bootc status (read-only check when bootc is available).
-    if let Ok(out) = Command::new("bootc").args(["upgrade", "--check"]).output()
-        && !out.status.success()
-    {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        if !err.is_empty() {
-            tracing::info!(%err, "bootc upgrade --check returned non-zero");
-        }
-    }
-    Ok(read_snapshot())
+    let info = call_update_daemon("CheckNow", ACTION_TIMEOUT_MS)?;
+    Ok(snapshot_from_bootc(
+        &info,
+        Some("Last checked just now".to_owned()),
+        read_layers(),
+    ))
 }
 
-/// Queues a `bootc rollback` via Polkit after the user confirmed the dialog.
-pub fn rollback() -> Result<(), String> {
-    let out = Command::new("pkexec")
-        .args(["bootc", "rollback"])
-        .output()
-        .map_err(|error| error.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        Err(if stderr.is_empty() {
-            "Rollback was cancelled or refused.".to_owned()
-        } else {
-            stderr
-        })
-    }
+/// Requests a rollback via `dev.alderlinux.Update1.Rollback()` (Polkit prompt handled by
+/// `alder-updated`, zero shell command from Settings).
+pub fn rollback() -> Result<UpdatesSnapshot, String> {
+    let info = call_update_daemon("Rollback", ACTION_TIMEOUT_MS)?;
+    Ok(snapshot_from_bootc(
+        &info,
+        Some("Last checked just now".to_owned()),
+        read_layers(),
+    ))
 }
 
-/// Reboots the machine to apply a staged update or queued rollback.
+/// Cancels a waiting rollback via `dev.alderlinux.Update1.CancelRollback()` (Polkit prompt
+/// handled by `alder-updated`, zero shell command from Settings).
+pub fn cancel_rollback() -> Result<UpdatesSnapshot, String> {
+    let info = call_update_daemon("CancelRollback", ACTION_TIMEOUT_MS)?;
+    Ok(snapshot_from_bootc(
+        &info,
+        Some("Last checked just now".to_owned()),
+        read_layers(),
+    ))
+}
+
+/// Asks the session / logind to restart the computer over D-Bus (`org.freedesktop.login1`),
+/// and does nothing else.
 pub fn restart() -> Result<(), String> {
-    let out = Command::new("systemctl")
-        .arg("reboot")
-        .output()
-        .map_err(|error| error.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        Err(if stderr.is_empty() {
-            "Could not request a system restart.".to_owned()
-        } else {
-            stderr
-        })
-    }
+    let conn = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE)
+        .map_err(|error| format!("Could not connect to the system bus: {error}"))?;
+    conn.call_sync(
+        Some(LOGIND_BUS),
+        LOGIND_PATH,
+        LOGIND_MANAGER,
+        "Reboot",
+        Some(&(true,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        REBOOT_TIMEOUT_MS,
+        gio::Cancellable::NONE,
+    )
+    .map(|_| ())
+    .map_err(|error| format!("Could not request a system restart: {error}"))
 }
 
 /// Runs explicit user-confirmed `fwupd` firmware update.

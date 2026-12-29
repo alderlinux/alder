@@ -190,6 +190,76 @@ fn live_command_on_disposable_display() {
     until("spawn failure", || {
         reports.borrow().contains(&Report::SpawnFailed)
     });
+
+    // #1190: forwarded caller PATH resolves programs in the caller's PATH and delivers safe
+    // variables while keeping denied loader/shell variables out of the child environment.
+    let bin_dir = std::env::temp_dir().join(format!("alder-term-env-test-{}", std::process::id()));
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let script = bin_dir.join("alder-env-probe");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nprintf 'FOO=%s\\nLD=%s\\n' \"$FOO\" \"$LD_PRELOAD\"\n",
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let forwarded_path = format!(
+        "{}:{}",
+        bin_dir.display(),
+        std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())
+    );
+    let command = alder_terminal_model::HostCommand::with_environment(
+        vec!["alder-env-probe".into()],
+        Some("/tmp".into()),
+        vec![
+            ("FOO".into(), "alder-1190-ok".into()),
+            ("PATH".into(), forwarded_path),
+            ("LD_PRELOAD".into(), "/tmp/must-not-forward.so".into()),
+        ],
+    )
+    .unwrap();
+    let mut env_grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let env_window = gtk::Window::new();
+    env_window.set_default_size(720, 400);
+    env_window.set_child(env_grid.widget().as_ref());
+    env_window.present();
+    until("env mapped", || env_grid.terminal.is_mapped());
+    let reports = Rc::new(RefCell::new(Vec::new()));
+    let sink = reports.clone();
+    env_grid
+        .spawn(
+            Launch::command(&command),
+            Rc::new(move |event| sink.borrow_mut().push(event)),
+        )
+        .unwrap();
+    until("env exit", || {
+        reports
+            .borrow()
+            .iter()
+            .any(|e| matches!(e, Report::Exited(_)))
+    });
+    let code = reports.borrow().iter().find_map(|event| match event {
+        Report::Exited(status) => status.code(),
+        _ => None,
+    });
+    assert_eq!(code, Some(0));
+    until("env output", || {
+        env_grid
+            .terminal
+            .text_format(Format::Text)
+            .is_some_and(|text| text.contains("FOO=alder-1190-ok"))
+    });
+    let out = env_grid.terminal.text_format(Format::Text).unwrap();
+    assert!(out.contains("FOO=alder-1190-ok"), "output: {out}");
+    assert!(
+        out.contains("LD=\n") || out.contains("LD=\r\n"),
+        "output: {out}"
+    );
+    assert!(!out.contains("must-not-forward"), "output: {out}");
+    env_window.close();
+    let _ = std::fs::remove_dir_all(&bin_dir);
 }
 
 fn live_search(grid: &Grid, window: &gtk::Window) {

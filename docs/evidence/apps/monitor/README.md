@@ -15,6 +15,8 @@ These GTK windows use **sample data**, not a live machine or an Alder session. E
 | `search-empty` | [GTK](search-empty-light.png) | [GTK](search-empty-charcoal.png) | [14r-monitor-no-results-dark.png](../../../../design/mockups/14r-monitor-no-results-dark.png) (dark) |
 | `processor-building` | [GTK](processor-building-light.png) | [GTK](processor-building-charcoal.png) | [14d-monitor-processor.png](../../../../design/mockups/14d-monitor-processor.png) (light) |
 | `memory-building` | [GTK](memory-building-light.png) | [GTK](memory-building-charcoal.png) | [14f-monitor-memory.png](../../../../design/mockups/14f-monitor-memory.png) (light; #1090) |
+| `graphics-shared` | [GTK](graphics-shared-light.png) | [GTK](graphics-shared-charcoal.png) | [14g-monitor-graphics-dark.png](../../../../design/mockups/14g-monitor-graphics-dark.png) (dark; #1091) |
+| `power-battery` | [GTK](power-battery-light.png) | [GTK](power-battery-charcoal.png) | [14j-monitor-power-dark.png](../../../../design/mockups/14j-monitor-power-dark.png) (dark; #1094) |
 | `startup-apps` | [GTK](startup-apps-light.png) | [GTK](startup-apps-charcoal.png) | [14k-monitor-startup.png](../../../../design/mockups/14k-monitor-startup.png) (light; #1095, Groves deferred per RFC Q7) |
 | `all-processes` | [GTK](all-processes-light.png) | [GTK](all-processes-charcoal.png) | [14m-monitor-all-processes.png](../../../../design/mockups/14m-monitor-all-processes.png) (light; #1096) |
 
@@ -219,3 +221,35 @@ does not draw. Which connection is shown first is the one that has moved the
 most since boot, and the kind (Wi-Fi, Wired) is read from the interface's name.
 Container and virtual-machine interfaces are left out by name. An interface
 replaced under the same name with a higher counter cannot be told apart.
+
+## Graphics · #1091
+
+`graphics-shared` in both schemes is sample data. Compare charcoal first with
+14g (light has no separate drawing).
+
+- Renders the graphics use area chart and renders the dashed video-memory trace
+  only when a non-zero capacity denominator is present (MN2).
+- Shows memory, speed, temperature (through `alder_domain::quantity::temperature`
+  in the session's measurement locale), and driver only where sourced; shows
+  the shared-memory note only on positive evidence (`memory_shared`).
+- Feeds the same GPU readings to Overview, and omits Graphics from the sidebar
+  when no GPU use can be read (including the first tick or counter reset of an
+  `EngineTime` driver).
+- Deduplicates DRM clients by `ProcessRef` (including shared file descriptors)
+  and attributes Alder's shell and KWin, apps, and groves where present.
+
+## Power · #1094
+
+`power-battery` in both schemes is sample data. Compare charcoal first with 14j
+(light has no separate drawing). Differences from 14j:
+
+- Charge limit shows the threshold (`80%`) without the `"after Tuesday"`
+  schedule (Monitor RFC Q13: no source schedules a charge limit).
+- `"Using the most power"` attributes only apps and groves from measured
+  processor and graphics use, bounded by the measured draw (MN10); there is no
+  fabricated `"Screen"` power estimate.
+- Power mode changes happen only on an explicit user click for an offered mode
+  (MN6); refusal leaves the confirmed mode unchanged and shows a warning banner.
+- All four hardware shapes (battery + meter, battery plugged in without meter,
+  meter-only desktop, and neither battery nor meter — where Power is omitted
+  from the sidebar per RFC Q5) are covered by model tests.

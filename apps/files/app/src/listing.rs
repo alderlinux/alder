@@ -1,5 +1,5 @@
-//! Shared binding for both presentations of a single listing.
-use alder_files_model::{EntryView, ScrollAnchor, State, ViewMode, controls::COLUMNS};
+//! Shared binding for grid, list, and narrow two-line presentations of a single listing.
+use alder_files_model::{EntryView, Presentation, ScrollAnchor, State, controls::COLUMNS};
 use libadwaita::{gio, glib, gtk, prelude::*};
 
 pub fn selection(entries: &[EntryView]) -> gtk::SingleSelection {
@@ -45,6 +45,7 @@ pub fn factory(make: impl Fn(&EntryView) -> gtk::Widget + 'static) -> gtk::Signa
 pub enum Listing {
     Grid(gtk::GridView),
     List(gtk::ColumnView),
+    Narrow(gtk::ListView),
 }
 
 impl Listing {
@@ -52,6 +53,7 @@ impl Listing {
         match self {
             Self::Grid(grid) => grid.upcast_ref(),
             Self::List(list) => list.upcast_ref(),
+            Self::Narrow(list) => list.upcast_ref(),
         }
     }
 
@@ -62,6 +64,7 @@ impl Listing {
             Self::List(list) => list
                 .focus_child()
                 .is_some_and(|child| child.is::<gtk::ListView>()),
+            Self::Narrow(list) => list.has_focus() || list.focus_child().is_some(),
         }
     }
 
@@ -69,13 +72,14 @@ impl Listing {
         match self {
             Self::Grid(grid) => grid.scroll_to(pos, gtk::ListScrollFlags::FOCUS, None),
             Self::List(list) => list.scroll_to(pos, None, gtk::ListScrollFlags::FOCUS, None),
+            Self::Narrow(list) => list.scroll_to(pos, gtk::ListScrollFlags::FOCUS, None),
         }
     }
 
     pub fn columns(&self, layout: crate::style::GridLayout) -> u16 {
         match self {
             Self::Grid(grid) => crate::grid::columns_for_width(grid.width(), layout),
-            Self::List(_) => 1,
+            Self::List(_) | Self::Narrow(_) => 1,
         }
     }
 }
@@ -116,10 +120,10 @@ pub struct Rows {
 }
 
 impl Rows {
-    pub fn new(mode: ViewMode, items: u32) -> Self {
-        let columns = match mode {
-            ViewMode::List => 1,
-            ViewMode::Grid => u32::from(COLUMNS),
+    pub fn new(presentation: Presentation, items: u32) -> Self {
+        let columns = match presentation {
+            Presentation::List | Presentation::NarrowRows => 1,
+            Presentation::Grid => u32::from(COLUMNS),
         };
         Self {
             count: items.div_ceil(columns),
@@ -183,8 +187,8 @@ mod tests {
     #[test]
     fn a_partial_list_row_round_trips_even_in_the_middle_of_a_grid_row() -> Result<(), &'static str>
     {
-        let list = Rows::new(ViewMode::List, 1_206);
-        let grid = Rows::new(ViewMode::Grid, 1_206);
+        let list = Rows::new(Presentation::List, 1_206);
+        let grid = Rows::new(Presentation::Grid, 1_206);
         // The first visible item, 607, is the second tile in row 101.
         let anchor = list
             .capture(6_075.0, 12_060.0, 200.0, None)
@@ -211,8 +215,8 @@ mod tests {
 
     #[test]
     fn a_short_or_clamped_grid_keeps_the_prior_list_position() -> Result<(), &'static str> {
-        let list = Rows::new(ViewMode::List, 14);
-        let grid = Rows::new(ViewMode::Grid, 14);
+        let list = Rows::new(Presentation::List, 14);
+        let grid = Rows::new(Presentation::Grid, 14);
         let anchor = list.capture(100.0, 140.0, 40.0, None).ok_or("no anchor")?;
         assert_eq!(grid.offset(anchor, 90.0, 80.0), 10.0);
         assert_eq!(grid.capture(10.0, 90.0, 80.0, Some(anchor)), Some(anchor));
@@ -220,9 +224,20 @@ mod tests {
         assert_eq!(grid.capture(0.0, 100.0, 100.0, Some(anchor)), Some(anchor));
         assert_eq!(grid.capture(0.0, 100.0, 100.0, None), None);
         assert_eq!(
-            Rows::new(ViewMode::List, 0).capture(0.0, 0.0, 0.0, None),
+            Rows::new(Presentation::List, 0).capture(0.0, 0.0, 0.0, None),
             None
         );
+        // Narrow rows share single-column scroll anchor round-tripping with Grid.
+        let narrow = Rows::new(Presentation::NarrowRows, 1_206);
+        let from_narrow = narrow
+            .capture(6_075.0, 12_060.0, 200.0, None)
+            .ok_or("no narrow anchor")?;
+        let grid_wide = Rows::new(Presentation::Grid, 1_206);
+        let wide_top = grid_wide.offset(from_narrow, 6_030.0, 200.0);
+        let returned = grid_wide
+            .capture(wide_top, 6_030.0, 200.0, Some(from_narrow))
+            .ok_or("no return narrow anchor")?;
+        assert_eq!(narrow.offset(returned, 12_060.0, 200.0), 6_075.0);
         Ok(())
     }
 }

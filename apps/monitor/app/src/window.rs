@@ -231,8 +231,10 @@ struct Active {
     page: Option<overview::Page>,
     processor: Option<crate::processor::Page>,
     memory: Option<crate::memory::Page>,
+    graphics: Option<crate::graphics::Page>,
     storage: Option<crate::storage::Page>,
     network: Option<Rc<crate::network::Page>>,
+    power: Option<Rc<crate::power::Page>>,
     apps: Option<Rc<crate::apps::Page>>,
     startup: Option<Rc<crate::startup::Page>>,
 }
@@ -478,10 +480,16 @@ impl Screen {
                     if let Some(page) = &active.memory {
                         page.update(view)?;
                     }
+                    if let Some(page) = &active.graphics {
+                        page.update(view)?;
+                    }
                     if let Some(page) = &active.storage {
                         page.update(view)?;
                     }
                     if let Some(page) = &active.network {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.power {
                         page.update(view)?;
                     }
                     if let Some(page) = &active.page {
@@ -549,11 +557,17 @@ impl Screen {
             let memory = (id.as_str() == "memory")
                 .then(|| crate::memory::Page::new(view))
                 .transpose()?;
+            let graphics = (id.as_str() == "gpu")
+                .then(|| crate::graphics::Page::new(view))
+                .transpose()?;
             let storage = (id.as_str() == "disk")
                 .then(|| crate::storage::Page::new(view))
                 .transpose()?;
             let network = (id.as_str() == "net")
                 .then(|| crate::network::Page::new(view, self.connection.clone()))
+                .transpose()?;
+            let power = (id.as_str() == "power")
+                .then(|| crate::power::Page::new(view, self.fixture))
                 .transpose()?;
             let weak_startup = Rc::downgrade(self);
             let startup = (id.as_str() == "startup")
@@ -579,9 +593,13 @@ impl Screen {
                 p.root.clone().upcast()
             } else if let Some(p) = &memory {
                 p.root.clone().upcast()
+            } else if let Some(p) = &graphics {
+                p.root.clone().upcast()
             } else if let Some(p) = &storage {
                 p.root.clone().upcast()
             } else if let Some(p) = &network {
+                p.root.clone().upcast()
+            } else if let Some(p) = &power {
                 p.root.clone().upcast()
             } else if let Some(a) = &apps {
                 a.root.clone().upcast()
@@ -608,12 +626,17 @@ impl Screen {
                 page,
                 processor,
                 memory,
+                graphics,
                 storage,
                 network,
+                power,
                 apps,
                 startup,
             });
-            let title = if matches!(id.as_str(), "cpu" | "memory" | "disk" | "net" | "startup") {
+            let title = if matches!(
+                id.as_str(),
+                "cpu" | "memory" | "gpu" | "disk" | "net" | "power" | "startup"
+            ) {
                 Text::new("")
             } else {
                 row.title.clone()

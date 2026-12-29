@@ -21,18 +21,43 @@ pub enum CommandError {
     Directory,
 }
 
-/// A program and its arguments, exactly as given, and the directory it was asked from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A program and its arguments, exactly as given, the directory it was asked from, and
+/// any safe forwarded environment variables (#758, #1190).
+#[derive(Clone, PartialEq, Eq)]
 pub struct HostCommand {
     program: String,
     args: Vec<String>,
     directory: Option<PathBuf>,
+    environment: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for HostCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never print forwarded environment variable values.
+        let env_keys: Vec<&str> = self.environment.iter().map(|(k, _)| k.as_str()).collect();
+        f.debug_struct("HostCommand")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("directory", &self.directory)
+            .field("environment_keys", &env_keys)
+            .finish()
+    }
 }
 
 impl HostCommand {
     /// Validate the words after `--` or `-e`. The first is the program; its lookup in
     /// `PATH` belongs to the backend, as with any other program started from a shell.
     pub fn new(argv: Vec<String>, directory: Option<PathBuf>) -> Result<Self, CommandError> {
+        Self::with_environment(argv, directory, Vec::new())
+    }
+
+    /// Validate the words after `--` or `-e` and attach caller environment entries filtered
+    /// through [`crate::env_forward::filter`].
+    pub fn with_environment(
+        argv: Vec<String>,
+        directory: Option<PathBuf>,
+        environment: Vec<(String, String)>,
+    ) -> Result<Self, CommandError> {
         let mut words = argv.into_iter();
         let program = words.next().ok_or(CommandError::Missing)?;
         if program.is_empty() {
@@ -51,6 +76,7 @@ impl HostCommand {
             program,
             args,
             directory,
+            environment: crate::env_forward::filter(environment),
         })
     }
 
@@ -67,6 +93,11 @@ impl HostCommand {
     /// Where the caller asked from, so a relative path means what it meant to them.
     pub fn directory(&self) -> Option<&Path> {
         self.directory.as_deref()
+    }
+
+    /// Safe caller environment variables to overlay on top of the session environment (#1190).
+    pub fn environment(&self) -> &[(String, String)] {
+        &self.environment
     }
 
     /// The tab's title until the program sets one: the program's file name.

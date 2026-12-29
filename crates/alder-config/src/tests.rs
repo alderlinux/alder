@@ -900,3 +900,63 @@ fn style_including_auto_and_frost_round_trip_through_fake_config() {
     assert_eq!(f.unset(&SCHEMA, &FROST), Ok(Written::Changed));
     assert!(frost(&read()));
 }
+
+#[test]
+fn unknown_value_diagnostic_quotes_the_refused_value() {
+    use crate::areas::{appearance, desk};
+
+    // Kind::Accent
+    let (_, d) = resolve(&appearance::SCHEMA, &user("accent = \"orange\"\n"));
+    assert_eq!(d.len(), 1);
+    assert!(
+        matches!(
+            &d[0].reason,
+            Reason::UnknownValue { found, allowed }
+                if found == "orange" && allowed.contains(&"copper".to_owned())
+        ),
+        "{:?}",
+        d[0].reason
+    );
+    assert!(
+        d[0].message()
+            .starts_with("accent: \"orange\" is not one of:"),
+        "{}",
+        d[0].message()
+    );
+
+    // Kind::OneOf
+    let (_, d) = resolve(&appearance::SCHEMA, &user("style = \"sepia\"\n"));
+    assert_eq!(d.len(), 1);
+    assert_eq!(
+        d[0].reason,
+        Reason::UnknownValue {
+            found: "sepia".to_owned(),
+            allowed: vec!["light".to_owned(), "dark".to_owned(), "auto".to_owned()],
+        }
+    );
+    assert_eq!(
+        d[0].message(),
+        "style: \"sepia\" is not one of: light, dark, auto"
+    );
+
+    // Kind::List(&Kind::OneOf(..))
+    let (_, d) = resolve(
+        &desk::SCHEMA,
+        &user("[windows]\nbuttons_left = [\"menu\", \"maximise\"]\n"),
+    );
+    assert_eq!(d.len(), 1);
+    assert!(
+        matches!(
+            &d[0].reason,
+            Reason::UnknownValue { found, .. } if found == "maximise"
+        ),
+        "{:?}",
+        d[0].reason
+    );
+    assert!(
+        d[0].message()
+            .starts_with("windows.buttons_left: \"maximise\" is not one of:"),
+        "{}",
+        d[0].message()
+    );
+}

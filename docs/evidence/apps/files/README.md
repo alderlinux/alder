@@ -672,3 +672,55 @@ have not been exercised against GIO and real hardware.
 ## This computer (#1437)
 
 [`1437-devices.png`](1437-devices.png): the real Files (no fixture) in `cargo xtask shot`, in a container whose mounts are those of an installed bootc system: `/sysroot`, `/var/home` as a mount of its own, and a drive at `/var/mnt/Archive`, all from the host's disk. Devices lists "This computer" once, with the free space of the volume holding the home, and the drive; no "home". On an installed system the row leads to the home folder, on an ordinary one to `/`. The mock says "This laptop"; the row says "computer" because Files does not know the machine's shape. Not seen: an installed btrfs system.
+
+## Narrow layout (#830)
+
+| Width | Reference | Light (checked first) | Warm charcoal |
+| --- | --- | --- | --- |
+| 600 × 780 (narrow, `< 640 px`) | [15t-files-narrow.png](../../../../design/mockups/15t-files-narrow.png) | [narrow-light.png](narrow-light.png) | [narrow-dark.png](narrow-dark.png) |
+| 1000 × 780 (wide check, `≥ 640 px`) | [15t-files-narrow.png](../../../../design/mockups/15t-files-narrow.png) wide counterpart | [narrow-wide-light.png](narrow-wide-light.png) | [narrow-wide-dark.png](narrow-wide-dark.png) |
+
+Captured with `cargo xtask shot --bus` using `--fixture narrow` (`--scheme light` and `--scheme dark`) at `600x780` (narrow) and `1000x780` (wide), with `XDG_DATA_DIRS=/src/image/rootfs/usr/share:/usr/local/share:/usr/share`. Files attaches `adw::Breakpoint` directly on its `adw::ApplicationWindow` from `tokens.narrow_breakpoint()?.max_width_px()` (`639` logical px, strictly `< 640` px).
+
+### Wide → narrow action reachability
+
+Every place and action in the wide layout remains reachable below 640 px:
+
+| Wide-layout place or action | Narrow-layout location (`< 640 px`) |
+| --- | --- |
+| Sidebar Places, Groves, Bookmarks, Devices (+ Eject), Network, Trash | Leading **Places** (`panel-left`) header button pushes the full-width **Places** page in `adw::NavigationView`; picking any place navigates to **Folder** (or **Trash**); Back button, `Escape`, or left-edge swipe pops back. |
+| Path bar breadcrumbs & grove chip | Centered folder title button (`Pictures ⌄`) opens the **Parent folders** menu listing every ancestor crumb in path order (with grove chip when inside a grove). |
+| Back / Forward / Parent folder | **Main menu → Navigate** (`Back`, `Forward`, `Parent folder`), plus `Alt+Left`, `Alt+Right`, and `Backspace`. |
+| Folder tabs (`+`, switch, close) | **Main menu → Tabs** lists every open tab with active indicator, close (`×`) button, and **New tab**, plus `Ctrl+T`, `Ctrl+W`, `Ctrl+PageUp`, `Ctrl+PageDown`. |
+| Search | **Search** (`search`) button in both the **Folder** and **Places** headers (matches wide availability until live search lands). |
+| Grid / List view & Sort | Narrow mode always renders two-line rows (name over items/size & modified) regardless of the wide view choice. **Main menu → Sort & view** sorts by Name / Size / Modified and lets the user adjust the remembered wide-mode preference (`Grid` / `List`), which is restored automatically when widening to `≥ 640 px`. |
+| Details pane | **Details** (`panel-right`) header button and **Main menu → Navigate → Details** push **Details** as its own full-width page (showing selection or folder metadata and actions). |
+| File operations (`Open`, `Copy`, `Cut`, `Paste`, `Rename`, `Trash`, `Delete`, `New folder`, `New document`, `Bookmark`) | Compact footer keeps the count/selection summary plus one primary action (**Jobs** when a job is active/needs attention, **Open** on single selection, or **Paste** when clipboard items are ready). All remaining actions are in **Main menu → Actions**, on the **Details** page, via secondary-click menus, and via keyboard shortcuts. |
+| File operation progress & conflict popover | Live progress ring stays in the **Folder** header and becomes the single primary footer action while a job is active or waiting. |
+| Trash page (`Restore`, `Delete permanently…`, `Empty Trash…`) | Renders as two-line Trash rows in narrow mode with **Places** button in header, **Empty Trash…** on the banner, **Restore** in the compact footer, and all three actions in **Main menu**. |
+
+### Comparison against `15t-files-narrow.png`
+
+- Matches the single-page narrow structure below 640 px: `panel-left` sidebar button on the left of the Folder header, centered `Pictures` title with parent-folder dropdown, trailing action buttons and window controls, full-width two-line rows (`name` over `Today, 08:11 · 3.1 MB` / `214 items`), copper-accented selection row (`IMG_4791.HEIC`), and compact footer (`1 selected, 3.1 MB` + single copper `Open` button).
+- Differences from the mockup:
+  - FL3 ordering puts folders (`Lisbon`, `Screenshots`, `Wallpapers`) before files (`IMG_4790.HEIC`, `IMG_4791.HEIC`, `lease-renewal-2027.pdf`), matching the rest of Files.
+  - The Folder header's middle trailing button opens the **Details** page (`panel-right`) instead of a disabled Grid toggle, since narrow mode always shows two-line rows and wide view preference lives in the menu.
+  - File icons use the kit's tinted file glyphs rather than rounded square thumbnails; dates use the shared `Yesterday, 18:20` formatter.
+  - The Places page header includes an explicit leading Back (`chevron-left`) button beside the Files app icon so pointer users have a visible return target alongside `Escape` and left-edge swipe.
+
+### What was exercised
+
+- **Pure model unit & property tests** (`apps/files/model/src/narrow_tests.rs`, 11 tests including a `proptest` state-machine suite): threshold `639` vs `640`, duplicate-free `NarrowStack` invariants, Back/Escape pops, navigation returning to `Folder`, `639 ↔ 640` resize preserving folder/selection/scroll anchor and restoring `Grid`/`List`, single-column keyboard navigation, parent crumbs, tab switcher, footer priority (`Jobs` > `Open` > `Paste`), Details facts, and the `narrow` fixture.
+- **Headless Sway + GTK4 + libadwaita integration test** (`browser::narrow::tests::narrow_breakpoint_switches_pages_and_restores_wide_grid_without_losing_state`): real `adw::ApplicationWindow` at `600x780` applies `adw::Breakpoint`, enters `LayoutMode::Narrow` / `Presentation::NarrowRows`, pushes & pops `Places` and `Details` via `adw::NavigationView`, and unapplies back to wide `Grid` retaining `/home/test/Pictures` and `IMG_4791.HEIC`.
+- **Headless Sway screenshots**: `narrow-light.png` / `narrow-dark.png` at `600x780` and `narrow-wide-light.png` / `narrow-wide-dark.png` at `1000x780`.
+- Not run: physical touchscreen swipe gesture on real hardware, KWin window drag, or screen-reader traversal.
+
+```sh
+cargo build --locked -p alder-files --features fixture
+for scheme in light dark; do
+  cargo xtask shot --out "docs/evidence/apps/files/narrow-$scheme.png" \
+    --size 600x780 --bus -- target/debug/alder-files --scheme "$scheme" --fixture narrow
+  cargo xtask shot --out "docs/evidence/apps/files/narrow-wide-$scheme.png" \
+    --size 1000x780 --bus -- target/debug/alder-files --scheme "$scheme" --fixture narrow
+done
+```

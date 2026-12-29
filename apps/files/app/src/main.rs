@@ -194,6 +194,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "project" => Some(model::fixtures::project()),
             "grove-rust" => Some(model::fixtures::grove_rust()),
             "devices" => Some(model::fixtures::devices()),
+            "narrow" => Some(model::fixtures::narrow()),
             "kinds" => Some(model::fixtures::kinds(model::ViewMode::Grid)),
             "kinds-list" => Some(model::fixtures::kinds(model::ViewMode::List)),
             _ => return Err("--fixture: unknown fixture".into()),
@@ -311,6 +312,7 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
         .default_width(options.style.width)
         .default_height(options.style.height)
         .build();
+    window.set_size_request(options.style.min_width, options.style.min_height);
     options
         .style
         .install(&libadwaita::gtk::prelude::WidgetExt::display(&window));
@@ -327,6 +329,7 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
                 options.style.icons,
                 active.host.clone(),
             );
+            browser.attach_breakpoint(&window, options.style.narrow_breakpoint);
             if let Some(door) = door {
                 browser.open_door(door);
             }
@@ -358,6 +361,7 @@ fn present(app: &adw::Application, options: &Options, active: &Session, door: Op
                 options.style.icons,
                 active.host.clone(),
             );
+            browser.attach_breakpoint(&window, options.style.narrow_breakpoint);
             if matches!(options.page, Page::Trash(..)) {
                 browser.open_trash();
             } else if let Err(reason) = browser.render(&window, None) {
@@ -628,6 +632,8 @@ mod tests {
         assert!(matches!(project.page, Page::Browser(s, _) if s.entries().len() == 14));
         let rust = parse(&args(&["--fixture", "grove-rust"]))?;
         assert!(matches!(rust.page, Page::Browser(s, _) if s.doors(None).is_some()));
+        let narrow = parse(&args(&["--fixture", "narrow"]))?;
+        assert!(matches!(narrow.page, Page::Browser(s, _) if s.entries().len() == 6));
         let refused = parse(&args(&["--fixture", "empty", "--fixture", "empty"]));
         assert!(matches!(refused, Err(e) if e.contains("only one fixture")));
         assert!(parse(&args(&["--fixture", "unknown"])).is_err());

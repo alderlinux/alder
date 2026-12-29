@@ -3,8 +3,12 @@
 mod apps;
 pub use apps::{after_stop, after_stop_target, apps_groves_down, apps_rust_open};
 mod charts;
+mod graphics;
+pub use graphics::graphics_shared;
 mod memory;
 pub use memory::memory_building;
+mod power;
+pub use power::power_battery;
 mod processes;
 pub use processes::{all_processes, all_processes_selected};
 mod processor;
@@ -26,8 +30,8 @@ use alder_proc::{
 use alder_view::{AppIconName, IconName, Permille, Text};
 
 use crate::{
-    Activity, App, Battery, Directory, Draw, Graphics, InitialScreen, Network, Processor, Readings,
-    RowScale, State, Storage,
+    Activity, App, Battery, BatteryState, Directory, Draw, Graphics, InitialScreen, Network,
+    Processor, Readings, RowScale, State, Storage,
 };
 
 /// Monitor without any readings.
@@ -226,6 +230,8 @@ pub fn named(name: &str) -> Option<State> {
         "apps-groves-down" => apps_groves_down()?,
         "processor-building" => processor_building()?,
         "memory-building" => memory_building()?,
+        "graphics-shared" => graphics_shared()?,
+        "power-battery" => power_battery()?,
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,
         "overview-no-groves" => {
@@ -343,15 +349,23 @@ fn sample(building: bool) -> Option<Readings> {
         memory_minute: Default::default(),
         graphics: Some(Graphics {
             name: Text::new("Radeon 890M"),
+            driver: Some(Text::new("amdgpu")),
+            kernel: None,
             busy: Permille::new(if building { 120 } else { 40 }).ok()?,
             temperature: Millidegrees::new(if building { 64_000 } else { 45_000 }),
+            speed: Some(Megahertz::new(if building { 1_200 } else { 600 })),
+            max_speed: Some(Megahertz::new(2_900)),
             memory_used: Some(Bytes::new(1_100_000_000)),
             memory_total: Some(Bytes::new(8_000_000_000)),
+            memory_shared: true,
             history: trace(if building {
                 charts::BUILDING_GPU
             } else {
                 charts::QUIET_GPU
             })?,
+            memory_history: Vec::new(),
+            clients: Vec::new(),
+            client_notes: BTreeMap::new(),
         }),
         network: Some(Network {
             connection: Some(Text::new("Wi-Fi")),
@@ -378,11 +392,16 @@ fn sample(building: bool) -> Option<Readings> {
         }),
         battery: Some(Battery {
             level: Permille::new(820).ok()?,
+            state: BatteryState::OnBattery,
             left: Some(Millis(if building { 6_600_000 } else { 22_200_000 })),
+            health: None,
+            charge_limit: None,
         }),
         draw: Some(Draw {
             power: Milliwatts::new(if building { 31_000 } else { 9_000 }),
         }),
+        draw_history: Vec::new(),
+        power_profile: None,
         release: Some(Text::new("Alder 26.12.1")),
         startup_apps: Some(6),
         row_scale: RowScale {

@@ -18,6 +18,7 @@ use libadwaita as adw;
 use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 
+use crate::displays_page;
 use crate::power_page;
 use crate::sound_page;
 use crate::updates_page;
@@ -41,6 +42,7 @@ pub fn content(
 ) -> (gtk::Widget, Option<sound_page::Live>) {
     let widget = match body {
         Body::Appearance(page) => appearance::draw(page, tokens, send),
+        Body::Displays(page) => displays_page::build(page, tokens, send),
         Body::About(page) => about::draw(page, tokens, send),
         Body::Elsewhere(page) => elsewhere::draw(page, tokens, send),
         Body::Sound(page) => {

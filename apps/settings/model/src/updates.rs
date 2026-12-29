@@ -1,15 +1,17 @@
-//! System Updates (`#1547`, `#1365`, `#1366`, RFC `#1517`, `05-settings-updates-dark.png`).
+//! System Updates (`#1547`, `#1365`, `#1366`, RFC `#1517`, `m2-1-system-updates.png`).
 //!
-//! Pure state machine and view projection (`effects = []`). Live `bootc status --format=json`,
-//! background layer probes (Flatpak, native VS Code, `fwupd`), and preference storage happen in
-//! `alder-settings` and arrive here as [`UpdatesEvent`] values.
+//! Pure state machine, [`UpdatesPort`] contract + [`FakeUpdatesPort`] test double, and view
+//! projection (`effects = []`). Live `dev.alderlinux.Update1` D-Bus calls, background layer
+//! probes (Flatpak, native VS Code, `fwupd`), and preference storage happen in `alder-settings`
+//! and arrive here as [`UpdatesEvent`] values.
 //!
 //! Safety invariants:
 //! - Firmware updates are **never** auto-flashed (RFC `#1517`, claim U9): background snapshots and
 //!   checks never emit [`UpdatesCommand::UpdateFirmware`]. Only an explicit user confirmation of
 //!   the firmware dialog emits it.
-//! - Rollbacks always require explicit user confirmation via a [`Confirm`] dialog explaining that
-//!   `/usr` and `/etc` revert while `/home`, Flatpak apps, and groves stay intact.
+//! - Rollbacks always require explicit user confirmation via a [`Confirm`] dialog naming both the
+//!   running and target versions, and stating that the system and `/etc` are undone while home,
+//!   apps, and groves are not undone.
 
 use std::collections::BTreeMap;
 
@@ -321,10 +323,12 @@ pub struct UpdatesSnapshot {
 pub enum PendingConfirm {
     /// Confirming a rollback to the previous `bootc` deployment.
     Rollback {
-        /// Previous deployment version.
-        version: String,
+        /// Currently running version being left.
+        running_version: String,
+        /// Previous deployment version to roll back to.
+        target_version: String,
         /// Previous deployment digest.
-        digest: String,
+        target_digest: String,
     },
     /// Confirming an explicit user-requested firmware flash (`fwupd`).
     Firmware {
@@ -344,7 +348,7 @@ pub enum UpdatesEvent {
     CheckNow,
     /// Checking failed.
     CheckFailed(String),
-    /// User clicked "Restart and update" (or "Restart to roll back").
+    /// User clicked "Restart now" to apply a staged update or queued rollback.
     RestartAndUpdate,
     /// User clicked "Roll back…" on the previous deployment row.
     RequestRollback,
@@ -356,6 +360,12 @@ pub enum UpdatesEvent {
     RollbackQueued,
     /// Rollback command failed.
     RollbackFailed(String),
+    /// User clicked "Cancel" on a waiting rollback.
+    CancelRollback,
+    /// Cancelling the queued rollback succeeded (optionally with a fresh snapshot from the service).
+    RollbackCancelled(Option<Box<UpdatesSnapshot>>),
+    /// Cancelling the queued rollback failed.
+    CancelRollbackFailed(String),
     /// User changed the release channel.
     SetChannel(Channel),
     /// User changed the background update policy.
@@ -373,14 +383,16 @@ pub enum UpdatesEvent {
 /// Side effect requested by the System Updates state machine.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdatesCommand {
-    /// Read live `bootc status --format=json`, preferences, and background layer summaries.
+    /// Read live deployment status from `dev.alderlinux.Update1`, preferences, and layer summaries.
     Refresh,
-    /// Check for new updates and refresh all status.
+    /// Ask `dev.alderlinux.Update1` to check for updates and refresh status.
     CheckNow,
-    /// Restart the computer to apply the staged update or queued rollback.
+    /// Ask the session to restart (nothing else) to apply the staged update or waiting rollback.
     Restart,
-    /// Run `bootc rollback` after user confirmation.
+    /// Ask `dev.alderlinux.Update1` to queue a rollback (Polkit-gated, no shell command).
     Rollback,
+    /// Ask `dev.alderlinux.Update1` to cancel a waiting rollback (Polkit-gated, no shell command).
+    CancelRollback,
     /// Persist updated preferences to `~/.config/alder/updates.toml`.
     SavePreferences(Preferences),
     /// Run explicit user-confirmed `fwupd` firmware update.
@@ -422,6 +434,22 @@ impl UpdatesState {
             (d.role == DeploymentRole::Previous && d.can_rollback)
                 .then_some((d.version.as_str(), d.digest.as_str()))
         })
+    }
+
+    fn running_version(&self) -> String {
+        self.snapshot
+            .as_ref()
+            .and_then(|s| {
+                s.deployments
+                    .iter()
+                    .find(|d| d.role == DeploymentRole::Running)
+                    .map(|d| d.version.clone())
+                    .or_else(|| match &s.status {
+                        StatusKind::UpToDate { version, .. } => Some(version.clone()),
+                        _ => None,
+                    })
+            })
+            .unwrap_or_else(|| "the current version".to_owned())
     }
 }
 
@@ -468,9 +496,11 @@ pub(crate) fn step(state: &mut UpdatesState, event: UpdatesEvent) -> Option<Upda
         },
         UpdatesEvent::RequestRollback => {
             let (version, digest) = state.rollback_target()?;
+            let running_version = state.running_version();
             state.confirm = Some(PendingConfirm::Rollback {
-                version: version.to_owned(),
-                digest: digest.to_owned(),
+                running_version,
+                target_version: version.to_owned(),
+                target_digest: digest.to_owned(),
             });
             None
         }
@@ -496,10 +526,13 @@ pub(crate) fn step(state: &mut UpdatesState, event: UpdatesEvent) -> Option<Upda
                     .map(|d| (d.version.clone(), d.digest.clone()));
                 if let Some((version, digest)) = target {
                     snapshot.status = StatusKind::RollbackQueued { version, digest };
+                    snapshot
+                        .deployments
+                        .retain(|d| d.role != DeploymentRole::Next);
                     for dep in &mut snapshot.deployments {
                         if dep.role == DeploymentRole::Previous {
                             dep.can_rollback = false;
-                            dep.summary = "Queued · applies on next restart".to_owned();
+                            dep.summary = "Waiting · applies on next restart".to_owned();
                         }
                     }
                 }
@@ -509,6 +542,43 @@ pub(crate) fn step(state: &mut UpdatesState, event: UpdatesEvent) -> Option<Upda
         UpdatesEvent::RollbackFailed(reason) => {
             state.confirm = None;
             state.notice = Some(format!("Could not queue rollback: {reason}"));
+            None
+        }
+        UpdatesEvent::CancelRollback => match state.snapshot.as_ref().map(|s| &s.status) {
+            Some(StatusKind::RollbackQueued { .. }) => {
+                state.notice = None;
+                Some(UpdatesCommand::CancelRollback)
+            }
+            _ => None,
+        },
+        UpdatesEvent::RollbackCancelled(fresh) => {
+            state.notice = None;
+            if let Some(snapshot) = fresh {
+                state.checking = matches!(snapshot.status, StatusKind::Checking);
+                state.snapshot = Some(*snapshot);
+            } else if let Some(snapshot) = &mut state.snapshot {
+                let running = snapshot
+                    .deployments
+                    .iter()
+                    .find(|d| d.role == DeploymentRole::Running)
+                    .map(|d| d.version.clone())
+                    .unwrap_or_default();
+                snapshot.status = StatusKind::UpToDate {
+                    version: running,
+                    detail: "No update is staged. Checked automatically in the background."
+                        .to_owned(),
+                };
+                for dep in &mut snapshot.deployments {
+                    if dep.role == DeploymentRole::Previous {
+                        dep.can_rollback = true;
+                        dep.summary = "Kept fallback so you can return if needed".to_owned();
+                    }
+                }
+            }
+            None
+        }
+        UpdatesEvent::CancelRollbackFailed(reason) => {
+            state.notice = Some(format!("Could not cancel rollback: {reason}"));
             None
         }
         UpdatesEvent::SetChannel(channel) => {
@@ -606,8 +676,10 @@ pub struct HeroCard {
     pub detail: Text,
     /// Optional quiet note beside or beneath the CTA (e.g. `"Applies on next restart"`).
     pub note: Option<Text>,
-    /// Optional primary action button (e.g. `"Restart and update"`).
+    /// Optional primary action button (e.g. `"Restart now"`).
     pub primary_action: Option<Action>,
+    /// Optional secondary action button (e.g. `"Cancel"` when a rollback is waiting).
+    pub secondary_action: Option<Action>,
 }
 
 /// One row in "What's new".
@@ -688,6 +760,8 @@ pub struct Updates {
     pub highlights: Vec<HighlightRow>,
     /// `bootc` A/B deployment rows.
     pub deployments: Vec<DeploymentRow>,
+    /// Plain row shown under "Versions on this computer" when no deployments could be read.
+    pub deployments_empty_note: Option<Text>,
     /// User preferences.
     pub preferences: Preferences,
     /// Quiet background layer summaries (Flatpak, VS Code, Firmware).
@@ -700,17 +774,25 @@ pub struct Updates {
 
 fn confirm_view(pending: &PendingConfirm) -> Result<Confirm, ViewError> {
     match pending {
-        PendingConfirm::Rollback { version, digest } => Confirm::new(
-            Text::new(format!("Roll back to Alder {version}?")),
+        PendingConfirm::Rollback {
+            running_version,
+            target_version,
+            target_digest,
+        } => Confirm::new(
             Text::new(format!(
-                "System files (/usr) and system settings (/etc) will revert to Alder {version} \
-                 ({digest}) on your next restart. Your home folder (/home), Flatpak apps, and \
-                 groves stay intact."
+                "Roll back from Alder {running_version} to Alder {target_version}?"
+            )),
+            Text::new(format!(
+                "This computer will start Alder {target_version} ({target_digest}) instead of \
+                 Alder {running_version} on your next restart. The system and /etc will be \
+                 undone. Your home folder, apps, and groves will not be undone."
             )),
             Action::new(
                 ActionId::new("confirm-rollback")?,
                 Text::new("Roll back"),
-                Label::new(format!("Confirm roll back to Alder {version}"))?,
+                Label::new(format!(
+                    "Confirm roll back from Alder {running_version} to Alder {target_version}"
+                ))?,
             )
             .with_emphasis(Emphasis::Danger),
             Action::new(
@@ -766,6 +848,7 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                 ),
                 note: None,
                 primary_action: None,
+                secondary_action: None,
             },
             None,
             Vec::new(),
@@ -791,9 +874,9 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                 let heading = (!rows.is_empty())
                     .then(|| Text::new(format!("What\u{2019}s new in {version}")));
                 let action = Action::new(
-                    ActionId::new("restart-and-update")?,
-                    Text::new("Restart and update"),
-                    Label::new(format!("Restart and update to Alder {version}"))?,
+                    ActionId::new("restart-now")?,
+                    Text::new("Restart now"),
+                    Label::new(format!("Restart now to apply Alder {version}"))?,
                 )
                 .with_emphasis(Emphasis::Primary);
                 (
@@ -806,31 +889,38 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                         detail: Text::new(detail.as_str()),
                         note: Some(Text::new("Applies on next restart")),
                         primary_action: Some(action),
+                        secondary_action: None,
                     },
                     heading,
                     rows,
                 )
             }
             StatusKind::RollbackQueued { version, .. } => {
-                let action = Action::new(
-                    ActionId::new("restart-and-update")?,
-                    Text::new("Restart to roll back"),
-                    Label::new(format!("Restart to roll back to Alder {version}"))?,
+                let restart = Action::new(
+                    ActionId::new("restart-now")?,
+                    Text::new("Restart now"),
+                    Label::new(format!("Restart now to roll back to Alder {version}"))?,
                 )
                 .with_emphasis(Emphasis::Primary);
+                let cancel = Action::new(
+                    ActionId::new("cancel-rollback")?,
+                    Text::new("Cancel"),
+                    Label::new("Cancel waiting rollback")?,
+                );
                 (
                     HeroCard {
                         accent_top: true,
                         tone: Tone::Accent,
                         brand_mark: true,
                         icon: IconName::new("rotate-ccw")?,
-                        title: Text::new(format!("Rollback to Alder {version} is queued")),
-                        detail: Text::new(
-                            "System files (/usr) and /etc will revert on your next restart. \
-                             Your home folder, Flatpak apps, and groves stay intact.",
-                        ),
-                        note: Some(Text::new("Applies on next restart")),
-                        primary_action: Some(action),
+                        title: Text::new(format!("Rollback to Alder {version} is waiting")),
+                        detail: Text::new(format!(
+                            "The system and /etc will return to Alder {version} on your next \
+                             restart. Your home folder, apps, and groves will not be undone."
+                        )),
+                        note: Some(Text::new("Waiting for restart")),
+                        primary_action: Some(restart),
+                        secondary_action: Some(cancel),
                     },
                     None,
                     Vec::new(),
@@ -846,6 +936,7 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                     detail: Text::new(detail.as_str()),
                     note: None,
                     primary_action: None,
+                    secondary_action: None,
                 },
                 None,
                 Vec::new(),
@@ -858,10 +949,11 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                     icon: IconName::new("refresh-cw")?,
                     title: Text::new("Checking for updates\u{2026}"),
                     detail: Text::new(
-                        "Checking the update registry, bootc deployments, and background layers.",
+                        "Checking the update service, system deployments, and background layers.",
                     ),
                     note: None,
                     primary_action: None,
+                    secondary_action: None,
                 },
                 None,
                 Vec::new(),
@@ -882,6 +974,7 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                         detail: Text::new(message.as_str()),
                         note: None,
                         primary_action: Some(retry),
+                        secondary_action: None,
                     },
                     None,
                     Vec::new(),
@@ -907,16 +1000,26 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
                     Label::new(format!("Roll back to Alder {}", entry.version))?,
                 ))
             }
-            DeploymentRole::Previous => DeploymentBadge::Quiet(Text::new("Queued")),
+            DeploymentRole::Previous => DeploymentBadge::Next(Text::new("Waiting")),
         };
         deployments.push(DeploymentRow {
             version: Text::new(entry.version.as_str()),
-            muted: entry.role == DeploymentRole::Previous,
+            muted: entry.role == DeploymentRole::Previous && entry.can_rollback,
             title: Text::new(entry.summary.as_str()),
             meta: Text::new(meta),
             badge,
         });
     }
+
+    let deployments_empty_note = if deployments.is_empty() {
+        Some(Text::new(match &snapshot.status {
+            StatusKind::Error { .. } => "Could not read the versions on this computer.",
+            StatusKind::Checking => "Reading the versions on this computer\u{2026}",
+            _ => "No versions reported by the update service.",
+        }))
+    } else {
+        None
+    };
 
     let fw = &snapshot.layers.firmware;
     let firmware_end = if state.firmware_updating {
@@ -939,8 +1042,10 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
     let layers = vec![
         LayerRow {
             icon: IconName::new("package")?,
-            title: Text::new("Flatpak apps (Bazaar)"),
-            detail: Text::new("Updated silently in the background; applies on next launch."),
+            title: Text::new("Apps"),
+            detail: Text::new(
+                "App updates live in Bazaar and update automatically in the background.",
+            ),
             end: LayerRowEnd::Quiet(Text::new(snapshot.layers.flatpak.status.as_str())),
         },
         LayerRow {
@@ -966,6 +1071,7 @@ pub(crate) fn view(state: &UpdatesState) -> Result<Updates, ViewError> {
         highlights_heading,
         highlights,
         deployments,
+        deployments_empty_note,
         preferences: state.preferences,
         layers,
         notice: state.notice.as_deref().map(Text::new),
@@ -1083,7 +1189,7 @@ pub fn snapshot_from_bootc(
             version: label_for(rollback),
             digest: short_digest(&rollback.digest),
             summary: if info.rollback_queued {
-                "Queued · applies on next restart".to_owned()
+                "Waiting · applies on next restart".to_owned()
             } else {
                 "Kept fallback so you can return if needed".to_owned()
             },
@@ -1110,7 +1216,7 @@ pub fn snapshot_from_bootc(
     } else {
         StatusKind::UpToDate {
             version: booted_version,
-            detail: "Checked automatically in the background. Everything is current.".to_owned(),
+            detail: "No update is staged. Checked automatically in the background.".to_owned(),
         }
     };
 
@@ -1120,6 +1226,150 @@ pub fn snapshot_from_bootc(
         deployments,
         layers,
     }
+}
+
+/// Port to the system update daemon (`dev.alderlinux.Update1` / `alder-updated` `Deployments`
+/// adapter). Implemented by the D-Bus edge adapter in `alder-settings` and by [`FakeUpdatesPort`]
+/// in pure tests.
+pub trait UpdatesPort {
+    /// Reads current deployments (`Status()`).
+    fn status(&mut self) -> Result<BootcInfo, String>;
+
+    /// Triggers an update check (`CheckNow()`).
+    fn check_now(&mut self) -> Result<BootcInfo, String>;
+
+    /// Requests a rollback to the previous deployment (`Rollback()`, Polkit-gated).
+    fn rollback(&mut self) -> Result<BootcInfo, String>;
+
+    /// Cancels a waiting rollback (`CancelRollback()`, Polkit-gated).
+    fn cancel_rollback(&mut self) -> Result<BootcInfo, String>;
+}
+
+/// Deterministic in-memory fake for [`UpdatesPort`], matching `alder-update-core`'s `FakeSystem`
+/// deployment semantics across rollback, cancel, and reboot.
+#[derive(Clone, Debug)]
+pub struct FakeUpdatesPort {
+    /// Current deployments state.
+    pub info: BootcInfo,
+    /// Optional error to return on the next call.
+    pub fail_next: Option<String>,
+    /// Recorded calls, in order.
+    pub calls: Vec<&'static str>,
+}
+
+impl FakeUpdatesPort {
+    /// Creates a fake with the given deployments state.
+    pub fn new(info: BootcInfo) -> Self {
+        Self {
+            info,
+            fail_next: None,
+            calls: Vec::new(),
+        }
+    }
+
+    /// Simulates a system restart: a waiting rollback switches booted and previous; otherwise a
+    /// staged deployment becomes booted and the previous booted image becomes rollback.
+    pub fn reboot(&mut self) {
+        if self.info.rollback_queued {
+            if let Some(prev) = self.info.rollback.take() {
+                let old_booted = std::mem::replace(&mut self.info.booted, prev);
+                self.info.rollback = Some(old_booted);
+            }
+            self.info.staged = None;
+            self.info.rollback_queued = false;
+        } else if let Some(next) = self.info.staged.take() {
+            let old_booted = std::mem::replace(&mut self.info.booted, next);
+            self.info.rollback = Some(old_booted);
+        }
+    }
+}
+
+impl UpdatesPort for FakeUpdatesPort {
+    fn status(&mut self) -> Result<BootcInfo, String> {
+        self.calls.push("status");
+        if let Some(err) = self.fail_next.take() {
+            return Err(err);
+        }
+        Ok(self.info.clone())
+    }
+
+    fn check_now(&mut self) -> Result<BootcInfo, String> {
+        self.calls.push("check_now");
+        if let Some(err) = self.fail_next.take() {
+            return Err(err);
+        }
+        Ok(self.info.clone())
+    }
+
+    fn rollback(&mut self) -> Result<BootcInfo, String> {
+        self.calls.push("rollback");
+        if let Some(err) = self.fail_next.take() {
+            return Err(err);
+        }
+        if self.info.rollback.is_none() {
+            return Err("no previous deployment is available for rollback".to_owned());
+        }
+        self.info.rollback_queued = true;
+        self.info.staged = None;
+        Ok(self.info.clone())
+    }
+
+    fn cancel_rollback(&mut self) -> Result<BootcInfo, String> {
+        self.calls.push("cancel_rollback");
+        if let Some(err) = self.fail_next.take() {
+            return Err(err);
+        }
+        if !self.info.rollback_queued {
+            return Err("no rollback is currently waiting".to_owned());
+        }
+        self.info.rollback_queued = false;
+        Ok(self.info.clone())
+    }
+}
+
+/// Parses `dev.alderlinux.Update1` `StatusSummary` JSON (returned by `alder-updated` over D-Bus)
+/// into [`BootcInfo`]. Total over arbitrary strings.
+pub fn parse_updated_status(input: &str) -> Result<BootcInfo, BootcParseError> {
+    let root = JsonValue::parse(input).ok_or(BootcParseError::NotJson)?;
+    let parse_dep = |entry: Option<&JsonValue>| -> Option<BootcDeployment> {
+        let obj = entry?;
+        let digest = obj.field_str("digest")?.to_owned();
+        if digest.is_empty() {
+            return None;
+        }
+        let version = obj
+            .field_str("version")
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned);
+        Some(BootcDeployment {
+            digest,
+            version,
+            timestamp: None,
+            pinned: false,
+        })
+    };
+    let booted = parse_dep(root.field("booted")).ok_or(BootcParseError::NotBooted)?;
+    let rollback_queued = root.field_bool("rollback_queued").unwrap_or(false);
+    let staged = if rollback_queued {
+        None
+    } else {
+        parse_dep(root.field("staged")).filter(|s| s.digest != booted.digest)
+    };
+    let rollback = parse_dep(root.field("rollback"));
+    let signature_verified = root.field_bool("policy_enforced").unwrap_or(false);
+    let origin_image = root
+        .field("origin")
+        .and_then(|o| o.field_str("image"))
+        .map(str::to_owned);
+
+    Ok(BootcInfo {
+        booted,
+        staged,
+        rollback,
+        rollback_queued,
+        signature_verified,
+        origin_image,
+    })
 }
 
 /// Parses `bootc status --format=json` into [`BootcInfo`]. Total over arbitrary strings.

@@ -115,12 +115,25 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
 
 fn parse(args: &[String]) -> Result<Options, String> {
     let directory = std::env::current_dir().ok();
-    parse_in(args, directory)
+    let environment: Vec<(String, String)> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    parse_in_env(args, directory, environment)
+}
+
+#[cfg(test)]
+fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Options, String> {
+    parse_in_env(args, directory, Vec::new())
 }
 
 /// `directory` is where the caller stands, so a relative path in its command means what it
-/// meant to them even when a running instance starts the command.
-fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Options, String> {
+/// meant to them even when a running instance starts the command. `environment` is filtered
+/// through `model::env_forward` only for `-- COMMAND` launches (#1190).
+fn parse_in_env(
+    args: &[String],
+    directory: Option<std::path::PathBuf>,
+    environment: Vec<(String, String)>,
+) -> Result<Options, String> {
     let mut scheme = AppScheme::System;
     let mut service = false;
     let mut resident = false;
@@ -174,14 +187,16 @@ fn parse_in(args: &[String], directory: Option<std::path::PathBuf>) -> Result<Op
             return Err("--place and --folder cannot be combined with a command".into());
         }
         Some(words) => Some(Request::Run(
-            model::HostCommand::new(words, directory).map_err(|error| match error {
-                model::CommandError::Missing => "-- and -e need a command to run".to_owned(),
-                model::CommandError::NoProgram => "the command's program is empty".to_owned(),
-                model::CommandError::Nul => "the command holds a NUL byte".to_owned(),
-                model::CommandError::Directory => {
-                    "the working directory is not absolute".to_owned()
-                }
-            })?,
+            model::HostCommand::with_environment(words, directory, environment).map_err(
+                |error| match error {
+                    model::CommandError::Missing => "-- and -e need a command to run".to_owned(),
+                    model::CommandError::NoProgram => "the command's program is empty".to_owned(),
+                    model::CommandError::Nul => "the command holds a NUL byte".to_owned(),
+                    model::CommandError::Directory => {
+                        "the working directory is not absolute".to_owned()
+                    }
+                },
+            )?,
         )),
         None if !door.is_empty() => Some(Request::Open(from_here(door, directory.as_deref()))),
         None => None,
@@ -243,9 +258,10 @@ fn open_words(variant: &glib::Variant) -> Option<Vec<OsString>> {
 }
 
 /// The action a second launch uses to hand its command to the running instance: the words as
-/// byte strings, then the directory it stood in (empty for none). Never a shell string.
+/// byte strings, the directory it stood in (empty for none), and the safe forwarded caller
+/// environment pairs (#758, #1190). Never a shell string.
 const RUN_ACTION: &str = "run";
-type RunPayload = (Vec<Vec<u8>>, Vec<u8>);
+type RunPayload = (Vec<Vec<u8>>, Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>);
 
 fn payload(command: &model::HostCommand) -> glib::Variant {
     use std::os::unix::ffi::OsStrExt;
@@ -257,13 +273,23 @@ fn payload(command: &model::HostCommand) -> glib::Variant {
         .directory()
         .map(|directory| directory.as_os_str().as_bytes().to_vec())
         .unwrap_or_default();
-    (words, directory).to_variant()
+    let env: Vec<(Vec<u8>, Vec<u8>)> = command
+        .environment()
+        .iter()
+        .map(|(k, v)| (k.as_bytes().to_vec(), v.as_bytes().to_vec()))
+        .collect();
+    (words, directory, env).to_variant()
 }
 
-/// Read what a peer on the session bus sent. It is validated like the command line.
+/// Read what a peer on the session bus sent. It is validated and re-filtered like the command
+/// line so a peer cannot bypass `model::env_forward`.
 fn unpayload(variant: &glib::Variant) -> Option<model::HostCommand> {
+    use model::env_forward;
     use std::os::unix::ffi::OsStringExt;
-    let (words, directory) = variant.get::<RunPayload>()?;
+    let (words, directory, raw_env) = variant.get::<RunPayload>()?;
+    if raw_env.len() > env_forward::MAX_ENTRIES {
+        return None;
+    }
     let words = words
         .into_iter()
         .map(String::from_utf8)
@@ -271,7 +297,25 @@ fn unpayload(variant: &glib::Variant) -> Option<model::HostCommand> {
         .ok()?;
     let directory = (!directory.is_empty())
         .then(|| std::path::PathBuf::from(std::ffi::OsString::from_vec(directory)));
-    model::HostCommand::new(words, directory).ok()
+    let mut env = Vec::with_capacity(raw_env.len());
+    let mut total_bytes: usize = 0;
+    for (raw_key, raw_val) in raw_env {
+        let key = String::from_utf8(raw_key).ok()?;
+        let val = String::from_utf8(raw_val).ok()?;
+        if !env_forward::is_valid_key(&key) || val.contains('\0') {
+            return None;
+        }
+        let cost = env_forward::entry_bytes(&key, &val);
+        if cost > env_forward::MAX_ENTRY_BYTES {
+            return None;
+        }
+        total_bytes = total_bytes.checked_add(cost)?;
+        if total_bytes > env_forward::MAX_TOTAL_BYTES {
+            return None;
+        }
+        env.push((key, val));
+    }
+    model::HostCommand::with_environment(words, directory, env).ok()
 }
 
 /// The stylesheet and icons, once, by whichever window comes first: the first window or the
@@ -594,12 +638,94 @@ mod tests {
         let command = command_of(command);
         assert_eq!(unpayload(&payload(&command)), Some(command));
         // A peer's malformed command is refused, not repaired.
-        let bad: RunPayload = (vec![vec![0xff]], Vec::new());
+        let bad: RunPayload = (vec![vec![0xff]], Vec::new(), Vec::new());
         assert_eq!(unpayload(&bad.to_variant()), None);
-        let empty: RunPayload = (Vec::new(), Vec::new());
+        let empty: RunPayload = (Vec::new(), Vec::new(), Vec::new());
         assert_eq!(unpayload(&empty.to_variant()), None);
-        let relative: RunPayload = (vec![b"ls".to_vec()], b"tmp".to_vec());
+        let relative: RunPayload = (vec![b"ls".to_vec()], b"tmp".to_vec(), Vec::new());
         assert_eq!(unpayload(&relative.to_variant()), None);
+    }
+
+    #[test]
+    fn forwarded_command_carries_safe_caller_env_and_strips_dangerous_vars() {
+        let env = vec![
+            ("FOO".to_owned(), "1".to_owned()),
+            ("PATH".to_owned(), "/custom/bin:/usr/bin".to_owned()),
+            ("LD_PRELOAD".to_owned(), "/tmp/evil.so".to_owned()),
+            ("BASH_ENV".to_owned(), "/tmp/inject.sh".to_owned()),
+            ("DISPLAY".to_owned(), ":99".to_owned()),
+            (
+                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                "unix:path=/fake".to_owned(),
+            ),
+        ];
+        let options = parse_in_env(&args(&["--", "env"]), Some("/work".into()), env).unwrap();
+        let command = command_of(options);
+        assert_eq!(
+            command.environment(),
+            &[
+                ("PATH".to_owned(), "/custom/bin:/usr/bin".to_owned()),
+                ("FOO".to_owned(), "1".to_owned()),
+            ]
+        );
+        // Wire round-trip preserves safe environment variables.
+        let roundtripped = unpayload(&payload(&command)).unwrap();
+        assert_eq!(roundtripped, command);
+
+        // Launch::command carries the forwarded environment, while Launch::shell keeps empty env.
+        let launch = crate::backend::Launch::command(&roundtripped);
+        assert_eq!(launch.environment, command.environment());
+        assert!(crate::backend::Launch::shell().environment.is_empty());
+
+        // A peer crafting a raw D-Bus payload with denied variables has them stripped on receipt.
+        let peer_with_denied: RunPayload = (
+            vec![b"env".to_vec()],
+            b"/work".to_vec(),
+            vec![
+                (b"FOO".to_vec(), b"2".to_vec()),
+                (b"LD_PRELOAD".to_vec(), b"/tmp/evil.so".to_vec()),
+                (b"BASH_ENV".to_vec(), b"/tmp/inject.sh".to_vec()),
+            ],
+        );
+        let decoded = unpayload(&peer_with_denied.to_variant()).unwrap();
+        assert_eq!(decoded.environment(), &[("FOO".to_owned(), "2".to_owned())]);
+
+        // Malformed env entries (NUL, invalid key, non-UTF-8, over-cap) are refused outright.
+        let bad_nul: RunPayload = (
+            vec![b"env".to_vec()],
+            Vec::new(),
+            vec![(b"FOO".to_vec(), b"a\0b".to_vec())],
+        );
+        assert_eq!(unpayload(&bad_nul.to_variant()), None);
+        let bad_key: RunPayload = (
+            vec![b"env".to_vec()],
+            Vec::new(),
+            vec![(b"BAD=KEY".to_vec(), b"1".to_vec())],
+        );
+        assert_eq!(unpayload(&bad_key.to_variant()), None);
+        let bad_utf8: RunPayload = (
+            vec![b"env".to_vec()],
+            Vec::new(),
+            vec![(b"FOO".to_vec(), vec![0xff])],
+        );
+        assert_eq!(unpayload(&bad_utf8.to_variant()), None);
+        let too_many: RunPayload = (
+            vec![b"env".to_vec()],
+            Vec::new(),
+            (0..=model::env_forward::MAX_ENTRIES)
+                .map(|i| (format!("V_{i}").into_bytes(), b"1".to_vec()))
+                .collect(),
+        );
+        assert_eq!(unpayload(&too_many.to_variant()), None);
+
+        // Ordinary non-command launches never carry forwarded environment.
+        let ordinary = parse_in_env(
+            &args(&["--scheme", "dark"]),
+            Some("/work".into()),
+            vec![("FOO".to_owned(), "1".to_owned())],
+        )
+        .unwrap();
+        assert!(ordinary.ask.is_none());
     }
 
     #[cfg(feature = "fixture")]

@@ -10,6 +10,7 @@ use alder_config::Source;
 use alder_config::areas::appearance::SCHEMA;
 use alder_config::areas::{desk, power as power_area};
 use alder_config_gio::{Followed, Store};
+use alder_settings_model::displays::{DisplaysCommand, DisplaysEvent};
 use alder_settings_model::power::{PowerCommand, PowerEvent, PowerPort, power_report, write_power};
 use alder_settings_model::sound::{DeviceId, SoundCommand, SoundEvent, SoundPort};
 use alder_settings_model::updates::{UpdatesCommand, UpdatesEvent};
@@ -23,6 +24,7 @@ use libadwaita::gtk;
 use libadwaita::gtk::prelude::*;
 use libadwaita::{self as adw, gio, glib, prelude::*};
 
+use crate::displays as displays_edge;
 use crate::machine::Machine as Computer;
 use crate::pages::{self, Send};
 use crate::power;
@@ -46,6 +48,12 @@ struct Screen {
     power_files: RefCell<Vec<Followed>>,
     /// Whether the machine's power signals are subscribed: once, for the life of the window.
     watching: Cell<bool>,
+    /// Absent for a fixture and without a session bus.
+    displays: Option<displays_edge::NightLightLink>,
+    /// Whether KWin's Night light signal is subscribed: once, for the life of the window.
+    watching_displays: Cell<bool>,
+    /// Whether `dev.alderlinux.Update1.Changed` is subscribed: once, for the life of the window.
+    watching_updates: Cell<bool>,
     /// Guards against presenting duplicate confirmation dialogs across re-renders.
     dialog_open: Cell<bool>,
     /// The open Wallpaper chooser dialog (`13w`, `13x`), updated in place while open.
@@ -387,8 +395,70 @@ impl Screen {
         if selected {
             self.hold_sound();
             self.hold_power();
+            self.hold_displays();
+            self.hold_updates();
         }
         self.hold_meter();
+    }
+
+    /// Reads Night light state from `kwinrc` and KWin D-Bus, and subscribes to KWin Night light
+    /// signals once for the life of the window so Quick Settings and Settings stay in sync.
+    fn hold_displays(self: &Rc<Self>) {
+        if self.store.is_none() {
+            return;
+        }
+        let page = self.state.borrow().page();
+        if page != Page::Displays {
+            return;
+        }
+        if let Some(link) = &self.displays
+            && !self.watching_displays.replace(true)
+        {
+            link.watch(|| on_screen(|screen| screen.read_displays()));
+        }
+        self.read_displays();
+    }
+
+    fn read_displays(self: &Rc<Self>) {
+        if self.store.is_none() {
+            return;
+        }
+        let page = self.state.borrow().page();
+        if page != Page::Displays {
+            return;
+        }
+        let heard = match &self.displays {
+            Some(link) => link.read(),
+            None => alder_settings_model::displays::NightLightHeard {
+                config: displays_edge::read_kwinrc_config(),
+                live: None,
+            },
+        };
+        let changed = self.state.borrow().displays().heard() != Some(&heard);
+        if changed {
+            self.apply(Event::Displays(DisplaysEvent::Heard(heard)));
+        }
+    }
+
+    /// Subscribes to `dev.alderlinux.Update1.Changed` once for the life of the window.
+    fn hold_updates(self: &Rc<Self>) {
+        if self.store.is_none() {
+            return;
+        }
+        let page = self.state.borrow().page();
+        if page != Page::SystemUpdates {
+            return;
+        }
+        if !self.watching_updates.replace(true) {
+            updates_edge::watch_updates(|| {
+                std::thread::spawn(|| {
+                    let snap = updates_edge::read_snapshot();
+                    on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
+                    });
+                });
+            });
+        }
     }
 
     /// Reads the machine and the files for the Power page, and follows both while it shows.
@@ -652,6 +722,25 @@ impl Screen {
                 }
                 self.read_sound();
             }
+            Command::Displays(DisplaysCommand::Read) => {
+                self.hold_displays();
+            }
+            Command::Displays(DisplaysCommand::Apply(cfg)) => {
+                if self.store.is_none() {
+                    return;
+                }
+                let result = match &self.displays {
+                    Some(link) => link.apply(&cfg),
+                    None => displays_edge::write_kwinrc_config(&cfg),
+                };
+                if let Err(reason) = result {
+                    tracing::warn!(%reason, "Night light could not be saved");
+                    self.advance(Event::Displays(DisplaysEvent::SaveFailed(reason)));
+                }
+            }
+            Command::Displays(DisplaysCommand::OpenKscreen) => {
+                self.open_module(Page::Displays, "kcm_kscreen");
+            }
             Command::Write(change) => {
                 if let Some(store) = &self.store {
                     let answer = model::write(store, &change);
@@ -749,11 +838,27 @@ impl Screen {
                     return;
                 }
                 std::thread::spawn(|| match updates_edge::rollback() {
-                    Ok(()) => on_screen(|screen| {
-                        screen.apply(Event::Updates(UpdatesEvent::RollbackQueued));
+                    Ok(snap) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::Snapshot(Box::new(snap))));
                     }),
                     Err(msg) => on_screen(move |screen| {
                         screen.apply(Event::Updates(UpdatesEvent::RollbackFailed(msg)));
+                    }),
+                });
+            }
+            UpdatesCommand::CancelRollback => {
+                if self.store.is_none() {
+                    self.advance(Event::Updates(UpdatesEvent::RollbackCancelled(None)));
+                    return;
+                }
+                std::thread::spawn(|| match updates_edge::cancel_rollback() {
+                    Ok(snap) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::RollbackCancelled(Some(
+                            Box::new(snap),
+                        ))));
+                    }),
+                    Err(msg) => on_screen(move |screen| {
+                        screen.apply(Event::Updates(UpdatesEvent::CancelRollbackFailed(msg)));
                     }),
                 });
             }
@@ -817,6 +922,12 @@ pub fn open(
             .map(power::Machine),
         power_files: RefCell::default(),
         watching: Cell::new(false),
+        displays: store
+            .is_some()
+            .then(displays_edge::NightLightLink::connect)
+            .flatten(),
+        watching_displays: Cell::new(false),
+        watching_updates: Cell::new(false),
         dialog_open: Cell::new(false),
         wallpaper_dialog: RefCell::new(None),
         store,
@@ -830,6 +941,8 @@ pub fn open(
     screen.follow();
     screen.apply(Event::Started);
     screen.hold_power();
+    screen.hold_displays();
+    screen.hold_updates();
     // The window keeps its screen: the widgets hold only weak links to it. The stylesheet
     // alone follows a change of scheme, so nothing here is drawn again for one.
     let held = RefCell::new(Some(screen));

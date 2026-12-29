@@ -15,10 +15,10 @@ fn ready_snapshot() -> UpdatesSnapshot {
                     tag: "materials".to_owned(),
                 },
                 Highlight {
-                    icon: "box".to_owned(),
-                    title: "Live grove telemetry & taskbar ambient indicator".to_owned(),
-                    detail: "See active grove context quietly beside the workspace pager.".to_owned(),
-                    tag: "groves".to_owned(),
+                    icon: "layout-grid".to_owned(),
+                    title: "Workspace overview".to_owned(),
+                    detail: "The pager, or a three-finger swipe, shows every workspace and window at once.".to_owned(),
+                    tag: "desktop".to_owned(),
                 },
             ],
         },
@@ -87,12 +87,24 @@ fn staged_state_shows_accent_hero_highlights_deployments_and_layers() {
     );
     assert_eq!(
         v.hero.primary_action.as_ref().map(|a| a.text.as_str()),
-        Some("Restart and update")
+        Some("Restart now")
     );
+    assert!(v.hero.secondary_action.is_none());
     assert_eq!(v.highlights.len(), 2);
     assert_eq!(v.highlights[0].tag.as_str(), "materials");
-    assert_eq!(v.highlights[1].tag.as_str(), "groves");
+    assert_eq!(v.highlights[1].tag.as_str(), "desktop");
+    // App updates live in Bazaar; groves are not mentioned on the main page (#1365).
+    assert!(v.layers[0].detail.as_str().contains("Bazaar"));
+    for highlight in &v.highlights {
+        assert!(!highlight.title.as_str().to_lowercase().contains("grove"));
+        assert!(!highlight.detail.as_str().to_lowercase().contains("grove"));
+    }
+    for layer in &v.layers {
+        assert!(!layer.title.as_str().to_lowercase().contains("grove"));
+        assert!(!layer.detail.as_str().to_lowercase().contains("grove"));
+    }
     assert_eq!(v.deployments.len(), 3);
+    assert!(v.deployments_empty_note.is_none());
     assert!(matches!(v.deployments[0].badge, DeploymentBadge::Next(_)));
     assert!(matches!(
         v.deployments[1].badge,
@@ -121,16 +133,21 @@ fn rollback_requires_confirmation_and_explains_what_stays_intact() {
         UpdatesEvent::Snapshot(Box::new(ready_snapshot())),
     );
 
-    // Requesting rollback opens a dialog and emits no command.
+    // Requesting rollback opens a dialog naming BOTH versions and explaining what is/is not undone.
     assert_eq!(step(&mut state, UpdatesEvent::RequestRollback), None);
     let v = view(&state).unwrap();
     let confirm = v.confirm.expect("rollback confirmation dialog");
-    assert_eq!(confirm.title().as_str(), "Roll back to Alder 26.10.2?");
+    assert_eq!(
+        confirm.title().as_str(),
+        "Roll back from Alder 26.11.3 to Alder 26.10.2?"
+    );
     let body = confirm.body().as_str();
-    assert!(body.contains("/usr"), "{body}");
+    assert!(body.contains("26.11.3"), "{body}");
+    assert!(body.contains("26.10.2"), "{body}");
     assert!(body.contains("/etc"), "{body}");
-    assert!(body.contains("/home"), "{body}");
-    assert!(body.contains("Flatpak"), "{body}");
+    assert!(body.contains("system"), "{body}");
+    assert!(body.contains("home"), "{body}");
+    assert!(body.contains("apps"), "{body}");
     assert!(body.contains("groves"), "{body}");
     assert_eq!(confirm.confirm().emphasis, Emphasis::Danger);
 
@@ -149,12 +166,169 @@ fn rollback_requires_confirmation_and_explains_what_stays_intact() {
     );
     assert!(view(&state).unwrap().confirm.is_none());
 
-    // Once queued, hero switches to rollback queued and previous row is no longer actionable.
+    // Once queued, hero shows rollback as waiting with Restart now and Cancel, and previous row shows Waiting.
     assert_eq!(step(&mut state, UpdatesEvent::RollbackQueued), None);
     let v = view(&state).unwrap();
     assert!(v.hero.accent_top);
     assert!(v.hero.title.as_str().contains("26.10.2"));
-    assert!(matches!(v.deployments[2].badge, DeploymentBadge::Quiet(_)));
+    assert!(v.hero.title.as_str().contains("waiting"));
+    assert_eq!(
+        v.hero.primary_action.as_ref().map(|a| a.text.as_str()),
+        Some("Restart now")
+    );
+    assert_eq!(
+        v.hero.secondary_action.as_ref().map(|a| a.text.as_str()),
+        Some("Cancel")
+    );
+    assert!(v.deployments.iter().any(|d| matches!(
+        &d.badge,
+        DeploymentBadge::Next(label) if label.as_str() == "Waiting"
+    )));
+
+    // Cancelling the waiting rollback emits CancelRollback and restores Roll back… on completion.
+    assert_eq!(
+        step(&mut state, UpdatesEvent::CancelRollback),
+        Some(UpdatesCommand::CancelRollback)
+    );
+    assert_eq!(
+        step(&mut state, UpdatesEvent::RollbackCancelled(None)),
+        None
+    );
+    let v = view(&state).unwrap();
+    assert!(v.hero.secondary_action.is_none());
+    assert!(
+        v.deployments
+            .iter()
+            .any(|d| matches!(&d.badge, DeploymentBadge::Rollback(_)))
+    );
+}
+
+#[test]
+fn fake_updates_port_drives_staged_rollback_cancel_and_reboot() {
+    let mut port = FakeUpdatesPort::new(BootcInfo {
+        booted: BootcDeployment {
+            digest: "sha256:8a4f2c1000000000000000000000000000000000000000000000000000000002"
+                .to_owned(),
+            version: Some("26.11.3".to_owned()),
+            timestamp: None,
+            pinned: false,
+        },
+        staged: Some(BootcDeployment {
+            digest: "sha256:9c4e18f000000000000000000000000000000000000000000000000000000001"
+                .to_owned(),
+            version: Some("26.12.1".to_owned()),
+            timestamp: None,
+            pinned: false,
+        }),
+        rollback: Some(BootcDeployment {
+            digest: "sha256:3e91b04000000000000000000000000000000000000000000000000000000003"
+                .to_owned(),
+            version: Some("26.10.2".to_owned()),
+            timestamp: None,
+            pinned: true,
+        }),
+        rollback_queued: false,
+        signature_verified: true,
+        origin_image: Some("ghcr.io/alderlinux/alder:stable".to_owned()),
+    });
+
+    // Read staged/running/previous from fake port.
+    let info = port.status().unwrap();
+    let snap = snapshot_from_bootc(&info, None, LayerStatus::default());
+    let mut state = UpdatesState::default();
+    step(&mut state, UpdatesEvent::Snapshot(Box::new(snap)));
+    let v = view(&state).unwrap();
+    assert_eq!(v.deployments.len(), 3);
+    assert_eq!(v.deployments[0].version.as_str(), "26.12.1");
+    assert_eq!(v.deployments[1].version.as_str(), "26.11.3");
+    assert_eq!(v.deployments[2].version.as_str(), "26.10.2");
+
+    // Request -> confirm -> rollback through port -> cancel through port -> rollback again -> reboot.
+    step(&mut state, UpdatesEvent::RequestRollback);
+    assert_eq!(
+        step(&mut state, UpdatesEvent::ConfirmRollback),
+        Some(UpdatesCommand::Rollback)
+    );
+    let after_rb = port.rollback().unwrap();
+    assert!(after_rb.rollback_queued);
+    step(
+        &mut state,
+        UpdatesEvent::Snapshot(Box::new(snapshot_from_bootc(
+            &after_rb,
+            None,
+            LayerStatus::default(),
+        ))),
+    );
+    assert!(matches!(
+        view(&state)
+            .unwrap()
+            .hero
+            .secondary_action
+            .as_ref()
+            .map(|a| a.text.as_str()),
+        Some("Cancel")
+    ));
+
+    // Cancel rollback through fake port.
+    assert_eq!(
+        step(&mut state, UpdatesEvent::CancelRollback),
+        Some(UpdatesCommand::CancelRollback)
+    );
+    let after_cancel = port.cancel_rollback().unwrap();
+    assert!(!after_cancel.rollback_queued);
+    step(
+        &mut state,
+        UpdatesEvent::RollbackCancelled(Some(Box::new(snapshot_from_bootc(
+            &after_cancel,
+            None,
+            LayerStatus::default(),
+        )))),
+    );
+    assert!(view(&state).unwrap().hero.secondary_action.is_none());
+
+    // Queue rollback again and reboot into 26.10.2.
+    let _ = port.rollback().unwrap();
+    port.reboot();
+    let booted_after = port.status().unwrap();
+    assert_eq!(booted_after.booted.version.as_deref(), Some("26.10.2"));
+    assert!(booted_after.staged.is_none());
+    assert!(!booted_after.rollback_queued);
+    assert_eq!(
+        port.calls,
+        [
+            "status",
+            "rollback",
+            "cancel_rollback",
+            "rollback",
+            "status"
+        ]
+    );
+}
+
+#[test]
+fn parses_alder_updated_dbus_status_summary_json() {
+    let json = r#"{
+        "state": "ready",
+        "booted": { "digest": "sha256:8a4f2c1000000000", "version": "26.11.3" },
+        "staged": { "digest": "sha256:9c4e18f000000000", "version": "26.12.1" },
+        "rollback": { "digest": "sha256:3e91b04000000000", "version": "26.10.2" },
+        "rollback_queued": false,
+        "policy_enforced": true,
+        "ready_for_reboot": true,
+        "origin": { "image": "ghcr.io/alderlinux/alder:stable", "transport": "registry" }
+    }"#;
+    let info = parse_updated_status(json).unwrap();
+    assert_eq!(info.booted.version.as_deref(), Some("26.11.3"));
+    assert_eq!(
+        info.staged.as_ref().and_then(|s| s.version.as_deref()),
+        Some("26.12.1")
+    );
+    assert_eq!(
+        info.rollback.as_ref().and_then(|r| r.version.as_deref()),
+        Some("26.10.2")
+    );
+    assert!(info.signature_verified);
+    assert!(!info.rollback_queued);
 }
 
 #[test]
@@ -233,7 +407,7 @@ fn up_to_date_checking_and_error_states_render_cleanly() {
     assert!(v.hero.primary_action.is_none());
     assert_eq!(step(&mut state, UpdatesEvent::RestartAndUpdate), None);
 
-    // Error state shows failure and Try again button.
+    // Error state shows failure, Try again button, and plain fallback row when deployments empty.
     step(
         &mut state,
         UpdatesEvent::CheckFailed("Could not reach registry".to_owned()),
@@ -245,6 +419,13 @@ fn up_to_date_checking_and_error_states_render_cleanly() {
         v.hero.primary_action.as_ref().map(|a| a.text.as_str()),
         Some("Try again")
     );
+
+    let mut err_only = UpdatesState::default();
+    step(
+        &mut err_only,
+        UpdatesEvent::CheckFailed("Service unavailable".to_owned()),
+    );
+    assert!(view(&err_only).unwrap().deployments_empty_note.is_some());
 }
 
 #[test]
@@ -387,6 +568,7 @@ proptest! {
     #[test]
     fn parsers_are_total_over_arbitrary_text(text in ".{0,300}") {
         let _ = parse_bootc_status(&text);
+        let _ = parse_updated_status(&text);
         let _ = parse_fwupd_updates(&text);
         let _ = parse_preferences(&text);
         let _ = short_digest(&text);

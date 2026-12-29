@@ -8,7 +8,8 @@ use crate::*;
 fn page(state: &State) -> Appearance {
     match view(state).unwrap().body {
         Body::Appearance(page) => *page,
-        Body::Sound(_)
+        Body::Displays(_)
+        | Body::Sound(_)
         | Body::Power(_)
         | Body::Updates(_)
         | Body::About(_)
@@ -168,17 +169,29 @@ fn a_wrong_value_names_the_line_and_stays_usable() {
         banner.title.as_str(),
         "appearance.toml has a mistake on line 3"
     );
-    assert!(
-        banner
-            .detail
-            .unwrap()
-            .as_str()
-            .contains("The accent stays copper")
+    let detail = banner.detail.unwrap();
+    assert_eq!(
+        detail.as_str(),
+        "\u{201c}orange\u{201d} is not an accent. Accents are copper, ochre, moss, fen, heather, \
+         clay and slate. The accent stays copper and the rest of the file applies. Choose one here \
+         to mend it."
     );
     assert!(!p.read_only);
     // Choosing the accent already shown still writes: that is how the file is mended.
     let (_, command) = step(state, Event::Choose(Change::Accent("copper".into())));
     assert_eq!(command, Command::Write(Change::Accent("copper".into())));
+
+    // A non-accent unknown value also quotes the refused word in the banner.
+    let store = FakeConfig::new();
+    store.put(&SCHEMA, Source::User, "style = \"sepia\"\n");
+    let detail = page(&heard(&store)).banner.unwrap().detail.unwrap();
+    assert!(
+        detail
+            .as_str()
+            .starts_with("\u{201c}sepia\u{201d} is not a valid style."),
+        "{}",
+        detail.as_str()
+    );
 }
 
 #[test]
@@ -675,6 +688,7 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
             (
                 Home::Written,
                 Body::Appearance(_)
+                | Body::Displays(_)
                 | Body::Sound(_)
                 | Body::Power(_)
                 | Body::Updates(_)
@@ -702,28 +716,33 @@ fn every_page_is_written_or_mapped_or_says_it_is_neither() {
 }
 
 #[test]
-fn night_light_is_a_fallback_row_under_displays_with_no_sidebar_row() {
-    let (state, _) = step(
-        fixtures::appearance_light(),
-        Event::Select(Page::NightLight),
-    );
+fn displays_hosts_night_light_and_accepts_nightlight_door() {
+    let args: Vec<std::ffi::OsString> = ["--page", "nightlight"]
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .collect();
+    let event = door::read(&args).unwrap();
+    assert_eq!(event, Event::Select(Page::Displays));
+
+    let (state, command) = step(fixtures::appearance_light(), event);
+    assert_eq!(state.page(), Page::Displays);
+    assert_eq!(command, Command::Displays(displays::DisplaysCommand::Read));
     let shown = view(&state).unwrap();
-    assert_eq!(shown.title.as_str(), "Night light");
+    assert_eq!(shown.title.as_str(), "Displays");
     assert_eq!(
         shown.sidebar.selected().map(RowId::as_str),
         Some(Page::Displays.id())
     );
-    assert!(
-        shown
-            .sidebar
-            .sections()
-            .iter()
-            .flat_map(|s| &s.rows)
-            .all(|r| r.id.as_str() != Page::NightLight.id())
-    );
+    assert!(matches!(shown.body, Body::Displays(_)));
+
+    // Display arrangement row opens kcm_kscreen.
     assert_eq!(
-        step(state, Event::OpenModule).1,
-        Command::OpenModule(Page::NightLight, "kcm_nightlight")
+        step(
+            state.clone(),
+            Event::Displays(displays::DisplaysEvent::OpenKscreen)
+        )
+        .1,
+        Command::OpenModule(Page::Displays, "kcm_kscreen")
     );
 }
 

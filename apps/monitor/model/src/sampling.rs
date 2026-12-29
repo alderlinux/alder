@@ -20,7 +20,8 @@ use alder_proc::{
 use alder_view::{Permille, Text};
 
 use crate::{
-    App, Battery, Network, OverviewView, Processor, Readings, RowScale, Storage, overview,
+    App, Battery, Draw, Network, OverviewView, Processor, Readings, RowScale, Storage, overview,
+    power::PowerProfileSnapshot,
 };
 
 /// A single observation. The three counters have independent monotonic stamps.
@@ -40,6 +41,8 @@ pub struct Sample {
     pub groves: crate::Directory,
     /// Charge and optional time to empty.
     pub battery: Option<Battery>,
+    /// Active and offered power modes from `power-profiles-daemon`.
+    pub power_profile: Option<PowerProfileSnapshot>,
     /// The connected Wi-Fi network's name.
     pub wifi: Option<String>,
     /// Mounted drives, the one with the user's files first.
@@ -62,6 +65,8 @@ pub struct Sampler {
     previous: Option<(MachineReading, ProcSnapshot, CgroupSnapshot)>,
     minute: crate::processor::ProcessorMinute,
     memory_minute: crate::memory::MemoryMinute,
+    graphics_minute: crate::graphics::GraphicsMinute,
+    power_minute: crate::power::PowerMinute,
     cpu: Trace,
     down: Trace,
     up: Trace,
@@ -156,6 +161,8 @@ impl Sampler {
             self.previous = None;
             self.minute = Default::default();
             self.memory_minute.reset();
+            self.graphics_minute.reset();
+            self.power_minute.reset();
             self.cpu = Trace::default();
             self.down = Trace::default();
             self.up = Trace::default();
@@ -186,10 +193,16 @@ impl Sampler {
             let gap = host.at.saturating_sub(m.at).get();
             gap > 0 && gap < Range::Minute.step().get().saturating_mul(2)
         });
-        if had_previous && prior.is_none() {
+        let had_gap = had_previous && prior.is_none();
+        if had_gap {
             self.memory_minute.reset();
+            self.power_minute.reset();
         }
         let before = prior.as_ref().map(|p| &p.0);
+        let graphics = self.graphics_minute.record(&host, had_gap);
+        let draw = host.power.map(|power| Draw { power });
+        self.power_minute.record(host.power);
+        let draw_history = self.power_minute.values();
         let busy = before
             .and_then(|m| machine_use(&m.processor, &host.processor))
             .and_then(|load| Permille::of(load.get(), 10_000));
@@ -249,8 +262,10 @@ impl Sampler {
             disk,
             drives: sample.drives,
             battery: sample.battery,
-            graphics: None,
-            draw: None,
+            graphics,
+            draw,
+            draw_history,
+            power_profile: sample.power_profile,
             release: None,
             startup_apps: self.startup,
             tasks: BTreeMap::new(),

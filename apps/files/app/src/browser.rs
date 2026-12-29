@@ -27,6 +27,7 @@ use libadwaita::{
 };
 
 mod bookmark_menu;
+mod narrow;
 mod trash_page;
 
 pub enum Source {
@@ -71,6 +72,12 @@ pub struct Browser {
     trash: RefCell<Option<alder_files_model::trash::TrashPage>>,
     /// The toast on screen, so a redraw of the window (new listing) does not drop it.
     shown: Rc<RefCell<Option<Toast>>>,
+    /// Coalesces rapid breakpoint transitions during window resizing (#830).
+    layout_seq: Cell<u64>,
+    /// Live narrow-mode `NavigationView` while `< 640 px` is active (#830).
+    narrow_nav: RefCell<Option<glib::WeakRef<adw::NavigationView>>>,
+    /// Live narrow-mode footer widgets updated in place on selection/job changes (#830).
+    narrow_foot: RefCell<Option<Rc<narrow::NarrowFootWidgets>>>,
 }
 
 struct Viewport {
@@ -262,6 +269,9 @@ impl Browser {
             status: RefCell::default(),
             trash: RefCell::default(),
             shown: Rc::default(),
+            layout_seq: Cell::default(),
+            narrow_nav: RefCell::default(),
+            narrow_foot: RefCell::default(),
             catalogue: RefCell::new(Arc::new(catalogue)),
             pending: RefCell::default(),
             reads_in_flight: Cell::default(),
@@ -1073,6 +1083,7 @@ impl Browser {
             label.set_label(view.status.as_ref().map_or("", Text::as_str));
         }
         self.jobs_ui.sync(&view, &act);
+        self.sync_narrow_footer();
     }
 
     fn act(self: &Rc<Self>, act: Act) {
@@ -1414,13 +1425,24 @@ impl Browser {
     ) -> Result<(), String> {
         let view = self.view()?;
         let controls = Controls::new(&self.state.borrow(), &view).map_err(|e| e.to_string())?;
+        let is_narrow = self.state.borrow().layout().is_narrow();
         if self.in_trash() {
             let controls = Rc::new(controls.showing_trash().map_err(|e| e.to_string())?);
+            if is_narrow {
+                return self.render_narrow_trash(window, &controls);
+            }
+            self.narrow_nav.take();
+            self.narrow_foot.take();
             return self.render_trash(window, &controls);
         }
         let controls = Rc::new(controls);
+        if is_narrow {
+            return self.render_narrow(window, &view, &controls, anchor);
+        }
+        self.narrow_nav.take();
+        self.narrow_foot.take();
         let selection = crate::listing::selection(&view.entries);
-        let rows = Rows::new(view.mode, selection.n_items());
+        let rows = Rows::new(view.presentation, selection.n_items());
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let menu = view
             .grove
@@ -1489,6 +1511,9 @@ impl Browser {
                 grid.connect_activate(move |grid, pos| open(grid.upcast_ref(), pos))
             }
             Listing::List(list) => {
+                list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
+            }
+            Listing::Narrow(list) => {
                 list.connect_activate(move |list, pos| open(list.upcast_ref(), pos))
             }
         };

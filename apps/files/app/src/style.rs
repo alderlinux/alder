@@ -20,6 +20,7 @@ impl GridLayout {
 pub struct Icons {
     pub grid: i32,
     pub list: i32,
+    pub narrow: i32,
     pub layout: GridLayout,
 }
 
@@ -27,14 +28,17 @@ pub struct Style {
     pub icons: Icons,
     pub width: i32,
     pub height: i32,
+    pub min_width: i32,
+    pub min_height: i32,
+    pub narrow_breakpoint: alder_tokens::NarrowBreakpoint,
     css: String,
 }
 
 impl Style {
     pub fn load() -> Result<Self, String> {
         let tokens = Tokens::load()?;
-        // Verify the narrow-layout breakpoint token (#996) is present and valid at load time.
-        let _narrow_breakpoint = tokens.narrow_breakpoint()?;
+        // Read the narrow-layout breakpoint token (#996) for Files' AdwBreakpoint (#830).
+        let narrow_breakpoint = tokens.narrow_breakpoint()?;
         let space = |name| {
             tokens
                 .space(name)
@@ -52,7 +56,10 @@ impl Style {
         let sidebar = app("sidebar-width")? + 2.0 * app("sidebar-pad")?;
         let width = sidebar + 2.0 * inset + tile * f32::from(alder_files_model::controls::COLUMNS);
         let height = app("header-height")? + tile * 4.0 + app("pathbar-height")?;
+        let min_width = app("pop-width")?;
+        let min_height = app("pop-width")?;
         let list_icon = app("mono")?;
+        let narrow_icon = app("mono-md")?;
         let nav_height = app("pathbar-height")? + space("3")?;
         let css = format!(
             r#"
@@ -121,6 +128,38 @@ impl Style {
         image.files-entry-icon {{ -gtk-icon-size: {list_glyph}px; }}
         {tints}
         .files .files-star {{ background: @alder-paper-raised; color: @alder-warn; padding: {line}px; border-radius: {pill}px; }}
+        .files .files-narrow-head {{ min-height: {narrow_head}px; padding: 0 {gap}px; background: @alder-paper; border-bottom: {line}px solid @alder-hairline; }}
+        .files .files-narrow-title, .files .files-narrow-title > button {{ font-size: {body_lg}px; font-weight: 600; color: @alder-ink; }}
+        .files .files-narrow-title-chevron {{ -gtk-icon-size: {icon_sm}px; color: @alder-ink-3; margin-left: {half}px; }}
+        .files .files-narrow-app-icon {{ margin-left: {half}px; margin-right: {half}px; }}
+        listview.files-narrow-list {{ background: @alder-paper; color: @alder-ink; padding: {pad_v}px {pad_v}px; }}
+        .files-narrow-list > row {{ min-height: {narrow_row}px; padding: {half}px {row_inset}px; border-radius: {control}px; margin: {line}px 0; background: transparent; color: @alder-ink; }}
+        .files-narrow-list > row:hover {{ background: @alder-fill-1; }}
+        .files-narrow-list > row:selected {{ background: @alder-accent-soft; box-shadow: inset {rail}px 0 0 @alder-accent; }}
+        .files-narrow-list > row:selected .files-narrow-name {{ color: @alder-accent-text; font-weight: 600; }}
+        .files-narrow-list .files-narrow-row-icon {{ min-width: {narrow_icon}px; min-height: {narrow_icon}px; }}
+        .files-narrow-list .files-narrow-row-text {{ margin-left: {row_inset}px; }}
+        .files-narrow-list .files-narrow-name {{ font-weight: 600; color: @alder-ink; }}
+        .files-narrow-list .files-narrow-sub {{ font-size: {small}px; color: @alder-ink-2; font-variant-numeric: tabular-nums; }}
+        .files-narrow-places {{ background: @alder-paper; }}
+        .files-narrow-places .alder-side {{ min-width: 0; border-right: none; background: @alder-paper; padding: {gap}px {pad_v}px; }}
+        .files-narrow-places .alder-row {{ min-height: {narrow_place_row}px; }}
+        .files .files-narrow-foot {{ min-height: {narrow_row}px; padding: {half}px {pad_v}px {half}px {pad_h}px; background: @alder-paper; border-top: {line}px solid @alder-hairline; }}
+        .files .files-narrow-foot > label {{ color: @alder-ink-2; font-size: {small}px; font-variant-numeric: tabular-nums; }}
+        .files .files-narrow-details {{ background: @alder-paper; padding: {pad_h}px; }}
+        .files .files-details-head {{ margin-bottom: {pad_h}px; }}
+        .files .files-details-title {{ font-size: {title_size}px; font-weight: 600; color: @alder-ink; }}
+        .files .files-details-sub {{ font-size: {small}px; color: @alder-ink-2; }}
+        .files .files-details-card {{ background: @alder-paper-raised; border-radius: {card}px; border: {line}px solid @alder-hairline; padding: {half}px {pad_v}px; margin-bottom: {pad_h}px; }}
+        .files .files-details-row {{ min-height: {details_row}px; padding: {half}px 0; }}
+        .files .files-details-key {{ color: @alder-ink-2; font-size: {small}px; }}
+        .files .files-details-val {{ color: @alder-ink; font-size: {small}px; font-weight: 500; }}
+        .files .files-details-actions {{ margin-top: {gap}px; }}
+        .files-narrow-menu {{ min-width: {sidebar_w}px; padding: {gap}px; }}
+        .files-narrow-menu-heading {{ font-size: {caption}px; font-weight: 600; color: @alder-ink-3; padding: {gap}px {row_inset}px {half}px; }}
+        .files-narrow-menu-item {{ padding: {half}px {row_inset}px; border-radius: {control}px; }}
+        .files-narrow-menu-item:hover {{ background: @alder-fill-1; }}
+        .files-narrow-menu-item.active {{ background: @alder-accent-soft; color: @alder-accent-text; font-weight: 600; }}
         "#,
             tabbar_height = space("10")?,
             header_end = app("header-pad-end")?,
@@ -135,8 +174,18 @@ impl Style {
             column = app("usage-col-width")?,
             caption = tokens.type_size("caption"),
             small = tokens.type_size("small"),
+            body_lg = tokens.type_size("body-lg"),
+            title_size = tokens.type_size("title"),
             foot = app("pathbar-height")?,
+            narrow_head = app("dlg-head-height")?,
+            narrow_row = app("header-height")?,
+            narrow_icon = narrow_icon,
+            narrow_place_row = app("settings-row-tight")?,
+            details_row = app("row-height")?,
+            sidebar_w = app("sidebar-width")?,
+            icon_sm = app("icon-sm")?,
             pad = space("5")?,
+            pad_h = space("4")?,
             pad_v = space("3")?,
             gap = space("2")?,
             half = space("1")?,
@@ -171,10 +220,14 @@ impl Style {
             icons: Icons {
                 grid: pixels(icon),
                 list: pixels(list_icon),
+                narrow: pixels(narrow_icon),
                 layout,
             },
             width: pixels(width),
             height: pixels(height),
+            min_width: pixels(min_width),
+            min_height: pixels(min_height),
+            narrow_breakpoint,
             css,
         })
     }
