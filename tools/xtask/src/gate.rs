@@ -252,6 +252,26 @@ fn lane_specs() -> Vec<LaneSpec> {
             action: LaneAction::Script("image/check-access.sh", vec!["--selftest"]),
         },
         LaneSpec {
+            name: "lock-tokens",
+            mode: Mode::Fast,
+            description: "node tools/build-lock-tokens.mjs --check",
+            action: LaneAction::Tool {
+                program: "node",
+                args: vec!["tools/build-lock-tokens.mjs", "--check"],
+                missing_reason: "node not installed",
+            },
+        },
+        LaneSpec {
+            name: "mockup-tokens",
+            mode: Mode::Fast,
+            description: "node tools/build-tokens.mjs --check",
+            action: LaneAction::Tool {
+                program: "node",
+                args: vec!["tools/build-tokens.mjs", "--check"],
+                missing_reason: "node not installed",
+            },
+        },
+        LaneSpec {
             name: "folder-icons",
             mode: Mode::Fast,
             description: "node tools/build-folder-icons.mjs --check",

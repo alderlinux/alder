@@ -38,5 +38,16 @@ const lines = [
   `    readonly property int blur: ${t.shell.blur}`,
   '}',
 ];
-fs.writeFileSync(out, lines.join('\n') + '\n');
-console.log('wrote ' + path.relative(process.cwd(), out));
+const content = lines.join('\n') + '\n';
+const check = process.argv.includes('--check');
+if (check) {
+  const existing = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '';
+  if (existing !== content) {
+    console.error('stale ' + path.relative(process.cwd(), out) + '; run `node tools/build-lock-tokens.mjs`');
+    process.exit(1);
+  }
+  console.log('ok ' + path.relative(process.cwd(), out));
+} else {
+  fs.writeFileSync(out, content);
+  console.log('wrote ' + path.relative(process.cwd(), out));
+}

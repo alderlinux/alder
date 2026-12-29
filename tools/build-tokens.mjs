@@ -29,5 +29,16 @@ block(':root', t.type.scale, 'fs-');
 block(':root', Object.fromEntries(Object.entries(t.motion).filter(([, v]) => typeof v === 'string')), 'motion-');
 block(':root', t.elevation, 'shadow-');
 lines.push(`:root { --font-ui: "${t.type.ui}", system-ui, sans-serif; --font-brand: "${t.type.brand}", Georgia, serif; --font-display: var(--font-ui); --font-mono: "${t.type.mono}", ui-monospace, monospace; }`);
-fs.writeFileSync(path.join(here, '../design/mockups/src/tokens.css'), lines.join('\n') + '\n');
-console.log('wrote design/mockups/src/tokens.css');
+const out = path.join(here, '../design/mockups/src/tokens.css');
+const content = lines.join('\n') + '\n';
+if (process.argv.includes('--check')) {
+  const existing = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '';
+  if (existing !== content) {
+    console.error('stale design/mockups/src/tokens.css; run `node tools/build-tokens.mjs`');
+    process.exit(1);
+  }
+  console.log('ok design/mockups/src/tokens.css');
+} else {
+  fs.writeFileSync(out, content);
+  console.log('wrote design/mockups/src/tokens.css');
+}
