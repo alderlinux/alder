@@ -18,9 +18,10 @@ fi
 # Scope cargo target caches per checkout so parallel worktree builds never collide or mix
 # compiled sources (#1414). CI omits ALDER_CACHE_ID and shares the default cache.
 cache_id=${ALDER_CACHE_ID:-$(printf '%s' "$REPO" | sha256sum | cut -c1-12)}
+cargo_jobs=${CARGO_BUILD_JOBS:-$(nproc)}
 # The release image has no package manager; the overlay installs packages, so it is built on the
 # stage before the strip (target base), not on the release image.
-podman build -f image/Containerfile "${secrets[@]}" --build-arg ALDER_BUILD="$tag" --build-arg ALDER_CACHE_ID="$cache_id" -t "localhost/alder:$tag-release" .
-podman build -f image/Containerfile --target base "${secrets[@]}" --build-arg ALDER_BUILD="$tag" --build-arg ALDER_CACHE_ID="$cache_id" -t "localhost/alder:$tag-base" .
+podman build -f image/Containerfile "${secrets[@]}" --build-arg ALDER_BUILD="$tag" --build-arg ALDER_CACHE_ID="$cache_id" --build-arg CARGO_BUILD_JOBS="$cargo_jobs" -t "localhost/alder:$tag-release" .
+podman build -f image/Containerfile --target base "${secrets[@]}" --build-arg ALDER_BUILD="$tag" --build-arg ALDER_CACHE_ID="$cache_id" --build-arg CARGO_BUILD_JOBS="$cargo_jobs" -t "localhost/alder:$tag-base" .
 podman build -f image/dev/Containerfile --build-arg BASE="localhost/alder:$tag-base" \
   --build-arg DEV_SSH_PUBKEY="$(cat "$OUT/dev_key.pub")" -t "localhost:5000/alder:$tag" image/dev
