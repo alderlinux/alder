@@ -242,7 +242,7 @@ mod tests {
                 "dev.alderlinux.Files",
                 "dev.alderlinux.Terminal",
                 "dev.alderlinux.Editor",
-                "systemsettings"
+                "dev.alderlinux.Settings"
             ]
         );
         assert_eq!(

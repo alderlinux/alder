@@ -322,14 +322,13 @@ RUN --mount=type=bind,from=negativo17,source=/out,target=/tmp/negativo17 \
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
 # launcher (the shell's search, the grid and any other app list) with NoDisplay. The emoji picker
 # and the font viewer and installer are covered by GNOME's Characters and Fonts (#281).
-# KDE System Settings itself stays: it is the Settings app until Alder Settings exists, so it
-# loses its OnlyShowIn=KDE (the Alder session's desktop is "Alder").
-RUN for f in kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.kfontview org.kde.kfontinst; do \
+# KDE System Settings stays installed for fallback KCM pages that Alder Settings opens via
+# `kcmshell6`, and is hidden from launchers now that Alder Settings ships (#1403).
+RUN for f in systemsettings kdesystemsettings org.kde.kmenuedit org.kde.plasma.emojier org.kde.kfontview org.kde.kfontinst; do \
       d=/usr/share/applications/$f.desktop; \
       test -f "$d" || continue; \
       sed -i '/^NoDisplay=/d; /^\[Desktop Entry\]/a NoDisplay=true' "$d"; \
-    done \
-    && sed -i '/^OnlyShowIn=/d' /usr/share/applications/systemsettings.desktop
+    done
 
 # systemd-gpt-auto-generator is NOT masked. On 10 December 2026 a drill run was read as "the
 # generator mounts the EFI partition over /boot and ostree-finalize-staged then fails"; the mask

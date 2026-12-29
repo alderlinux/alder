@@ -158,7 +158,8 @@ fn choice_row(title: &str, line: &str, chosen: bool, tokens: &Tokens) -> gtk::Li
 
 impl Dialog {
     fn stop_timer(&self) {
-        if let Some(id) = self.timer.borrow_mut().take() {
+        let timer = self.timer.borrow_mut().take();
+        if let Some(id) = timer {
             id.remove();
         }
     }
@@ -542,7 +543,8 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
         if let Some(me) = destroy_dialog.upgrade() {
             me.close_lifecycle();
         }
-        if let Some((monitor, added_id, removed_id)) = handlers.borrow_mut().take() {
+        let taken = handlers.borrow_mut().take();
+        if let Some((monitor, added_id, removed_id)) = taken {
             monitor.disconnect(added_id);
             monitor.disconnect(removed_id);
         }

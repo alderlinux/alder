@@ -531,8 +531,11 @@ fn sync_sun_timer(shared: &Shared, follows_sun: bool) {
             glib::ControlFlow::Continue
         });
         shared.borrow_mut().sun_timer = Some(id);
-    } else if let Some(id) = shared.borrow_mut().sun_timer.take() {
-        id.remove();
+    } else {
+        let timer = shared.borrow_mut().sun_timer.take();
+        if let Some(id) = timer {
+            id.remove();
+        }
     }
 }
 
