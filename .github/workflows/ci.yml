@@ -84,27 +84,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-fail-fast ${{ needs.plan.outputs.inner_args }}
 
-  # The affected crates of rings 2 to 4 (the whole workspace on main). The shell crates link GTK 4
-  # and gtk4-layer-shell, so this runs in the same Fedora the image is built on: the libraries are
-  # the ones the image ships.
-  # Note (#1548): once `.github/workflows/buildenv.yml` has published
-  # `ghcr.io/alderlinux/alder-buildenv:fedora-45`, switch `outer`, `gallery-shots`, `tauten`, and
-  # `clippy` to that `container:` image and drop their per-job `dnf install` + `rustup-init` steps.
+  # The affected crates of rings 2 to 4 (the whole workspace on main). Uses the prebuilt Fedora 45
+  # buildenv image (`.github/workflows/buildenv.yml`, #1548) carrying GTK 4, gtk4-layer-shell,
+  # libadwaita, GtkSourceView 5, VTE, PipeWire, sway/grim, rustup 1.98.0 + nightly-2026-09-17,
+  # and cargo-tauten 2.0.3 so CI never repeats cold dnf + rustup installs.
   outer:
     needs: plan
     if: needs.plan.outputs.outer == 'true'
     runs-on: ubuntu-latest
-    container: quay.io/fedora/fedora:45
+    container: ghcr.io/alderlinux/alder-buildenv:fedora-45
     steps:
-      - name: System libraries and tools
-        run: dnf -y --setopt=minrate=256k --setopt=timeout=15 install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel rustup curl dbus-daemon
       - uses: actions/checkout@v7
-      - name: Rust toolchain (rust-toolchain.toml)
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          rustup-init -y --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --no-fail-fast ${{ needs.plan.outputs.outer_args }}
 
@@ -113,19 +104,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.gallery == 'true'
     runs-on: ubuntu-latest
-    container: quay.io/fedora/fedora:45
+    container: ghcr.io/alderlinux/alder-buildenv:fedora-45
     steps:
-      - name: System libraries and tools
-        run: |
-          dnf -y --setopt=minrate=256k --setopt=timeout=15 install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel rustup curl sway grim libcap
-          setcap -r /usr/bin/sway || true
       - uses: actions/checkout@v7
-      - name: Rust toolchain (rust-toolchain.toml)
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          rustup-init -y --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p gallery
       - name: Photograph the gallery
@@ -177,24 +159,15 @@ jobs:
       - run: python3 -m unittest discover -s tools/first-boot -v
 
   # Tauten 2.0.3 MIR/TyCtxt effect budgets, protocol & boundary checks against
-  # tauten.v2.toml (pinned prebuilt v2.0.3 tarball in tauten-gate.sh; driver
-  # runs on Charon's pinned nightly-2026-09-17 in isolated target/tauten-v2).
+  # tauten.v2.toml (preinstalled cargo-tauten 2.0.3 + nightly-2026-09-17 in alder-buildenv).
   tauten:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    container: quay.io/fedora/fedora:45
+    container: ghcr.io/alderlinux/alder-buildenv:fedora-45
     steps:
-      - name: System libraries and tools
-        run: dnf -y --setopt=minrate=256k --setopt=timeout=15 install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel rustup curl
       - uses: actions/checkout@v7
-      - name: Pinned nightly-2026-09-17 for tauten-driver
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          rustup-init -y --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install nightly-2026-09-17 --profile minimal --component rustc-dev llvm-tools
-          "$HOME/.cargo/bin/rustup" default nightly-2026-09-17
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@v2
       - name: cargo tauten check
         run: .github/scripts/tauten-gate.sh
@@ -205,17 +178,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    container: quay.io/fedora/fedora:45
+    container: ghcr.io/alderlinux/alder-buildenv:fedora-45
     steps:
-      - name: System libraries and tools
-        run: dnf -y --setopt=minrate=256k --setopt=timeout=15 install git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel rustup curl
       - uses: actions/checkout@v7
-      - name: Rust toolchain (rust-toolchain.toml) with Clippy
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          rustup-init -y --default-toolchain none --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install --component clippy
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
