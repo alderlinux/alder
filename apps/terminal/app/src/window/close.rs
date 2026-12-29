@@ -43,6 +43,44 @@ impl Window {
         });
         self.dialog = Some((id, dialog));
     }
+
+    pub(super) fn sync_start_question(&mut self) {
+        let question = self.state.start_question();
+        if self.start_dialog.as_ref().map(|(id, _)| *id) == question.map(|(id, _)| id) {
+            return;
+        }
+        let dismissed = self
+            .start_dialog
+            .take()
+            .map(|(_, dialog)| dialog.force_close());
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let Some((id, view)) = question else {
+            if dismissed.is_some()
+                && let Some(target) = self.focus_target()
+            {
+                let header = self.header.handle.clone();
+                let weak = window.downgrade();
+                glib::idle_add_local_once(move || {
+                    let held = weak
+                        .upgrade()
+                        .and_then(|w| gtk::prelude::GtkWindowExt::focus(&w));
+                    if held.is_none_or(|w| w == header || w.is_ancestor(&header)) {
+                        target.grab_focus();
+                    }
+                });
+            }
+            return;
+        };
+        let send = self.send.clone();
+        let dialog = alder_ui::dialogs::present_confirm(&window, view, move |action| {
+            let answer = Event::StartAnswered(id, action.clone());
+            let send = send.clone();
+            glib::idle_add_local_once(move || send(answer));
+        });
+        self.start_dialog = Some((id, dialog));
+    }
 }
 
 #[cfg(all(test, feature = "fixture"))]

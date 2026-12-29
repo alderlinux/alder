@@ -1,16 +1,28 @@
 //! New tabs use Groves' answer, not a default inferred from tab or list order.
 use super::{
     Command, Event, Exit, GroveInfo, GroveState, PaneId, Placement, PortError, Session, State,
-    Target,
+    Target, settings,
 };
 use crate::menu::Selection;
-use alder_view::{Dye, Monogram, Text};
+use alder_view::{Action, ActionId, Confirm, Dye, Emphasis, Label, Monogram, Text};
 use groves_core::curated::Tile;
 
 #[cfg(test)]
 mod door_tests;
 #[cfg(test)]
 mod tests;
+
+/// Identifies one start-stopped-grove confirmation dialog (`tabs.when-stopped = "ask"`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StartId(u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct StartQuestion {
+    id: StartId,
+    info: GroveInfo,
+    explicit: Option<Placement>,
+    view: Confirm,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Wait {
@@ -37,14 +49,105 @@ impl Target {
 }
 
 impl State {
+    /// Pending confirmation before starting a stopped grove (`tabs.when-stopped = "ask"`).
+    pub fn start_question(&self) -> Option<(StartId, &Confirm)> {
+        self.start_question.as_ref().map(|q| (q.id, &q.view))
+    }
+
+    pub(super) fn invalidate_start(&mut self, previous: Option<PaneId>) {
+        if let Some(q) = &self.start_question
+            && let Some(Placement::Split(pane, _)) = q.explicit
+            && (previous != self.focused() || self.focused() != Some(pane))
+        {
+            self.start_question = None;
+        }
+    }
+
     pub(super) fn open_default(&mut self, answer: Result<Option<GroveInfo>, PortError>) -> Command {
-        let Ok(Some(info)) = answer else {
-            return self.event(Event::NewTab(Target::Host));
-        };
-        self.open_grove(info, None)
+        match answer {
+            Ok(Some(info)) => self.open_grove(info, None),
+            Ok(None) if self.prefs.without_grove == settings::WithoutGrove::Groves => {
+                Command::OpenGroves
+            }
+            Ok(None) | Err(_) => self.event(Event::NewTab(Target::Host)),
+        }
     }
 
     pub(super) fn open_grove(&mut self, info: GroveInfo, explicit: Option<Placement>) -> Command {
+        self.start_question = None;
+        if info.state == GroveState::Stopped
+            && self.prefs.when_stopped == settings::WhenStopped::Ask
+        {
+            return self.ask_start(info, explicit);
+        }
+        self.start_grove(info, explicit)
+    }
+
+    fn ask_start(&mut self, info: GroveInfo, explicit: Option<Placement>) -> Command {
+        if Target::from_info(&info).is_none() {
+            return if explicit.is_some() {
+                Command::Notice(Text::new(format!("Cannot open grove {}", info.name)))
+            } else {
+                self.event(Event::NewTab(Target::Host))
+            };
+        }
+        let body = if matches!(explicit, Some(Placement::Split(..))) {
+            format!("{} is stopped. Start it to open a split there?", info.name)
+        } else {
+            format!("{} is stopped. Start it to open a tab there?", info.name)
+        };
+        let Ok(start_id) = ActionId::new("start") else {
+            return Command::Notice(Text::new("Cannot show start confirmation"));
+        };
+        let Ok(cancel_id) = ActionId::new("cancel") else {
+            return Command::Notice(Text::new("Cannot show start confirmation"));
+        };
+        let Ok(start_label) = Label::new("Start") else {
+            return Command::Notice(Text::new("Cannot show start confirmation"));
+        };
+        let Ok(cancel_label) = Label::new("Cancel") else {
+            return Command::Notice(Text::new("Cannot show start confirmation"));
+        };
+        let Ok(view) = Confirm::new(
+            Text::new(format!("Start {}?", info.name)),
+            Text::new(body),
+            Action::new(start_id, Text::new("Start"), start_label).with_emphasis(Emphasis::Primary),
+            Action::new(cancel_id, Text::new("Cancel"), cancel_label),
+        ) else {
+            return Command::Notice(Text::new("Cannot show start confirmation"));
+        };
+        let Some(next) = self.start_sequence.checked_add(1) else {
+            return Command::IdExhausted;
+        };
+        self.start_sequence = next;
+        self.start_question = Some(StartQuestion {
+            id: StartId(next),
+            info,
+            explicit,
+            view,
+        });
+        Command::None
+    }
+
+    pub(super) fn answer_start(&mut self, id: StartId, action: ActionId) -> Command {
+        if self.start_question.as_ref().is_none_or(|q| q.id != id) {
+            return Command::None;
+        }
+        let Some(question) = self.start_question.take() else {
+            return Command::None;
+        };
+        if question.view.confirm().id != action {
+            return Command::None;
+        }
+        if let Some(Placement::Split(pane, _)) = question.explicit
+            && self.focused() != Some(pane)
+        {
+            return Command::None;
+        }
+        self.start_grove(question.info, question.explicit)
+    }
+
+    fn start_grove(&mut self, info: GroveInfo, explicit: Option<Placement>) -> Command {
         let unavailable = |state: &mut Self| {
             if explicit.is_some() {
                 Command::Notice(Text::new(format!("Cannot open grove {}", info.name)))

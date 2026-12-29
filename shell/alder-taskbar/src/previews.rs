@@ -28,6 +28,36 @@ use crate::{Shared, bar};
 const CLOSE_GLYPH: i32 = 13;
 const DESKTOP_GLYPH: i32 = 12;
 
+/// Which periodic timers the preview popover needs right now (#1459).
+///
+/// Neither timer runs while the popover is hidden or empty. The 1 s still capture stops once
+/// every card is live, and the 100 ms stream poller stops once no card has an active stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TimerPlan {
+    refresh: bool,
+    live_poll: bool,
+}
+
+fn timer_plan(visible: bool, slots: impl IntoIterator<Item = (Source, bool)>) -> TimerPlan {
+    if !visible {
+        return TimerPlan {
+            refresh: false,
+            live_poll: false,
+        };
+    }
+    let mut refresh = false;
+    let mut live_poll = false;
+    for (source, has_stream) in slots {
+        if live::wants_still(source) {
+            refresh = true;
+        }
+        if has_stream && source != Source::Still {
+            live_poll = true;
+        }
+    }
+    TimerPlan { refresh, live_poll }
+}
+
 /// What the taskbar keeps for the cards.
 pub struct Previews {
     popover: gtk::Popover,
@@ -38,12 +68,28 @@ pub struct Previews {
     /// Windows with a capture in flight: a slow capture is not piled on by the next tick.
     busy: std::collections::HashSet<WindowId>,
     conn: Option<gio::DBusConnection>,
+    /// Whether the hover cards are currently shown (gates periodic timers).
+    shown: bool,
     timer: Option<glib::SourceId>,
     refresh: Option<glib::SourceId>,
     /// Reads the live streams of the cards that are up.
     live_poll: Option<glib::SourceId>,
     /// Bumped when the cards are rebuilt or hidden, so a late picture for old cards is dropped.
     generation: u64,
+}
+
+impl Drop for Previews {
+    fn drop(&mut self) {
+        if let Some(t) = self.timer.take() {
+            t.remove();
+        }
+        if let Some(r) = self.refresh.take() {
+            r.remove();
+        }
+        if let Some(t) = self.live_poll.take() {
+            t.remove();
+        }
+    }
 }
 
 struct Slot {
@@ -77,6 +123,10 @@ impl Previews {
         let s = shared.clone();
         motion.connect_leave(move |_| send(&s, Event::CardsLeave));
         row.add_controller(motion);
+        // If GTK or the compositor closes the popover outside `hide()`, stop periodic timers
+        // and drop streams immediately so nothing wakes up while hidden (#1459).
+        let s = shared.clone();
+        popover.connect_closed(move |_| stop_active_timers(&s));
         Previews {
             popover,
             row,
@@ -84,11 +134,129 @@ impl Previews {
             slots: HashMap::new(),
             busy: Default::default(),
             conn: gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok(),
+            shown: false,
             timer: None,
             refresh: None,
             live_poll: None,
             generation: 0,
         }
+    }
+
+    fn desired_timers(&self) -> TimerPlan {
+        let visible = self.shown && self.popover.is_visible();
+        timer_plan(
+            visible,
+            self.slots.values().map(|s| (s.source, s.stream.is_some())),
+        )
+    }
+
+    fn stop_periodic(&mut self) {
+        if let Some(r) = self.refresh.take() {
+            r.remove();
+        }
+        if let Some(t) = self.live_poll.take() {
+            t.remove();
+        }
+    }
+}
+
+fn stop_active_timers(shared: &Shared) {
+    let Ok(mut a) = shared.try_borrow_mut() else {
+        let s = shared.clone();
+        glib::idle_add_local_once(move || stop_active_timers(&s));
+        return;
+    };
+    let Some(p) = a.previews.as_mut() else { return };
+    if !p.shown && p.refresh.is_none() && p.live_poll.is_none() && p.slots.is_empty() {
+        return;
+    }
+    p.shown = false;
+    p.generation = p.generation.wrapping_add(1);
+    p.stop_periodic();
+    let slots = std::mem::take(&mut p.slots);
+    drop(a);
+    drop(slots);
+}
+
+fn sync_refresh(shared: &Shared) {
+    let mut a = shared.borrow_mut();
+    let Some(p) = a.previews.as_mut() else { return };
+    let want_refresh = p.desired_timers().refresh;
+    if !want_refresh {
+        if let Some(r) = p.refresh.take() {
+            r.remove();
+        }
+    } else if p.refresh.is_none() {
+        let s = shared.clone();
+        p.refresh = Some(glib::timeout_add_seconds_local(1, move || {
+            let keep = {
+                let mut a = s.borrow_mut();
+                match a.previews.as_mut() {
+                    Some(p) if p.desired_timers().refresh => true,
+                    Some(p) => {
+                        p.refresh = None;
+                        false
+                    }
+                    None => false,
+                }
+            };
+            if !keep {
+                return glib::ControlFlow::Break;
+            }
+            capture_all(&s);
+            glib::ControlFlow::Continue
+        }));
+    }
+}
+
+fn sync_timers(shared: &Shared) {
+    sync_refresh(shared);
+    let mut a = shared.borrow_mut();
+    let Some(p) = a.previews.as_mut() else { return };
+    let want_live = p.desired_timers().live_poll;
+    if !want_live {
+        if let Some(t) = p.live_poll.take() {
+            t.remove();
+        }
+    } else if p.live_poll.is_none() {
+        let s = shared.clone();
+        p.live_poll = Some(glib::timeout_add_local(
+            Duration::from_millis(100),
+            move || {
+                let keep = {
+                    let mut a = s.borrow_mut();
+                    match a.previews.as_mut() {
+                        Some(p) if p.desired_timers().live_poll => true,
+                        Some(p) => {
+                            p.live_poll = None;
+                            false
+                        }
+                        None => false,
+                    }
+                };
+                if !keep {
+                    return glib::ControlFlow::Break;
+                }
+                poll_live(&s);
+                sync_refresh(&s);
+                let still_wanted = {
+                    let mut a = s.borrow_mut();
+                    match a.previews.as_mut() {
+                        Some(p) if p.desired_timers().live_poll => true,
+                        Some(p) => {
+                            p.live_poll = None;
+                            false
+                        }
+                        None => false,
+                    }
+                };
+                if still_wanted {
+                    glib::ControlFlow::Continue
+                } else {
+                    glib::ControlFlow::Break
+                }
+            },
+        ));
     }
 }
 
@@ -178,12 +346,7 @@ fn show(shared: &Shared, app: &AppId) {
         let Some(p) = a.previews.as_mut() else { return };
         p.generation = p.generation.wrapping_add(1);
         p.slots.clear();
-        if let Some(r) = p.refresh.take() {
-            r.remove();
-        }
-        if let Some(t) = p.live_poll.take() {
-            t.remove();
-        }
+        p.stop_periodic();
         (p.popover.clone(), p.row.clone())
     };
     if let Some(w) = anchor
@@ -213,26 +376,13 @@ fn show(shared: &Shared, app: &AppId) {
         }
         slots.insert(card.window, slot);
     }
-    // The first stills now, then one a second while the cards stay.
-    let s = shared.clone();
-    let refresh = glib::timeout_add_seconds_local(1, move || {
-        capture_all(&s);
-        glib::ControlFlow::Continue
-    });
-    let s = shared.clone();
-    let live_poll = glib::timeout_add_local(Duration::from_millis(100), move || {
-        poll_live(&s);
-        glib::ControlFlow::Continue
-    });
     if let Some(p) = shared.borrow_mut().previews.as_mut() {
-        if let Some(t) = p.live_poll.take() {
-            t.remove();
-        }
+        p.stop_periodic();
         p.slots = slots;
-        p.refresh = Some(refresh);
-        p.live_poll = Some(live_poll);
+        p.shown = true;
     }
     popover.popup();
+    sync_timers(shared);
     capture_all(shared);
 }
 
@@ -240,13 +390,9 @@ fn hide(shared: &Shared) {
     let popover = {
         let mut a = shared.borrow_mut();
         let Some(p) = a.previews.as_mut() else { return };
+        p.shown = false;
         p.generation = p.generation.wrapping_add(1);
-        if let Some(r) = p.refresh.take() {
-            r.remove();
-        }
-        if let Some(t) = p.live_poll.take() {
-            t.remove();
-        }
+        p.stop_periodic();
         // The cards are gone: so are their streams.
         let slots = std::mem::take(&mut p.slots);
         let popover = p.popover.clone();
@@ -494,4 +640,87 @@ fn card_widget(card: &Card, item: &TaskbarItem, shared: &Shared) -> (gtk::Widget
             stream: None,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alder_shell_model::notify::Millis;
+
+    #[test]
+    fn hidden_popover_never_arms_any_periodic_timer() {
+        let starting = Source::Starting { since: Millis(100) };
+        assert_eq!(
+            timer_plan(false, [(starting, true), (Source::Still, false)]),
+            TimerPlan {
+                refresh: false,
+                live_poll: false,
+            }
+        );
+        assert_eq!(
+            timer_plan(false, [(Source::Live, true)]),
+            TimerPlan {
+                refresh: false,
+                live_poll: false,
+            }
+        );
+    }
+
+    #[test]
+    fn empty_shown_popover_arms_no_timers() {
+        assert_eq!(
+            timer_plan(true, []),
+            TimerPlan {
+                refresh: false,
+                live_poll: false,
+            }
+        );
+    }
+
+    #[test]
+    fn stills_only_cards_skip_the_100ms_live_poll() {
+        assert_eq!(
+            timer_plan(true, [(Source::Still, false)]),
+            TimerPlan {
+                refresh: true,
+                live_poll: false,
+            }
+        );
+    }
+
+    #[test]
+    fn starting_stream_runs_both_timers_until_live_then_stops_still_refresh() {
+        let starting = Source::Starting { since: Millis(0) };
+        assert_eq!(
+            timer_plan(true, [(starting, true)]),
+            TimerPlan {
+                refresh: true,
+                live_poll: true,
+            }
+        );
+        // Once every card is live, 1 s still captures stop.
+        assert_eq!(
+            timer_plan(true, [(Source::Live, true), (Source::Live, true)]),
+            TimerPlan {
+                refresh: false,
+                live_poll: true,
+            }
+        );
+        // If one card falls back to Still (and drops its stream), refresh resumes.
+        assert_eq!(
+            timer_plan(true, [(Source::Live, true), (Source::Still, false)]),
+            TimerPlan {
+                refresh: true,
+                live_poll: true,
+            }
+        );
+        // If all cards fall back to Still, live_poll stops immediately.
+        assert_eq!(
+            timer_plan(true, [(Source::Still, false), (Source::Still, false)]),
+            TimerPlan {
+                refresh: true,
+                live_poll: false,
+            }
+        );
+    }
 }

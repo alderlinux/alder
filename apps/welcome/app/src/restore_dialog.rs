@@ -17,8 +17,21 @@ use libadwaita::gio;
 use libadwaita::glib;
 use libadwaita::gtk;
 use libadwaita::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+/// Decides whether the restore dialog's 1 s status polling timer should run (#1459).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PollGate {
+    open: bool,
+    step: Step,
+}
+
+impl PollGate {
+    const fn should_poll(self) -> bool {
+        self.open && matches!(self.step, Step::Running)
+    }
+}
 
 /// Where backups are looked for: every volume that is not the system's own root.
 fn drives() -> Vec<Location> {
@@ -72,7 +85,15 @@ struct Dialog {
     hint: gtk::Label,
     cancel: gtk::Button,
     primary: gtk::Button,
-    ticking: RefCell<bool>,
+    open: Cell<bool>,
+    timer: RefCell<Option<glib::SourceId>>,
+    poll_in_flight: Cell<bool>,
+}
+
+impl Drop for Dialog {
+    fn drop(&mut self) {
+        self.stop_timer();
+    }
 }
 
 fn pill(kind: Pill, text: &str) -> gtk::Label {
@@ -136,11 +157,26 @@ fn choice_row(title: &str, line: &str, chosen: bool, tokens: &Tokens) -> gtk::Li
 }
 
 impl Dialog {
+    fn stop_timer(&self) {
+        if let Some(id) = self.timer.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
+    fn close_lifecycle(&self) {
+        self.open.set(false);
+        self.stop_timer();
+    }
+
     fn send(self: &Rc<Self>, event: Event) {
+        if !self.open.get() {
+            return;
+        }
         let (next, commands) = restore::step(self.state.borrow().clone(), event);
         *self.state.borrow_mut() = next;
         for command in commands {
             if command == Command::Close {
+                self.close_lifecycle();
                 self.window.close();
                 continue;
             }
@@ -148,7 +184,7 @@ impl Dialog {
                 crate::machine::open_groves(&alder_apps_gio::GioLauncher::without_token());
                 continue;
             }
-            let me = Rc::clone(self);
+            let me = Rc::downgrade(self);
             glib::spawn_future_local(async move {
                 let c = command.clone();
                 let result = gio::spawn_blocking(move || match Client::connect() {
@@ -156,8 +192,12 @@ impl Dialog {
                     Err(_) => unreachable(&c),
                 })
                 .await;
-                for e in result.unwrap_or_default() {
-                    me.send(e);
+                if let Some(me) = me.upgrade()
+                    && me.open.get()
+                {
+                    for e in result.unwrap_or_default() {
+                        me.send(e);
+                    }
                 }
             });
         }
@@ -303,7 +343,6 @@ impl Dialog {
                     self.body.append(&heading("Groves"));
                     self.body.append(&list);
                 }
-                self.tick();
             }
             Body::Done {
                 ok,
@@ -331,20 +370,40 @@ impl Dialog {
                 }
             }
         }
+        if (PollGate {
+            open: self.open.get(),
+            step: state.step,
+        })
+        .should_poll()
+        {
+            self.tick();
+        } else {
+            self.stop_timer();
+        }
     }
 
-    /// While the restore runs, ask the service how it stands once a second.
+    /// While the dialog is open and the restore runs, ask the service how it stands once a second.
     fn tick(self: &Rc<Self>) {
-        if self.ticking.replace(true) {
+        if !self.open.get() || self.timer.borrow().is_some() {
             return;
         }
-        let me = Rc::clone(self);
-        glib::timeout_add_seconds_local(1, move || {
-            if me.state.borrow().step != Step::Running {
-                me.ticking.replace(false);
+        let weak = Rc::downgrade(self);
+        let id = glib::timeout_add_seconds_local(1, move || {
+            let Some(me) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let gate = PollGate {
+                open: me.open.get() && me.window.is_visible(),
+                step: me.state.borrow().step,
+            };
+            if !gate.should_poll() {
+                me.timer.borrow_mut().take();
                 return glib::ControlFlow::Break;
             }
-            let again = Rc::clone(&me);
+            if me.poll_in_flight.replace(true) {
+                return glib::ControlFlow::Continue;
+            }
+            let again = Rc::downgrade(&me);
             glib::spawn_future_local(async move {
                 let result = gio::spawn_blocking(|| {
                     Client::connect().ok().and_then(|c| {
@@ -353,12 +412,18 @@ impl Dialog {
                     })
                 })
                 .await;
-                if let Ok(Some(status)) = result {
-                    again.send(Event::StatusChanged(status));
+                if let Some(me) = again.upgrade() {
+                    me.poll_in_flight.set(false);
+                    if me.open.get()
+                        && let Ok(Some(status)) = result
+                    {
+                        me.send(Event::StatusChanged(status));
+                    }
                 }
             });
             glib::ControlFlow::Continue
         });
+        *self.timer.borrow_mut() = Some(id);
     }
 }
 
@@ -435,7 +500,9 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
         hint,
         cancel: cancel.clone(),
         primary: primary.clone(),
-        ticking: RefCell::new(false),
+        open: Cell::new(true),
+        timer: RefCell::new(None),
+        poll_in_flight: Cell::new(false),
     });
     let me = Rc::clone(&dialog);
     cancel.connect_clicked(move |_| me.send(Event::CancelPressed));
@@ -449,10 +516,37 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
         };
         me.send(event);
     });
-    let me = Rc::clone(&dialog);
-    gio::VolumeMonitor::get().connect_mount_added(move |_, _| me.send(Event::DrivesChanged));
-    let me = Rc::clone(&dialog);
-    gio::VolumeMonitor::get().connect_mount_removed(move |_, _| me.send(Event::DrivesChanged));
+    let monitor = gio::VolumeMonitor::get();
+    let weak = Rc::downgrade(&dialog);
+    let added_id = monitor.connect_mount_added(move |_, _| {
+        if let Some(me) = weak.upgrade() {
+            me.send(Event::DrivesChanged);
+        }
+    });
+    let weak = Rc::downgrade(&dialog);
+    let removed_id = monitor.connect_mount_removed(move |_, _| {
+        if let Some(me) = weak.upgrade() {
+            me.send(Event::DrivesChanged);
+        }
+    });
+    let close_dialog = Rc::downgrade(&dialog);
+    window.connect_close_request(move |_| {
+        if let Some(me) = close_dialog.upgrade() {
+            me.close_lifecycle();
+        }
+        glib::Propagation::Proceed
+    });
+    let destroy_dialog = Rc::downgrade(&dialog);
+    let handlers = RefCell::new(Some((monitor, added_id, removed_id)));
+    window.connect_destroy(move |_| {
+        if let Some(me) = destroy_dialog.upgrade() {
+            me.close_lifecycle();
+        }
+        if let Some((monitor, added_id, removed_id)) = handlers.borrow_mut().take() {
+            monitor.disconnect(added_id);
+            monitor.disconnect(removed_id);
+        }
+    });
     match start {
         Some(state) => {
             *dialog.state.borrow_mut() = state;
@@ -461,4 +555,67 @@ pub fn open_at(parent: &adw::ApplicationWindow, start: Option<Restore>) {
         None => dialog.send(Event::Opened),
     }
     window.present();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn poll_gate_runs_only_when_open_and_running() {
+        for step in [Step::Choose, Step::Review, Step::Running, Step::Done] {
+            let open = PollGate { open: true, step };
+            let closed = PollGate { open: false, step };
+            assert_eq!(open.should_poll(), step == Step::Running);
+            assert!(!closed.should_poll());
+        }
+    }
+
+    #[test]
+    fn gated_timer_stops_immediately_on_close_or_completion() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+        let context = glib::MainContext::new();
+        let open = Arc::new(AtomicBool::new(true));
+        let ticks = Arc::new(AtomicU32::new(0));
+        let o = open.clone();
+        let t = ticks.clone();
+        let source = glib::timeout_source_new(
+            Duration::from_millis(5),
+            None,
+            glib::Priority::DEFAULT,
+            move || {
+                let gate = PollGate {
+                    open: o.load(Ordering::Relaxed),
+                    step: Step::Running,
+                };
+                if !gate.should_poll() {
+                    return glib::ControlFlow::Break;
+                }
+                let count = t.fetch_add(1, Ordering::Relaxed) + 1;
+                if count >= 2 {
+                    // Simulate closing the dialog while a restore is still running.
+                    o.store(false, Ordering::Relaxed);
+                }
+                glib::ControlFlow::Continue
+            },
+        );
+        let id = source.attach(Some(&context));
+        let deadline = std::time::Instant::now() + Duration::from_millis(500);
+        while std::time::Instant::now() < deadline && context.find_source_by_id(&id).is_some() {
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(ticks.load(Ordering::Relaxed), 2);
+        // Pump further: once closed, the timer removed itself via ControlFlow::Break.
+        let settle = std::time::Instant::now() + Duration::from_millis(30);
+        while std::time::Instant::now() < settle {
+            context.iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(ticks.load(Ordering::Relaxed), 2);
+        assert!(context.find_source_by_id(&id).is_none());
+    }
 }

@@ -1,6 +1,6 @@
 //! The arrow owns a native popover, rebuilt from an unfiltered snapshot on each open.
 use crate::{commands::Commands, header::SendEvent};
-use alder_terminal_model::{Axis, Event, MenuGrove, MenuKey, Target};
+use alder_terminal_model::{Axis, Event, MenuGrove, MenuKey, Target, settings::WhenStopped};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
 use libadwaita::gtk::{
@@ -11,7 +11,7 @@ use libadwaita::gtk::{
 };
 use std::rc::Rc;
 
-pub type Fill = Box<dyn FnOnce(Vec<MenuGrove>)>;
+pub type Fill = Box<dyn FnOnce(Vec<MenuGrove>, WhenStopped)>;
 
 pub struct Menu {
     pub button: gtk::MenuButton,
@@ -122,7 +122,7 @@ fn content(commands: Commands, choose: SendEvent, limit: i32) -> (gtk::Box, Fill
     content.append(&gtk::Separator::new(Horizontal));
     content.append(&host(&commands, &choose));
     // Fill only the grove section; don't replace the search field or its focus.
-    let fill = Box::new(move |rows: Vec<MenuGrove>| {
+    let fill = Box::new(move |rows: Vec<MenuGrove>, when_stopped: WhenStopped| {
         let mut items = Vec::new();
         empty.set_text(if rows.is_empty() {
             "No groves available"
@@ -130,7 +130,7 @@ fn content(commands: Commands, choose: SendEvent, limit: i32) -> (gtk::Box, Fill
             "No matching groves"
         });
         for row in rows {
-            let item = grove(row, &commands, &choose);
+            let item = grove(row, when_stopped, &commands, &choose);
             list.append(&item.container);
             items.push(item);
         }
@@ -220,7 +220,12 @@ struct GroveRow {
     open: gtk::Button,
 }
 
-fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
+fn grove(
+    row: MenuGrove,
+    when_stopped: WhenStopped,
+    commands: &Commands,
+    choose: &SendEvent,
+) -> GroveRow {
     let line = line();
     if let Target::Grove { monogram, dye, .. } = row.target {
         line.append(&widgets::monogram(
@@ -251,7 +256,7 @@ fn grove(row: MenuGrove, commands: &Commands, choose: &SendEvent) -> GroveRow {
     if let Some(distro) = &row.distribution {
         detail.append(&label(distro.as_str(), "detail"));
     }
-    let (tone, status) = row.status();
+    let (tone, status) = row.status_for(when_stopped);
     detail.append(&widgets::status_pill(tone, &status));
     words.append(&detail);
     line.append(&words);

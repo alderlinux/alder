@@ -38,7 +38,9 @@ pub fn layer(grid: &gtk::Widget, session: &Grid, tokens: &Tokens) -> Result<gtk:
             .map(|y: f64| ((y - f64::from(top)) / height + position).floor() as i64);
         let mut visible = vec![];
 
-        if let Some((first, spans)) = ledger.spans() {
+        if ledger.marks_enabled()
+            && let Some((first, spans)) = ledger.spans()
+        {
             for span in spans {
                 let start = span.rows.start.saturating_sub(first);
                 let end = span.rows.end.saturating_sub(first);
@@ -133,20 +135,29 @@ pub fn layer(grid: &gtk::Widget, session: &Grid, tokens: &Tokens) -> Result<gtk:
     motion.set_propagation_phase(gtk::PropagationPhase::Capture);
     let entered = pointer.clone();
     let refresh = queue.clone();
+    let marks_enter = session.ledger.clone();
     motion.connect_enter(move |_, _, y| {
         entered.set(Some(y));
-        refresh();
+        if marks_enter.marks_enabled() {
+            refresh();
+        }
     });
     let moved = pointer.clone();
     let refresh = queue.clone();
+    let marks_move = session.ledger.clone();
     motion.connect_motion(move |_, _, y| {
         moved.set(Some(y));
-        refresh();
+        if marks_move.marks_enabled() {
+            refresh();
+        }
     });
     let refresh = queue.clone();
+    let marks_leave = session.ledger.clone();
     motion.connect_leave(move |_| {
         pointer.set(None);
-        refresh();
+        if marks_leave.marks_enabled() {
+            refresh();
+        }
     });
     layer.add_controller(motion);
     layer.connect_map(move |_| queue());

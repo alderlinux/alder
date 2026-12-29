@@ -45,11 +45,21 @@ pub struct Search {
     index: Cell<usize>,
     delay: Duration,
     pending: RefCell<Option<glib::JoinHandle<()>>>,
+    sync_marks: RefCell<Option<Rc<dyn Fn()>>>,
+    grid_signal: RefCell<Option<glib::SignalHandlerId>>,
+    adjustment_signals: RefCell<Vec<glib::SignalHandlerId>>,
 }
 
 impl Drop for Search {
     fn drop(&mut self) {
         self.cancel();
+        if let Some(id) = self.grid_signal.borrow_mut().take() {
+            self.grid.disconnect(id);
+        }
+        for id in self.adjustment_signals.borrow_mut().drain(..) {
+            self.adjustment.disconnect(id);
+        }
+        self.sync_marks.borrow_mut().take();
         self.overlay.remove_overlay(&self.bar);
         self.overlay.remove_overlay(&self.marks);
     }
@@ -118,6 +128,9 @@ impl Search {
             index: Cell::new(0),
             delay: tokens.duration("fast")?,
             pending: RefCell::default(),
+            sync_marks: RefCell::default(),
+            grid_signal: RefCell::default(),
+            adjustment_signals: RefCell::default(),
         });
         for (control, direction) in [(previous, Direction::Previous), (next, Direction::Next)] {
             let weak = Rc::downgrade(&search);
@@ -144,8 +157,15 @@ impl Search {
         marks::install(&search, tokens)?;
         overlay.add_overlay(&search.marks);
         overlay.add_overlay(&search.bar);
+        search.schedule_marks_sync();
         search.focus();
         Some(search)
+    }
+
+    fn schedule_marks_sync(&self) {
+        if let Some(sync) = self.sync_marks.borrow().as_ref() {
+            sync();
+        }
     }
 
     #[cfg(feature = "fixture")]
@@ -174,9 +194,11 @@ impl Search {
         }
         if self.entry.text_length() == 0 {
             self.count.set_text("");
+            self.schedule_marks_sync();
             return;
         }
         self.count.set_text("…");
+        self.schedule_marks_sync();
         let weak = Rc::downgrade(self);
         let delay = self.delay;
         let source = self.source.clone();
@@ -233,6 +255,7 @@ impl Search {
         } else {
             self.count.set_text("0 of 0");
         }
+        self.schedule_marks_sync();
         self.marks.queue_draw();
     }
 }

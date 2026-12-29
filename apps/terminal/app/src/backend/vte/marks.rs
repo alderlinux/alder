@@ -53,6 +53,7 @@ pub(crate) struct Ledger {
     history: Rc<History>,
     key: RandomState,
     state: RefCell<Observations>,
+    marks: Cell<bool>,
     refresh: RefCell<Option<Box<dyn Fn()>>>,
 }
 
@@ -63,6 +64,7 @@ impl Ledger {
             history,
             key: RandomState::new(),
             state: RefCell::default(),
+            marks: Cell::new(true),
             refresh: RefCell::default(),
         });
         let weak = Rc::downgrade(&ledger);
@@ -92,6 +94,16 @@ impl Ledger {
 
     pub(crate) fn on_change(&self, queue: impl Fn() + 'static) {
         self.refresh.replace(Some(Box::new(queue)));
+    }
+
+    pub(crate) fn marks_enabled(&self) -> bool {
+        self.marks.get()
+    }
+
+    pub(crate) fn set_marks(&self, enabled: bool) {
+        if self.marks.replace(enabled) != enabled {
+            self.changed();
+        }
     }
 
     fn changed(&self) {

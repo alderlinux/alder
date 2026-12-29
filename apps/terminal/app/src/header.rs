@@ -2,7 +2,7 @@
 use alder_terminal_model::{Activity, Event, TabView};
 use alder_tokens::Tokens;
 use alder_ui::widgets;
-use alder_view::{Chip, Dye};
+use alder_view::Dye;
 use libadwaita::gtk::{self, Align, Orientation::Horizontal, pango, prelude::*};
 use std::rc::Rc;
 
@@ -197,7 +197,7 @@ fn tab_button(tab: &TabView, send: &SendEvent) -> gtk::Overlay {
         item.add_css_class("current");
         let line = gtk::Box::new(Horizontal, 0);
         line.add_css_class("underline");
-        if let Chip::Grove { dye, .. } = &tab.target {
+        if let Some(dye) = tab.accent {
             line.add_css_class(dye.token());
         }
         line.set_valign(Align::End);
@@ -237,7 +237,8 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .terminal-tab .underline {{ background: @alder-ink-3; min-height: {stroke}px; margin: 0 {gap}px; }}
 .terminal-tab button.close-tab {{ color: @alder-ink-3; min-width: {close}px; min-height: {close}px; }}
 .terminal-body {{ background: @alder-paper-raised; }}
-.terminal-grid {{ padding: {inset}px {side}px 0; }}",
+.terminal-grid {{ padding: {inset}px {side}px 0; }}
+.terminal-grid.no-ligatures {{ font-feature-settings: \"liga\" 0, \"calt\" 0, \"dlig\" 0; }}",
         pad = metric("header-gap")?, hair = metric("row-gap")?,
         small = metric("icon-sm")?, gap = space("1")?, width = metric("sidebar-width")?,
         height = metric("pathbar-height")?, radius = tokens.radius("control"), text_gap = metric("chip-gap")?,
