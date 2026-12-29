@@ -176,8 +176,9 @@ impl Style {
 .monitor .startup-glyph {{ min-width: {lead}px; min-height: {lead}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; margin-right: {gap}px; }}
 .monitor .startup-none {{ padding: {pad}px; }}
 .monitor .startup-empty {{ margin-top: {pad}px; padding: {pad}px; }}
-.monitor .info-band {{ margin-top: {block}px; padding: {gap}px {pad}px; border-radius: {control}px; background: @alder-fill-1; box-shadow: inset 0 0 0 {rule}px @alder-hairline; }}
+.monitor .info-band {{ margin-top: {pad}px; padding: {gap}px {pad}px; border-radius: {control}px; background: @alder-fill-1; box-shadow: inset 0 0 0 {rule}px @alder-hairline; }}
 .monitor .info-band > image {{ color: @alder-ink-3; margin-right: {gap}px; }}
+.monitor .power-mode-btn {{ margin-left: {gap}px; min-height: {toggle}px; padding: 0 {gap}px; font-size: {small}px; }}
 .monitor .proc-head {{ padding-left: {pad}px; }}
 .monitor .proc-pid-col, .monitor .proc-pid {{ min-width: {pid_w}px; margin-right: {gap}px; }}
 .monitor .proc-own-col, .monitor .proc-own {{ min-width: {own_w}px; margin-right: {gap}px; }}

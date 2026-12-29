@@ -44,6 +44,10 @@ pub struct Readings {
     pub battery: Option<Battery>,
     /// Metered draw, independently of battery presence.
     pub draw: Option<Draw>,
+    /// Window-local minute history of measured power draw in milliwatts.
+    pub draw_history: Vec<Milliwatts>,
+    /// Active and offered power profiles from `power-profiles-daemon`.
+    pub power_profile: Option<crate::power::PowerProfileSnapshot>,
     /// Installed OS release for the sidebar footer.
     pub release: Option<Text>,
     /// Number of startup entries, if known.
@@ -105,16 +109,32 @@ pub struct Processor {
 pub struct Graphics {
     /// Device or driver name.
     pub name: Text,
+    /// Kernel driver name (e.g. `amdgpu`, `i915`, `xe`), when known.
+    pub driver: Option<Text>,
+    /// Optional kernel version string when sourced.
+    pub kernel: Option<Text>,
     /// Fraction of engine capacity.
     pub busy: Permille,
     /// Graphics sensor reading.
     pub temperature: Option<Millidegrees>,
+    /// Current GPU clock speed, when reported.
+    pub speed: Option<Megahertz>,
+    /// Maximum GPU clock speed, when reported.
+    pub max_speed: Option<Megahertz>,
     /// Video memory in use.
     pub memory_used: Option<Bytes>,
     /// Absent if the driver reports only use.
     pub memory_total: Option<Bytes>,
+    /// Positive evidence that video memory is shared with system RAM.
+    pub memory_shared: bool,
     /// Recent use, oldest first.
     pub history: Vec<Permille>,
+    /// Video memory share of `memory_total`, populated ONLY when `memory_total` is present.
+    pub memory_history: Vec<Permille>,
+    /// Deduplicated per-client DRM usage and memory.
+    pub clients: Vec<crate::graphics::GraphicsClientRate>,
+    /// Optional per-client descriptions supplied by fixtures (never guessed on live machines).
+    pub client_notes: BTreeMap<crate::graphics::GraphicsUserKind, Text>,
 }
 
 /// The connection and its independently measured directions.
@@ -143,13 +163,35 @@ pub struct Storage {
     pub capacity: Option<(Bytes, Bytes)>,
 }
 
+/// Battery charge state reported by UPower.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BatteryState {
+    /// Running on battery power.
+    #[default]
+    OnBattery,
+    /// Connected to power and charging.
+    Charging,
+    /// Connected to power, not charging (e.g. held at a charge threshold).
+    PluggedIn,
+    /// Battery is full.
+    Full,
+    /// State was not reported.
+    Unknown,
+}
+
 /// Display battery readings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Battery {
     /// Charge as a fraction of capacity.
     pub level: Permille,
-    /// Estimated time remaining.
+    /// Current charging/discharging state.
+    pub state: BatteryState,
+    /// Estimated time remaining (discharging) or until full (charging).
     pub left: Option<Millis>,
+    /// Capacity against design, when UPower reports it.
+    pub health: Option<Permille>,
+    /// Firmware charge end threshold, when reported (never a schedule).
+    pub charge_limit: Option<Permille>,
 }
 
 /// Measured power reading, formatted through [`alder_domain::quantity::power`].

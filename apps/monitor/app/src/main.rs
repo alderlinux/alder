@@ -3,6 +3,7 @@
 
 mod apps;
 mod end;
+mod graphics;
 mod groves;
 mod link;
 mod live;
@@ -10,6 +11,7 @@ mod loading;
 mod memory;
 mod network;
 mod overview;
+mod power;
 mod processes;
 mod processor;
 mod rows;
@@ -95,8 +97,10 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                     | "search-empty" | "all-processes" => Some("apps"),
                     "processor-building" => Some("cpu"),
                     "memory-building" => Some("memory"),
+                    "graphics-shared" => Some("gpu"),
                     "storage-drives" => Some("disk"),
                     "network-connected" | "network-several" => Some("net"),
+                    "power-battery" => Some("power"),
                     "startup-apps" => Some("startup"),
                     _ => None,
                 };
@@ -153,7 +157,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|loading|reading-failed|overview-building|overview-quiet|overview-no-groves|apps-rust-open|apps-groves-down|all-processes|processor-building|memory-building|startup-apps|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|loading|reading-failed|overview-building|overview-quiet|overview-no-groves|apps-rust-open|apps-groves-down|all-processes|processor-building|memory-building|graphics-shared|power-battery|startup-apps|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };
@@ -381,6 +385,8 @@ mod tests {
             "all-processes",
             "processor-building",
             "memory-building",
+            "graphics-shared",
+            "power-battery",
             "startup-apps",
         ] {
             let parsed = options(&["--fixture", name]).unwrap();

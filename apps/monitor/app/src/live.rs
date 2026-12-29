@@ -19,8 +19,9 @@ use libadwaita::{gio, glib, prelude::*};
 
 use crate::link::GroveLink;
 use crate::model::{
-    self, Battery, Directory, OverviewView, Sample, Sampler,
+    self, Battery, BatteryState, Directory, OverviewView, Sample, Sampler,
     loading::{self, Command, DEADLINE, FailureReason, FirstRead, GOAL, Phase},
+    power::PowerProfileSnapshot,
     storage::Drive,
 };
 
@@ -118,12 +119,32 @@ fn wifi() -> Option<String> {
 
 fn battery() -> Option<Battery> {
     let b = System::connect()?.battery()?;
+    let state = if b.charging {
+        BatteryState::Charging
+    } else {
+        BatteryState::OnBattery
+    };
     Some(Battery {
         level: Permille::of(u64::from(b.percent), 100)?,
-        // Time to full isn't time remaining on battery.
-        left: (!b.charging && b.seconds > 0)
-            .then(|| Millis(u64::from(b.seconds).saturating_mul(1000))),
+        state,
+        left: (b.seconds > 0).then(|| Millis(u64::from(b.seconds).saturating_mul(1000))),
+        health: None,
+        charge_limit: None,
     })
+}
+
+fn power_profile() -> Option<PowerProfileSnapshot> {
+    let sys = System::connect()?;
+    let active = sys.profile().map(crate::power::from_profile);
+    let offered: Vec<_> = sys
+        .profiles_offered()
+        .into_iter()
+        .map(crate::power::from_profile)
+        .collect();
+    if active.is_none() && offered.is_empty() {
+        return None;
+    }
+    Some(PowerProfileSnapshot { active, offered })
 }
 
 impl Worker {
@@ -181,6 +202,7 @@ impl Worker {
             wifi: wifi(),
             drives,
             battery: battery(),
+            power_profile: power_profile(),
         })
     }
 
