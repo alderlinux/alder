@@ -48,9 +48,8 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .list {{ background: @alder-paper-raised; border-radius: {card}px; box-shadow: 0 0 0 1px @alder-hairline; }}
 .settings .list-row {{ min-height: {row}px; padding: 0 {lg}px; }}
 .settings .list-row + .list-row {{ border-top: 1px solid @alder-hairline; }}
-.settings menubutton.list-row {{ padding: 0; }}
-.settings menubutton.list-row > button {{ min-height: {row}px; padding: 0 {lg}px; border-radius: 0 0 {card}px {card}px; background: none; box-shadow: none; font-weight: inherit; }}
-.settings menubutton.list-row > button:hover {{ background: @alder-fill-1; }}
+.settings button.list-row.wallpaper-row {{ min-height: {row}px; padding: 0 {lg}px; border-radius: 0 0 {card}px {card}px; background: none; box-shadow: none; font-weight: inherit; }}
+.settings button.list-row.wallpaper-row:hover {{ background: @alder-fill-1; }}
 .settings .row-title {{ font-weight: 560; }}
 .settings .hint {{ color: @alder-ink-2; font-size: {small}px; }}
 .settings .note {{ color: @alder-ink-3; font-size: {small}px; }}
@@ -73,10 +72,24 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
 .settings .radio {{ min-width: {radio}px; min-height: {radio}px; border-radius: {pill}px; box-shadow: inset 0 0 0 1px @alder-ink-3; -gtk-icon-size: {tick}px; }}
 .settings .radio.on {{ background: @alder-accent; box-shadow: none; color: @alder-accent-ink; }}
 .settings button.swatch {{ min-width: {swatch}px; min-height: {swatch}px; padding: 0; border-radius: {pill}px; border: none; -gtk-icon-size: {tick_lg}px; }}
-.settings button.pick:focus-visible, .settings button.swatch:focus-visible, .settings menubutton.list-row > button:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+.settings button.pick:focus-visible, .settings button.swatch:focus-visible, .settings button.list-row.wallpaper-row:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
+.wallpaper-dialog {{ background: @alder-paper; }}
+.wallpaper-dialog .wp-head {{ min-height: {dlg_head}px; padding: 0 {dlg_side_pad}px 0 {dlg_pad}px; border-bottom: 1px solid @alder-hairline; }}
+.wallpaper-dialog .wp-title {{ font-weight: 650; font-size: {body_lg}px; }}
+.wallpaper-dialog .wp-body {{ padding: {dlg_body_top}px {dlg_pad}px {dlg_body_bottom}px; }}
+.wallpaper-dialog .wp-group-title {{ font-weight: 700; font-size: {large}px; margin: {lg}px {xxs}px {sm}px; }}
+.wallpaper-dialog .wp-group-title.first {{ margin-top: 0; }}
+.wallpaper-dialog .wp-preview {{ border-radius: {sm}px; }}
+.wallpaper-dialog .wp-add-preview {{ border-radius: {sm}px; background: @alder-fill-1; box-shadow: inset 0 0 0 1px @alder-hairline; color: @alder-ink-2; }}
+.wallpaper-dialog button.wp-add:hover .wp-add-preview {{ background: @alder-fill-2; }}
+.wallpaper-dialog .wp-foot {{ padding: {dlg_act_top}px {dlg_pad}px {dlg_act_bottom}px; }}
+.wallpaper-dialog button.wp-done {{ min-height: {dlg_btn_height}px; padding: 0 {dlg_btn_pad}px; border-radius: {control}px; background: @alder-fill-2; box-shadow: none; font-weight: 560; }}
+.wallpaper-dialog button.wp-done:hover {{ background: @alder-fill-3; }}
+.wallpaper-dialog button.wp-done:focus-visible {{ outline: 2px solid @alder-accent; outline-offset: 2px; }}
 "#,
         header = app("header-height")?,
         large = tokens.type_size("body"),
+        body_lg = tokens.type_size("body-lg"),
         small = tokens.type_size("small"),
         xxs = space("1")? / 2.0,
         xs = space("1")?,
@@ -85,6 +98,7 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         lg = space("4")?,
         group = app("settings-group-gap")?,
         card = tokens.radius("card"),
+        control = tokens.radius("control"),
         pill = tokens.radius("pill"),
         row = app("settings-row-height")?,
         radio = app("radio")?,
@@ -93,6 +107,15 @@ pub fn css(tokens: &Tokens, dark: bool) -> Result<String, String> {
         tick = app("radio")? - space("1")?,
         swatch = app("swatch")?,
         tick_lg = app("icon-sm")?,
+        dlg_head = app("dlg-head-height")?,
+        dlg_pad = app("dlg-pad")?,
+        dlg_side_pad = app("dlg-side-pad")?,
+        dlg_body_top = app("dlg-body-top")?,
+        dlg_body_bottom = app("dlg-body-bottom")?,
+        dlg_act_top = app("dlg-act-top")?,
+        dlg_act_bottom = app("dlg-act-bottom")?,
+        dlg_btn_height = app("dlg-btn-height")?,
+        dlg_btn_pad = app("dlg-btn-pad")?,
     );
     let knob = if dark {
         "@alder-ink"

@@ -6,6 +6,8 @@ mod about;
 mod appearance;
 mod elsewhere;
 
+pub use appearance::wallpaper_dialog;
+
 use std::rc::Rc;
 
 use alder_settings_model::{Body, Event};

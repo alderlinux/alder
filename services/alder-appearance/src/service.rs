@@ -434,6 +434,8 @@ struct State {
     following: Vec<Followed>,
     /// The plan last carried out.
     applied: Option<Plan>,
+    /// Daylight check timer, armed only while `style = "auto"` (#1459).
+    sun_timer: Option<glib::SourceId>,
 }
 
 type Shared = Rc<RefCell<State>>;
@@ -486,6 +488,7 @@ fn properties_changed(changed: glib::Variant) -> glib::Variant {
 
 /// Take a new effective configuration: apply the plan if the choice changed, and tell the bus.
 fn take(shared: &Shared, config: &Config) -> Result<(), String> {
+    sync_sun_timer(shared, appearance::follows_sun(config));
     let next = Preference::from_config_at(config, &shared.borrow().tokens, crate::sun::night_now());
     let store = shared.borrow().store.clone();
     let planned = plan_for(&store, &shared.borrow().tokens, &next).map_err(|e| e.to_string())?;
@@ -508,6 +511,29 @@ fn take(shared: &Shared, config: &Config) -> Result<(), String> {
         crate::portal::announce(conn, &before, &after);
     }
     Ok(())
+}
+
+/// Arm the 60s daylight check timer only while `style = "auto"` (#1459).
+fn sync_sun_timer(shared: &Shared, follows_sun: bool) {
+    if follows_sun {
+        if shared.borrow().sun_timer.is_some() {
+            return;
+        }
+        let sun = shared.clone();
+        let id = glib::timeout_add_seconds_local(60, move || {
+            let store = sun.borrow().store.clone();
+            let (config, _) = store.get(&appearance::SCHEMA);
+            if !appearance::follows_sun(&config) {
+                sun.borrow_mut().sun_timer = None;
+                return glib::ControlFlow::Break;
+            }
+            sun_tick(&sun);
+            glib::ControlFlow::Continue
+        });
+        shared.borrow_mut().sun_timer = Some(id);
+    } else if let Some(id) = shared.borrow_mut().sun_timer.take() {
+        id.remove();
+    }
 }
 
 /// With `style = "auto"`, switch when the sun's answer changed since the style was last applied.
@@ -682,15 +708,17 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
         tracing::warn!("{e}");
     }
     flatpak_access();
+    let initial_config = store.get(&appearance::SCHEMA).0;
     let shared: Shared = Rc::new(RefCell::new(State {
         tokens,
         pref,
-        frost: appearance::frost(&store.get(&appearance::SCHEMA).0),
+        frost: appearance::frost(&initial_config),
         conn: None,
         store: store.clone(),
         notice: crate::notice::Notice::new(),
         following: Vec::new(),
         applied: first.ok(),
+        sun_timer: None,
     }));
     report(&shared, &diagnostics);
     let follower = shared.clone();
@@ -768,12 +796,8 @@ pub fn serve(tokens: Tokens) -> Result<(), Error> {
             std::process::exit(1);
         },
     );
-    // `style = "auto"` changes with the sun: look once a minute, and again when a day-part moves.
-    let sun = shared.clone();
-    glib::timeout_add_seconds_local(60, move || {
-        sun_tick(&sun);
-        glib::ControlFlow::Continue
-    });
+    // `style = "auto"` changes with the sun: only arm the 60s timer while `style = "auto"` (#1459).
+    sync_sun_timer(&shared, appearance::follows_sun(&initial_config));
     glib::MainLoop::new(None, false).run();
     Ok(())
 }
@@ -804,7 +828,7 @@ pub fn ask(what: &str, value: &str) -> Result<(), String> {
 
 /// Open Settings, for the notification's action.
 pub fn open_settings() {
-    background("systemsettings", &["kcm_colors"]);
+    background("alder-settings", &["--page", "appearance"]);
 }
 
 #[cfg(test)]
@@ -817,6 +841,42 @@ mod signal_tests {
         changed.insert("Frost", false);
         let signal = properties_changed(changed.end());
         assert_eq!(signal.type_().as_str(), "(sa{sv}as)");
+    }
+
+    #[test]
+    fn sun_timer_is_only_armed_when_following_the_sun() {
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            let tokens = Tokens::load().expect("tokens");
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let store = Rc::new(Store::at(
+                tmp.path().join("user"),
+                tmp.path().join("defaults"),
+                tmp.path().join("policy"),
+            ));
+            let pref =
+                Preference::from_config_at(&store.get(&appearance::SCHEMA).0, &tokens, false);
+            let shared: Shared = Rc::new(RefCell::new(State {
+                tokens,
+                pref,
+                frost: true,
+                conn: None,
+                store,
+                notice: crate::notice::Notice::new(),
+                following: Vec::new(),
+                applied: None,
+                sun_timer: None,
+            }));
+            sync_sun_timer(&shared, false);
+            assert!(shared.borrow().sun_timer.is_none());
+            sync_sun_timer(&shared, true);
+            assert!(shared.borrow().sun_timer.is_some());
+            sync_sun_timer(&shared, true);
+            assert!(shared.borrow().sun_timer.is_some());
+            sync_sun_timer(&shared, false);
+            assert!(shared.borrow().sun_timer.is_none());
+        })
+        .expect("thread default context");
     }
 }
 

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use alder_apps::door::{Door, DoorApp, SettingsPage};
 use alder_apps::open::{Launch, Launcher};
 use alder_domain::AppId;
 use alder_shell_model::desk::{QuickTile, Shift, hidden_from, not_shown, shifted, shown_with};
@@ -157,22 +158,35 @@ fn glyph(name: &IconName, px: i32) -> gtk::Image {
     image
 }
 
-/// The app a control opens: the Settings app for the gear, a settings page for a tile's arrow.
-fn settings_target(page: &str) -> &str {
+/// The Settings launch a control asks for: the Settings window for the gear, or a specific
+/// Settings page through the door (`alder-settings --page <id>`) for a tile's arrow or sound
+/// settings.
+fn settings_launch(page: &str) -> Launch {
     if page.is_empty() {
-        "systemsettings"
+        return Launch::Activate(DoorApp::Settings.app_id());
+    }
+    let door_page = match page {
+        "kcm_networkmanagement" | "network" => Some("network"),
+        "kcm_bluetooth" | "bluetooth" => Some("bluetooth"),
+        "kcm_powerdevilprofilesconfig" | "power" => Some("power"),
+        "kcm_nightlight" | "nightlight" => Some("nightlight"),
+        "kcm_pulseaudio" | "sound" => Some("sound"),
+        other => Some(other),
+    };
+    if let Some(target) = door_page.and_then(SettingsPage::parse) {
+        Launch::Door(Door::Settings(target))
     } else {
-        page
+        Launch::Activate(AppId::new(page))
     }
 }
 
 /// Ask `launcher` for the page. Every attempt is logged, and so is every failure: a control that
 /// does nothing must say why (#713).
 fn open_with(launcher: &dyn Launcher, page: &str) {
-    let id = settings_target(page);
-    tracing::info!("opening {id}");
-    if let Err(e) = launcher.launch(&Launch::Activate(AppId::new(id))) {
-        tracing::warn!("opening {id} failed: {e}");
+    let launch = settings_launch(page);
+    tracing::info!("opening {launch:?}");
+    if let Err(e) = launcher.launch(&launch) {
+        tracing::warn!("opening {launch:?} failed: {e}");
     }
 }
 
@@ -901,7 +915,7 @@ impl Panel {
         more.add_css_class("qs-menu-item");
         let pc = self.clone();
         more.connect_clicked(move |_| {
-            open_settings("kcm_pulseaudio");
+            open_settings("sound");
             pc.set_open(false);
         });
         list.append(&more);
@@ -1025,12 +1039,23 @@ mod tests {
     fn the_gear_opens_settings_and_an_arrow_opens_its_page() {
         let l = FakeLauncher::new();
         open_with(&l, "");
+        open_with(&l, "kcm_networkmanagement");
+        open_with(&l, "kcm_bluetooth");
+        open_with(&l, "kcm_powerdevilprofilesconfig");
+        open_with(&l, "kcm_nightlight");
         open_with(&l, "kcm_pulseaudio");
+        open_with(&l, "sound");
+        let door = |page| Launch::Door(Door::Settings(SettingsPage::parse(page).unwrap()));
         assert_eq!(
             l.launched(),
             vec![
-                Launch::Activate(AppId::new("systemsettings")),
-                Launch::Activate(AppId::new("kcm_pulseaudio")),
+                Launch::Activate(AppId::new("dev.alderlinux.Settings")),
+                door("network"),
+                door("bluetooth"),
+                door("power"),
+                door("nightlight"),
+                door("sound"),
+                door("sound"),
             ]
         );
     }
@@ -1038,7 +1063,9 @@ mod tests {
     #[test]
     fn a_launch_that_fails_does_not_panic_or_stop_the_next() {
         let l = FakeLauncher::new();
-        l.fail_next(LaunchError::NotInstalled(AppId::new("systemsettings")));
+        l.fail_next(LaunchError::NotInstalled(AppId::new(
+            "dev.alderlinux.Settings",
+        )));
         open_with(&l, "");
         open_with(&l, "");
         assert_eq!(l.launched().len(), 1);
