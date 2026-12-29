@@ -282,4 +282,12 @@ impl<R> Announce for BootcDeployments<R> {
         self.announced.push(image.clone());
         Ok(())
     }
+
+    fn rolled_back(&mut self, failed: &ImageDigest) -> Result<(), PortError> {
+        tracing::info!(
+            digest = %failed,
+            "automatic rollback from failed system image announced"
+        );
+        Ok(())
+    }
 }

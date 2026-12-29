@@ -1,6 +1,6 @@
 //! `plan`: the steps for an operation, or a typed refusal.
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::name::fresh_name;
@@ -8,6 +8,64 @@ use crate::types::{
     Action, Answer, Conflict, Destination, EntryId, Kind, Name, Offered, Op, Plan, Policy, Refusal,
     ReplacePermit, Rest, SkipReason, Source, Step, Suggested, Target, Transfer,
 };
+
+/// Deterministic `Vec`-backed map for `no_std` / Aeneas translation (no `BTreeMap`).
+struct VecMap<K, V>(Vec<(K, V)>);
+
+impl<K, V> Default for VecMap<K, V> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<K: PartialEq, V> VecMap<K, V> {
+    fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    fn get(&self, key: &K) -> Option<&V> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+
+    fn contains_key(&self, key: &K) -> bool {
+        self.0.iter().any(|(k, _)| k == key)
+    }
+
+    fn insert(&mut self, key: K, value: V) -> Option<V> {
+        if let Some((_, existing)) = self.0.iter_mut().find(|(k, _)| *k == key) {
+            return Some(core::mem::replace(existing, value));
+        }
+        self.0.push((key, value));
+        None
+    }
+}
+
+impl<K: PartialEq, V> VecMap<K, Vec<V>> {
+    fn push_value(&mut self, key: K, value: V) {
+        if let Some((_, list)) = self.0.iter_mut().find(|(k, _)| *k == key) {
+            list.push(value);
+        } else {
+            self.0.push((key, vec![value]));
+        }
+    }
+}
+
+/// Deterministic `Vec`-backed set for `no_std` / Aeneas translation (no `BTreeSet`).
+struct VecSet<T>(Vec<T>);
+
+impl<T: PartialEq> VecSet<T> {
+    fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    fn insert(&mut self, value: T) -> bool {
+        if self.0.contains(&value) {
+            return false;
+        }
+        self.0.push(value);
+        true
+    }
+}
 
 /// What a folder entry means for the entries inside it.
 #[derive(Clone, Copy, Debug)]
@@ -46,8 +104,8 @@ pub fn offered(conflict: Conflict) -> Offered {
 
 /// Checks the shape of the input. Every refusal about the input itself comes from here.
 fn validate(sources: &[Source], dest: &Destination, policy: &Policy) -> Result<(), Refusal> {
-    let mut index: BTreeMap<EntryId, usize> = BTreeMap::new();
-    let mut siblings: BTreeSet<(Option<EntryId>, &Name)> = BTreeSet::new();
+    let mut index: VecMap<EntryId, usize> = VecMap::new();
+    let mut siblings: VecSet<(Option<EntryId>, &Name)> = VecSet::new();
     for (i, s) in sources.iter().enumerate() {
         if index.insert(s.id, i).is_some() {
             return Err(Refusal::DuplicateEntry(s.id));
@@ -221,7 +279,7 @@ fn unavailable<'a>(
     parent: Option<EntryId>,
     existing: &'a [Name],
     sources: &'a [Source],
-    chosen: &'a BTreeMap<Option<EntryId>, Vec<Name>>,
+    chosen: &'a VecMap<Option<EntryId>, Vec<Name>>,
 ) -> Vec<&'a Name> {
     let mut names: Vec<&Name> = existing.iter().collect();
     names.extend(
@@ -247,8 +305,8 @@ struct Ctx<'a> {
 /// What the decisions so far have settled.
 #[derive(Default)]
 struct State {
-    inside: BTreeMap<EntryId, Inside>,
-    chosen: BTreeMap<Option<EntryId>, Vec<Name>>,
+    inside: VecMap<EntryId, Inside>,
+    chosen: VecMap<Option<EntryId>, Vec<Name>>,
 }
 
 fn decide(
@@ -276,11 +334,11 @@ fn decide(
             }
         }
     };
-    let keep_both = |chosen: &mut BTreeMap<Option<EntryId>, Vec<Name>>| {
+    let keep_both = |chosen: &mut VecMap<Option<EntryId>, Vec<Name>>| {
         let taken = unavailable(source.parent, existing, sources, chosen);
         let name =
             fresh_name(&source.name, is_folder, &taken).ok_or(Refusal::NoFreshName(source.id))?;
-        chosen.entry(source.parent).or_default().push(name.clone());
+        chosen.push_value(source.parent, name.clone());
         Ok::<Action, Refusal>(create(name))
     };
     let fresh_inside = |state: &mut State, how: Inside| {

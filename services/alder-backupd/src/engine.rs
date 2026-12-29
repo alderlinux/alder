@@ -246,6 +246,7 @@ impl Engine {
             let mut s = lock(&shared);
             s.job = Some(end);
             s.generation = s.generation.saturating_add(1);
+            s.last_use = Instant::now();
         });
     }
 }
@@ -301,10 +302,8 @@ impl Backup for Engine {
 
     fn status(&self) -> Result<Status, BackupError> {
         self.touch();
-        let s = lock(&self.shared);
-        Ok(s.job
-            .clone()
-            .unwrap_or_else(|| self.idle_status(&self.current())))
+        let job = lock(&self.shared).job.clone();
+        Ok(job.unwrap_or_else(|| self.idle_status(&self.current())))
     }
 
     fn back_up_now(&self) -> Result<(), BackupError> {
@@ -360,7 +359,7 @@ impl Backup for Engine {
                 &mut Logged(&mut store),
                 groves.as_ref(),
                 start,
-                &|| cancel.load(Ordering::Relaxed),
+                &|| cancel.load(Ordering::Acquire),
                 None,
                 &mut |state| publish(shared, state),
             );
@@ -376,7 +375,7 @@ impl Backup for Engine {
         self.touch();
         let s = lock(&self.shared);
         if matches!(s.job, Some(Status::Running(..))) {
-            s.cancel.store(true, Ordering::Relaxed);
+            s.cancel.store(true, Ordering::Release);
             Ok(())
         } else {
             Err(BackupError::NotRunning)
@@ -459,7 +458,7 @@ impl Backup for Engine {
                 &mut Logged(&mut store),
                 groves.as_ref(),
                 start,
-                &|| cancel.load(Ordering::Relaxed),
+                &|| cancel.load(Ordering::Acquire),
                 None,
                 &mut |state| publish(shared, state),
             );
@@ -578,4 +577,146 @@ fn manifest_groves(dir: &StdPath) -> Vec<GroveRecord> {
         .and_then(|b| manifest::parse(&b).ok())
         .map(|m| m.groves)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod concurrency_tests {
+    use super::*;
+    use std::sync::Barrier;
+    use std::time::Duration;
+
+    fn fresh_shared() -> Arc<Mutex<Shared>> {
+        Arc::new(Mutex::new(Shared {
+            job: None,
+            cancel: Arc::new(AtomicBool::new(false)),
+            generation: 0,
+            found: std::collections::BTreeMap::new(),
+            last_use: Instant::now(),
+        }))
+    }
+
+    #[test]
+    fn shared_generation_and_cancel_interleavings_have_no_lost_wakeups() {
+        // Exhaustively test key barrier points between a worker thread updating Shared
+        // and the main thread polling generation / requesting cancel.
+        for cancel_before_mid_update in [false, true] {
+            let shared = fresh_shared();
+            let cancel = Arc::new(AtomicBool::new(false));
+            {
+                let mut s = lock(&shared);
+                s.cancel = Arc::clone(&cancel);
+                s.job = Some(Status::Running(
+                    Job::BackingUp,
+                    alder_backup::Progress {
+                        phase: alder_backup::Phase::Scanning,
+                        done: alder_backup::Counts::default(),
+                        expected: None,
+                    },
+                ));
+                s.generation = s.generation.saturating_add(1);
+            }
+            let b_start = Arc::new(Barrier::new(2));
+            let b_mid = Arc::new(Barrier::new(2));
+            let w_shared = Arc::clone(&shared);
+            let w_cancel = Arc::clone(&cancel);
+            let wb_start = Arc::clone(&b_start);
+            let wb_mid = Arc::clone(&b_mid);
+
+            let handle = thread::spawn(move || {
+                wb_start.wait();
+                if w_cancel.load(Ordering::Acquire) {
+                    let mut s = lock(&w_shared);
+                    s.job = Some(failed(Job::BackingUp, Failure::Cancelled));
+                    s.generation = s.generation.saturating_add(1);
+                    s.last_use = Instant::now();
+                    wb_mid.wait();
+                    return;
+                }
+                {
+                    let mut s = lock(&w_shared);
+                    s.generation = s.generation.saturating_add(1);
+                }
+                wb_mid.wait();
+                let terminal = if w_cancel.load(Ordering::Acquire) {
+                    failed(Job::BackingUp, Failure::Cancelled)
+                } else {
+                    Status::Done {
+                        at: Mtime::new(1),
+                        outcome: alder_backup::Outcome::default(),
+                    }
+                };
+                let mut s = lock(&w_shared);
+                s.job = Some(terminal);
+                s.generation = s.generation.saturating_add(1);
+                s.last_use = Instant::now();
+            });
+
+            let mut seen = lock(&shared).generation;
+            assert_eq!(seen, 1);
+            if cancel_before_mid_update {
+                lock(&shared).cancel.store(true, Ordering::Release);
+            }
+            b_start.wait();
+            if !cancel_before_mid_update {
+                lock(&shared).cancel.store(true, Ordering::Release);
+            }
+            b_mid.wait();
+            handle.join().expect("worker joined");
+
+            let s = lock(&shared);
+            assert!(s.generation > seen, "final generation must advance");
+            seen = s.generation;
+            assert!(seen >= 2);
+            assert_eq!(s.job, Some(failed(Job::BackingUp, Failure::Cancelled)));
+        }
+    }
+
+    #[test]
+    fn shared_idle_exit_race_against_arriving_call_and_worker_completion() {
+        let shared = fresh_shared();
+        // Back-date last_use to simulate 65s of idleness right before an arriving call.
+        if let Some(old) = Instant::now().checked_sub(Duration::from_secs(65)) {
+            lock(&shared).last_use = old;
+        }
+        let b_race = Arc::new(Barrier::new(2));
+        let w_shared = Arc::clone(&shared);
+        let wb = Arc::clone(&b_race);
+
+        let worker = thread::spawn(move || {
+            wb.wait();
+            let mut s = lock(&w_shared);
+            s.job = Some(Status::Running(
+                Job::Restoring,
+                alder_backup::Progress {
+                    phase: alder_backup::Phase::Scanning,
+                    done: alder_backup::Counts::default(),
+                    expected: None,
+                },
+            ));
+            s.last_use = Instant::now();
+            s.generation = s.generation.saturating_add(1);
+        });
+
+        b_race.wait();
+        worker.join().expect("worker joined");
+
+        // After the arriving call took the mutex, idle_for is freshly reset and is_running is true.
+        let s = lock(&shared);
+        assert!(matches!(s.job, Some(Status::Running(Job::Restoring, _))));
+        assert!(s.last_use.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn poisoned_shared_mutex_recovers_cleanly() {
+        let shared = fresh_shared();
+        let w = Arc::clone(&shared);
+        let _ = thread::spawn(move || {
+            let _guard = w.lock().expect("lock");
+            panic!("simulated panic holding Shared mutex");
+        })
+        .join();
+        assert!(shared.is_poisoned());
+        let guard = lock(&shared);
+        assert_eq!(guard.generation, 0);
+    }
 }

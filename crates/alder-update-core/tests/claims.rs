@@ -5,8 +5,8 @@
 use alder_domain::ImageDigest;
 use alder_fileops::{FsError, MemFs, Path};
 use alder_update_core::{
-    Call, Command, Conditions, Driver, Event, FakeSystem, Fault, Input, PortError, RecordFile,
-    Signature, State, Step, from_kernel,
+    Call, Command, Conditions, Driver, Event, FakeSystem, Fault, Health, Input, PortError,
+    RecordFile, Signature, State, Step, from_kernel,
 };
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
@@ -45,6 +45,9 @@ enum Op {
     /// The record's disk fails after this many effects.
     Disk(u32),
     Restart(bool),
+    Booted,
+    SignInEnded(bool),
+    SessionConfirmed,
 }
 
 fn arb_fault() -> impl Strategy<Value = Fault> {
@@ -69,6 +72,9 @@ fn arb_op() -> impl Strategy<Value = Op> {
         2 => arb_fault().prop_map(Op::Break),
         1 => (0u32..4).prop_map(Op::Disk),
         3 => any::<bool>().prop_map(Op::Restart),
+        3 => Just(Op::Booted),
+        4 => any::<bool>().prop_map(Op::SignInEnded),
+        4 => Just(Op::SessionConfirmed),
     ]
 }
 
@@ -82,7 +88,9 @@ struct Seen {
     /// Rolled back from, and not asked for since.
     left: Vec<ImageDigest>,
     announced: Vec<ImageDigest>,
+    rolled_back_notices: Vec<ImageDigest>,
     ran: Vec<ImageDigest>,
+    confirmed: Vec<ImageDigest>,
 }
 
 struct Run {
@@ -97,6 +105,7 @@ impl Run {
             Driver::start(FakeSystem::new(d(0), d(1)), record_file()).expect("a start");
         let seen = Seen {
             ran: vec![d(0)],
+            confirmed: vec![d(0)],
             ..Seen::default()
         };
         Self {
@@ -117,6 +126,11 @@ impl Run {
                 }
                 Call::Stage(x) => {
                     prop_assert!(seen.verified.contains(x), "U1: staged unverified {x}");
+                    prop_assert!(
+                        seen.confirmed.contains(&system.status.booted.digest),
+                        "U2: staged {x} while booted {} is on trial",
+                        system.status.booted.digest
+                    );
                     prop_assert!(!seen.left.contains(x), "U4: staged {x} again");
                 }
                 Call::RollBack => {
@@ -128,6 +142,17 @@ impl Run {
                 Call::Announced(x) => {
                     prop_assert!(!seen.announced.contains(x), "U5: {x} announced twice");
                     seen.announced.push(x.clone());
+                }
+                Call::RolledBackNotice(x) => {
+                    prop_assert!(
+                        seen.confirmed.contains(&system.status.booted.digest),
+                        "U5: rollback notice for {x} before confirmed session"
+                    );
+                    prop_assert!(
+                        &system.status.booted.digest != x,
+                        "U5: rollback notice while still booted on {x}"
+                    );
+                    seen.rolled_back_notices.push(x.clone());
                 }
             }
         }
@@ -143,15 +168,20 @@ impl Run {
         let (mut system, mut file) = std::mem::replace(&mut self.driver, empty).into_parts();
         let was = system.status.booted.digest.clone();
         system.boot(orderly);
-        // U2: what ran before this start is still on disk, and so is whatever is kept.
+        // U2: what ran before this start is still on disk, and at least one deployment is confirmed.
         let kept = system.status.rollback.as_ref().map(|r| r.digest.clone());
         prop_assert!(
             system.status.booted.digest == was || kept.as_ref() == Some(&was),
             "U2: {was} is gone"
         );
-        if let Some(kept) = kept {
-            prop_assert!(self.seen.ran.contains(&kept), "U2: {kept} never ran");
+        if let Some(ref kept) = kept {
+            prop_assert!(self.seen.ran.contains(kept), "U2: {kept} never ran");
         }
+        let has_confirmed = self.seen.confirmed.contains(&system.status.booted.digest)
+            || kept
+                .as_ref()
+                .is_some_and(|k| self.seen.confirmed.contains(k));
+        prop_assert!(has_confirmed, "U2: no confirmed deployment remains");
         self.seen.ran.push(system.status.booted.digest.clone());
         self.seen.verified.clear();
         file.tree_mut().clear_fault();
@@ -208,6 +238,27 @@ impl Run {
                 };
             }
             Op::Restart(orderly) => return self.restart(orderly),
+            Op::Booted => {
+                let booted = self.driver.ports().status.booted.digest.clone();
+                self.driver.send(Input::Booted(booted))
+            }
+            Op::SignInEnded(confirmed) => {
+                let booted = self.driver.ports().status.booted.digest.clone();
+                if confirmed && !self.seen.confirmed.contains(&booted) {
+                    self.seen.confirmed.push(booted.clone());
+                }
+                self.driver.send(Input::SignInEnded {
+                    image: booted,
+                    confirmed,
+                })
+            }
+            Op::SessionConfirmed => {
+                let booted = self.driver.ports().status.booted.digest.clone();
+                if !self.seen.confirmed.contains(&booted) {
+                    self.seen.confirmed.push(booted.clone());
+                }
+                self.driver.send(Input::SessionConfirmed(booted))
+            }
         };
         // A save that failed is reported, and its command is not carried out.
         if let Ok(Some(step)) = step {
@@ -375,4 +426,119 @@ fn a_failed_rollback_can_be_asked_again() {
         driver.run().expect("run");
         assert!(driver.ports_mut().status.rollback_queued, "{error}");
     }
+}
+
+/// End-to-end boot-health flow through Driver + FakeSystem + RecordFile (#1503):
+/// A (confirmed) -> stage B -> reboot into B (OnTrial) -> C blocked while on trial ->
+/// two failed sign-ins trigger automatic rollback -> reboot into A (Confirmed) ->
+/// one rollback notification on first confirmed session -> B blocked, C staged.
+#[test]
+fn boot_health_trial_auto_rollback_and_single_notice_over_fakes() {
+    let mut driver = driver_on_a();
+    check(&mut driver);
+    assert_eq!(
+        driver.ports().status.staged.as_ref().map(|s| &s.digest),
+        Some(&d(1))
+    );
+
+    // Reboot into B: enters OnTrial(B, 0).
+    let (mut system, file) = driver.into_parts();
+    system.boot(true);
+    system.newest = d(2);
+    system.calls.clear();
+    let (mut driver, _) = Driver::start(system, file).expect("start on B");
+    driver.send(Input::Booted(d(1))).expect("booted B");
+    driver.run().expect("run");
+    assert!(matches!(
+        driver.state().health(),
+        Some(Health::OnTrial(_, 0))
+    ));
+
+    // U2 sharpened: C must NOT be staged while B is on trial.
+    check(&mut driver);
+    assert_eq!(driver.ports().calls, []);
+
+    // First failed sign-in, then reboot into B: stays OnTrial(B, 1).
+    driver
+        .send(Input::SignInEnded {
+            image: d(1),
+            confirmed: false,
+        })
+        .expect("sign in 1");
+    driver.run().expect("run");
+    let (mut system, file) = driver.into_parts();
+    system.boot(true);
+    let (mut driver, _) = Driver::start(system, file).expect("second boot on B");
+    driver.send(Input::Booted(d(1))).expect("booted B again");
+    driver.run().expect("run");
+    assert!(matches!(
+        driver.state().health(),
+        Some(Health::OnTrial(_, 1))
+    ));
+
+    // Second failed sign-in triggers automatic rollback (U11).
+    driver
+        .send(Input::SignInEnded {
+            image: d(1),
+            confirmed: false,
+        })
+        .expect("sign in 2");
+    driver.run().expect("run");
+    assert!(driver.ports().status.rollback_queued);
+
+    // Reboot into A: A is already Confirmed, and first confirmed session raises one notice (U5).
+    let (mut system, file) = driver.into_parts();
+    system.boot(true);
+    system.calls.clear();
+    let (mut driver, _) = Driver::start(system, file).expect("back on A");
+    driver.send(Input::Booted(d(0))).expect("booted A");
+    driver.run().expect("run");
+    assert!(matches!(
+        driver.state().health(),
+        Some(Health::Confirmed(_))
+    ));
+    assert_eq!(driver.ports().calls, []);
+
+    driver
+        .send(Input::SessionConfirmed(d(0)))
+        .expect("confirmed A");
+    driver.run().expect("run");
+    assert_eq!(driver.ports().calls, [Call::RolledBackNotice(d(1))]);
+
+    // Second confirmation does not duplicate the notice (U5).
+    driver
+        .send(Input::SessionConfirmed(d(0)))
+        .expect("confirmed A again");
+    driver.run().expect("run");
+    assert_eq!(driver.ports().calls, [Call::RolledBackNotice(d(1))]);
+
+    // U12: failed sign-ins on confirmed A never trigger automatic rollback.
+    for _ in 0..3 {
+        driver
+            .send(Input::SignInEnded {
+                image: d(0),
+                confirmed: false,
+            })
+            .expect("sign in failed on A");
+        driver.run().expect("run");
+    }
+    assert!(!driver.ports().status.rollback_queued);
+
+    // U4 widened: B is not re-offered, while C IS staged.
+    driver.ports_mut().calls.clear();
+    driver.ports_mut().newest = d(1);
+    check(&mut driver);
+    assert_eq!(driver.ports().calls, []);
+
+    driver.ports_mut().newest = d(2);
+    check(&mut driver);
+    assert_eq!(
+        driver.ports().calls,
+        [
+            Call::Fetch(d(2)),
+            Call::Verify(d(2)),
+            Call::Stage(d(2)),
+            Call::Announced(d(2)),
+        ]
+    );
 }

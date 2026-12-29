@@ -172,6 +172,7 @@ pub const fn phase_name(phase: Phase) -> &'static str {
         Phase::Staging(_) => "staging",
         Phase::AwaitingFirstBoot(_) => "awaiting_first_boot",
         Phase::AskedToRollBack => "asked_to_roll_back",
+        Phase::AutoRollingBack(_) => "auto_rolling_back",
         Phase::RollingBack(_) => "rolling_back",
         Phase::RolledBack(_) => "rolled_back",
         Phase::Failed(_) => "failed",

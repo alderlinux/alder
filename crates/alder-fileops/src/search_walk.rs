@@ -36,27 +36,158 @@ fn fold(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
 }
 
+/// KMP longest-prefix-suffix table for linear-time O(N + M) matching without backtracking.
+fn kmp_table<T: PartialEq>(pat: &[T]) -> Vec<usize> {
+    let mut lps = vec![0usize; pat.len()];
+    let mut len = 0usize;
+    let mut i = 1usize;
+    while i < pat.len() {
+        if pat.get(i) == pat.get(len) {
+            len = len.saturating_add(1);
+            if let Some(slot) = lps.get_mut(i) {
+                *slot = len;
+            }
+            i = i.saturating_add(1);
+        } else if len > 0 {
+            len = lps.get(len.saturating_sub(1)).copied().unwrap_or(0);
+        } else {
+            i = i.saturating_add(1);
+        }
+    }
+    lps
+}
+
+/// Precompiled case-folding search pattern: built once per walk or `judge` call, then reused across
+/// every entry and file with zero per-line allocations and O(N + M) worst-case scan time.
+struct Needle {
+    ascii: Option<(Vec<u8>, Vec<usize>)>,
+    chars: Vec<char>,
+    lps: Vec<usize>,
+    has_line_break: bool,
+}
+
+impl Needle {
+    fn new(needle: &str) -> Self {
+        let has_line_break = needle.bytes().any(|b| b == b'\n' || b == b'\r');
+        let chars: Vec<char> = needle.chars().map(fold).collect();
+        let lps = kmp_table(&chars);
+        let ascii = if needle.is_ascii() && !needle.is_empty() {
+            let bytes: Vec<u8> = needle.bytes().map(|b| b.to_ascii_lowercase()).collect();
+            let table = kmp_table(&bytes);
+            Some((bytes, table))
+        } else {
+            None
+        };
+        Self {
+            ascii,
+            chars,
+            lps,
+            has_line_break,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.chars.is_empty()
+    }
+
+    fn find_in(&self, haystack: &str) -> Option<Range<usize>> {
+        if self.is_empty() {
+            return None;
+        }
+        if haystack.is_ascii()
+            && let Some((pat, lps)) = &self.ascii
+        {
+            return find_ascii_kmp(haystack.as_bytes(), pat, lps);
+        }
+        find_unicode_kmp(haystack, &self.chars, &self.lps)
+    }
+}
+
+fn find_ascii_kmp(haystack: &[u8], pat: &[u8], lps: &[usize]) -> Option<Range<usize>> {
+    let m = pat.len();
+    if m == 0 || m > haystack.len() {
+        return None;
+    }
+    let mut j = 0usize;
+    for (i, &byte) in haystack.iter().enumerate() {
+        let b = byte.to_ascii_lowercase();
+        while j > 0 && pat.get(j) != Some(&b) {
+            j = lps.get(j.saturating_sub(1)).copied().unwrap_or(0);
+        }
+        if pat.get(j) == Some(&b) {
+            j = j.saturating_add(1);
+            if j == m {
+                let end = i.saturating_add(1);
+                let start = end.saturating_sub(m);
+                return Some(start..end);
+            }
+        }
+    }
+    None
+}
+
+fn find_unicode_kmp(haystack: &str, pat: &[char], lps: &[usize]) -> Option<Range<usize>> {
+    let m = pat.len();
+    if m == 0 {
+        return None;
+    }
+    let mut j = 0usize;
+    for (pos, ch) in haystack.char_indices() {
+        let fc = fold(ch);
+        while j > 0 && pat.get(j) != Some(&fc) {
+            j = lps.get(j.saturating_sub(1)).copied().unwrap_or(0);
+        }
+        if pat.get(j) == Some(&fc) {
+            j = j.saturating_add(1);
+            if j == m {
+                let end = pos.saturating_add(ch.len_utf8());
+                let start = haystack
+                    .get(..end)?
+                    .char_indices()
+                    .rev()
+                    .nth(m.saturating_sub(1))?
+                    .0;
+                return Some(start..end);
+            }
+        }
+    }
+    None
+}
+
 /// The first place `needle` occurs in `haystack`, ignoring case, as a range of bytes of
 /// `haystack`. An empty `needle` matches nowhere.
 pub fn find_fold(haystack: &str, needle: &str) -> Option<Range<usize>> {
-    let needle: Vec<char> = needle.chars().map(fold).collect();
-    let n = needle.len();
-    if n == 0 {
+    if needle.is_empty() {
         return None;
     }
-    let hay: Vec<(usize, char)> = haystack.char_indices().collect();
-    (0..hay.len()).find_map(|start| {
-        let window = hay.get(start..start.checked_add(n)?)?;
-        let same = window.iter().zip(&needle).all(|((_, h), w)| fold(*h) == *w);
-        if !same {
-            return None;
+    // Zero-allocation stack KMP fast path for common ASCII needles up to 64 bytes.
+    if haystack.is_ascii() && needle.is_ascii() && needle.len() <= 64 {
+        let nbytes = needle.as_bytes();
+        let m = nbytes.len();
+        let mut pat = [0u8; 64];
+        let mut lps = [0usize; 64];
+        for (dst, &b) in pat.iter_mut().zip(nbytes.iter()) {
+            *dst = b.to_ascii_lowercase();
         }
-        let from = hay.get(start)?.0;
-        let to = hay
-            .get(start.checked_add(n)?)
-            .map_or(haystack.len(), |(at, _)| *at);
-        Some(from..to)
-    })
+        let pat_slice = pat.get(..m)?;
+        let mut len = 0usize;
+        let mut i = 1usize;
+        while i < m {
+            if pat_slice.get(i) == pat_slice.get(len) {
+                len = len.saturating_add(1);
+                if let Some(slot) = lps.get_mut(i) {
+                    *slot = len;
+                }
+                i = i.saturating_add(1);
+            } else if len > 0 {
+                len = lps.get(len.saturating_sub(1)).copied().unwrap_or(0);
+            } else {
+                i = i.saturating_add(1);
+            }
+        }
+        return find_ascii_kmp(haystack.as_bytes(), pat_slice, lps.get(..m)?);
+    }
+    Needle::new(needle).find_in(haystack)
 }
 
 /// The patterns of one `.gitignore`. A subset of git's rules: blank lines and `#` comments; `!`
@@ -130,8 +261,7 @@ impl Rule {
             return false;
         }
         if self.anchored {
-            let pats: Vec<&str> = self.segments.iter().map(String::as_str).collect();
-            segments_match(&pats, rel)
+            segments_match(&self.segments, rel)
         } else {
             match (self.segments.first(), rel.last()) {
                 (Some(p), Some(name)) => glob(p, name),
@@ -141,10 +271,10 @@ impl Rule {
     }
 }
 
-fn segments_match(pats: &[&str], parts: &[&str]) -> bool {
+fn segments_match(pats: &[String], parts: &[&str]) -> bool {
     match pats.split_first() {
         None => parts.is_empty(),
-        Some((&"**", rest)) => (0..=parts.len()).any(|skip| {
+        Some((p, rest)) if p == "**" => (0..=parts.len()).any(|skip| {
             parts
                 .get(skip..)
                 .is_some_and(|tail| segments_match(rest, tail))
@@ -157,33 +287,35 @@ fn segments_match(pats: &[&str], parts: &[&str]) -> bool {
 }
 
 /// `*` (any run), `?` (one character) and literals, over one path segment.
-fn glob(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    let (mut pi, mut ti) = (0usize, 0usize);
-    let mut star: Option<(usize, usize)> = None;
-    while ti < t.len() {
-        match p.get(pi) {
+fn glob(mut pattern: &str, mut text: &str) -> bool {
+    let mut star: Option<(&str, &str)> = None;
+    while let Some(tc) = text.chars().next() {
+        let t_rest = text.get(tc.len_utf8()..).unwrap_or_default();
+        match pattern.chars().next() {
             Some('*') => {
-                star = Some((pi, ti));
-                pi = pi.saturating_add(1);
+                let p_rest = pattern.get(1..).unwrap_or_default();
+                star = Some((p_rest, text));
+                pattern = p_rest;
             }
-            Some(c) if *c == '?' || Some(c) == t.get(ti) => {
-                pi = pi.saturating_add(1);
-                ti = ti.saturating_add(1);
+            Some(pc) if pc == '?' || pc == tc => {
+                pattern = pattern.get(pc.len_utf8()..).unwrap_or_default();
+                text = t_rest;
             }
             _ => match star {
                 Some((sp, st)) => {
-                    pi = sp.saturating_add(1);
-                    ti = st.saturating_add(1);
-                    star = Some((sp, ti));
+                    let Some(stc) = st.chars().next() else {
+                        return false;
+                    };
+                    let next_t = st.get(stc.len_utf8()..).unwrap_or_default();
+                    star = Some((sp, next_t));
+                    pattern = sp;
+                    text = next_t;
                 }
                 None => return false,
             },
         }
     }
-    p.get(pi..)
-        .is_some_and(|rest| rest.iter().all(|c| *c == '*'))
+    pattern.bytes().all(|b| b == b'*')
 }
 
 /// What a walk found out about the places, apart from its hits.
@@ -243,9 +375,45 @@ fn window(line: &str, span: Range<usize>) -> (String, Range<usize>) {
     )
 }
 
-fn content_hit(text: &str, needle: &str) -> Option<Matched> {
+fn content_hit(text: &str, needle: &Needle) -> Option<Matched> {
+    if !needle.has_line_break {
+        let span = needle.find_in(text)?;
+        let bytes = text.as_bytes();
+        let line_start = bytes
+            .get(..span.start)?
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map_or(0, |pos| pos.saturating_add(1));
+        let raw_end = bytes
+            .get(span.end..)?
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(bytes.len(), |offset| span.end.saturating_add(offset));
+        let line_end = if raw_end < bytes.len()
+            && raw_end > line_start
+            && bytes.get(raw_end.saturating_sub(1)) == Some(&b'\r')
+        {
+            raw_end.saturating_sub(1)
+        } else {
+            raw_end
+        };
+        let line = text.get(line_start..line_end)?;
+        let number = bytes
+            .get(..line_start)?
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count()
+            .saturating_add(1);
+        let rel_span = span.start.saturating_sub(line_start)..span.end.saturating_sub(line_start);
+        let (shown, span) = window(line, rel_span);
+        return Some(Matched::Line {
+            number,
+            text: shown,
+            span,
+        });
+    }
     text.lines().enumerate().find_map(|(i, line)| {
-        let span = find_fold(line, needle)?;
+        let span = needle.find_in(line)?;
         let (shown, span) = window(line, span);
         Some(Matched::Line {
             number: i.saturating_add(1),
@@ -253,6 +421,41 @@ fn content_hit(text: &str, needle: &str) -> Option<Matched> {
             span,
         })
     })
+}
+
+fn load_ignore(source: &dyn Source, dir: &Path, entries: &[Entry]) -> Option<Arc<Ignore>> {
+    let file = entries
+        .iter()
+        .find(|e| e.kind == EntryKind::File && e.name.as_str() == ".gitignore")?;
+    if file.size.bytes() > IGNORE_BOUND {
+        return None;
+    }
+    let bytes = source
+        .read_bounded(&dir.join(&file.name), IGNORE_BOUND)
+        .ok()?;
+    Some(Arc::new(Ignore::parse(&String::from_utf8_lossy(&bytes))))
+}
+
+/// Collects `.gitignore` layers from ancestors strictly above `under`, stopping at the first
+/// repository root (a folder containing `.git`, inclusive) or an unreadable ancestor / filesystem
+/// root. Returned outermost-first so deeper `.gitignore` files override shallower ones.
+fn parent_ignores(source: &dyn Source, under: &Path) -> Layers {
+    let mut ancestors = Vec::new();
+    let mut cursor = under.parent();
+    while let Some(dir) = cursor {
+        let Ok(entries) = source.list(&dir) else {
+            break;
+        };
+        if let Some(ignore) = load_ignore(source, &dir, &entries) {
+            ancestors.push((dir.clone(), ignore));
+        }
+        if entries.iter().any(|e| e.name.as_str() == ".git") {
+            break;
+        }
+        cursor = dir.parent();
+    }
+    ancestors.reverse();
+    ancestors
 }
 
 fn is_network(path: &Path, roots: &Roots) -> bool {
@@ -305,10 +508,12 @@ pub fn walk(
             not_covered,
         };
     }
+    let needle = Needle::new(query.text());
     let from_network = is_network(&query.under, roots);
     let mut queue: VecDeque<(Path, Layers)> = VecDeque::new();
     queue.push_back((query.under.clone(), Vec::new()));
     let mut files: VecDeque<(Path, Entry)> = VecDeque::new();
+    let mut is_start = true;
 
     'folders: while let Some((dir, mut layers)) = queue.pop_front() {
         if cancel.is_cancelled() {
@@ -325,20 +530,20 @@ pub fn walk(
             Ok(entries) => entries,
             Err(e) => {
                 note(&mut not_covered, dir, why_unlistable(&e));
+                is_start = false;
                 continue;
             }
         };
-        let ignore_file = entries
-            .iter()
-            .find(|e| e.kind == EntryKind::File && e.name.as_str() == ".gitignore");
-        if let Some(file) = ignore_file
-            && file.size.bytes() <= IGNORE_BOUND
-            && let Ok(bytes) = source.read_bounded(&dir.join(&file.name), IGNORE_BOUND)
-        {
-            layers.push((
-                dir.clone(),
-                Arc::new(Ignore::parse(&String::from_utf8_lossy(&bytes))),
-            ));
+        if is_start {
+            is_start = false;
+            // Honor parent `.gitignore` files above `query.under` up to the repository root
+            // (`.git` boundary). If `query.under` itself contains `.git`, stop here.
+            if !entries.iter().any(|e| e.name.as_str() == ".git") {
+                layers = parent_ignores(source, &dir);
+            }
+        }
+        if let Some(ignore) = load_ignore(source, &dir, &entries) {
+            layers.push((dir.clone(), ignore));
         }
         for entry in &entries {
             let name = entry.name.as_str();
@@ -353,7 +558,7 @@ pub fn walk(
             let named = query
                 .look_in
                 .names()
-                .then(|| find_fold(name, query.text()))
+                .then(|| needle.find_in(name))
                 .flatten();
             if let Some(span) = named {
                 emit(Hit {
@@ -418,7 +623,7 @@ pub fn walk(
             let Ok(text) = String::from_utf8(bytes) else {
                 continue;
             };
-            if let Some(matched) = content_hit(&text, query.text()) {
+            if let Some(matched) = content_hit(&text, &needle) {
                 emit(Hit {
                     place: locate(&std_path(&path), roots),
                     path,
@@ -455,8 +660,9 @@ pub fn visible(query: &Query, path: &Path) -> bool {
 /// What the query's text matches in `entry`, by the rule the walk uses: the name first, then
 /// (for a text file of at most [`TEXT_BOUND`] bytes) the first line. `None` if neither.
 pub fn judge(source: &dyn Source, query: &Query, path: &Path, entry: &Entry) -> Option<Matched> {
+    let needle = Needle::new(query.text());
     if query.look_in.names()
-        && let Some(span) = find_fold(entry.name.as_str(), query.text())
+        && let Some(span) = needle.find_in(entry.name.as_str())
     {
         return Some(Matched::Name { span });
     }
@@ -467,7 +673,7 @@ pub fn judge(source: &dyn Source, query: &Query, path: &Path, entry: &Entry) -> 
             return None;
         }
         let text = String::from_utf8(bytes).ok()?;
-        return content_hit(&text, query.text());
+        return content_hit(&text, &needle);
     }
     None
 }
