@@ -142,6 +142,17 @@ an RFC.
 
 ## Build and test
 
+Run the unified local gate before pushing:
+
+```sh
+cargo xtask gate                    # fast parallel pre-push gate (fmt, xtask structural checks, release/asset checks, first-boot, notices, TLA+)
+cargo xtask gate --full             # fast lanes + workspace tests, clippy, and Tauten
+cargo xtask gate --list             # show every lane and its mode without running
+image/vm/dev-build.sh test --locked --workspace  # run cargo in CI's Fedora 45 container (GTK 4 / libadwaita / VTE)
+```
+
+Individual checks and build commands:
+
 ```sh
 cargo fmt --check
 cargo test --workspace
@@ -150,6 +161,7 @@ cargo deny check
 cargo xtask graph                   # the ring rules; any finding fails
 cargo xtask spawn --deny            # only [spawn] crates start a process
 cargo xtask logging --deny          # no println!/eprintln!/dbg! outside the entry points
+cargo xtask refcell --deny          # no RefCell borrow held across a scrutinee body
 cargo xtask taste tokens            # no literal colour, radius, duration or font
 cargo xtask claims                  # the claim bookkeeping of docs/verification.md
 cargo clippy --workspace --all-targets -- -D warnings
