@@ -1,9 +1,54 @@
-# Build environment for Alder's Rust workspace: Fedora's own GTK 4, gtk4-layer-shell, libadwaita, GtkSourceView 5 and VTE, so a
-# binary links against exactly what the image ships. Used by dev-build.sh.
-FROM quay.io/fedora/fedora-bootc:45
-RUN dnf -y install rust cargo clippy rustfmt gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel gtksourceview5-devel vte291-gtk4-devel pipewire-devel clang-devel \
-      wayland-devel libxkbcommon-devel glib2-devel sway grim wtype dbus-daemon \
+# Shared Fedora 45 build environment for Alder's Rust workspace (#1548):
+# Fedora 45's own GTK 4, gtk4-layer-shell, libadwaita, GtkSourceView 5, VTE, and PipeWire headers,
+# plus pinned Rust toolchains (`1.98.0` + Tauten's `nightly-2026-09-17`), `cargo-tauten` 2.0.3 +
+# `tauten-driver`, and `cargo-about` 0.9.3.
+# Used by both local `image/vm/dev-build.sh` (`localhost/alder-buildenv:8`) and CI
+# (`ghcr.io/alderlinux/alder-buildenv:fedora-45`).
+FROM quay.io/fedora/fedora:45
+
+RUN dnf -y --setopt=minrate=256k --setopt=timeout=15 install \
+      git gcc pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel libadwaita-devel \
+      gtksourceview5-devel vte291-gtk4-devel pipewire-devel clang-devel wayland-devel \
+      libxkbcommon-devel glib2-devel sway grim wtype dbus-daemon curl libcap rustup \
+      ca-certificates tar gzip \
     && dnf clean all
-# sway carries a file capability (cap_sys_nice) that a rootless container cannot grant, which makes it unstartable;
-# `cargo xtask shot` runs it headless and does not need it.
+
+# sway carries a file capability (cap_sys_nice) that a rootless container cannot grant, which makes
+# it unstartable; `cargo xtask shot` runs it headless and does not need it.
 RUN setcap -r /usr/bin/sway
+
+# World-readable toolchains so both default rootful CI and rootless `--userns=keep-id` work.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+RUN rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.98.0 \
+      -c clippy -c rustfmt \
+    && rustup toolchain install nightly-2026-09-17 --profile minimal \
+      -c rustc-dev -c llvm-tools \
+    && chmod -R a+rX /usr/local/rustup /usr/local/cargo
+
+# Pinned, SHA-256-verified prebuilt cargo-tauten 2.0.3 + tauten-driver.
+RUN set -eu; \
+    tmp=$(mktemp -d); \
+    trap 'rm -rf "$tmp"' EXIT; \
+    url="https://github.com/tauten-dev/tauten/releases/download/v2.0.3/tauten-v2.0.3-x86_64-unknown-linux-gnu.tar.gz"; \
+    sha256="faada2a8f54c38ae881e1088c406b9b74a811e6976a775c7aaf8a28fff5af397"; \
+    curl -fsSL -o "$tmp/tauten.tar.gz" "$url"; \
+    printf '%s  %s\n' "$sha256" "$tmp/tauten.tar.gz" | sha256sum -c -; \
+    tar -xzf "$tmp/tauten.tar.gz" -C "$tmp"; \
+    install -Dm755 "$tmp/cargo-tauten" /usr/local/bin/cargo-tauten; \
+    install -Dm755 "$tmp/tauten-driver" /usr/local/bin/tauten-driver; \
+    /usr/local/bin/cargo-tauten --version
+
+# Pinned, SHA-256-verified prebuilt cargo-about 0.9.3.
+RUN set -eu; \
+    tmp=$(mktemp -d); \
+    trap 'rm -rf "$tmp"' EXIT; \
+    url="https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz"; \
+    sha256="3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4"; \
+    curl -fsSL -o "$tmp/cargo-about.tar.gz" "$url"; \
+    printf '%s  %s\n' "$sha256" "$tmp/cargo-about.tar.gz" | sha256sum -c -; \
+    tar -xzf "$tmp/cargo-about.tar.gz" -C "$tmp"; \
+    install -Dm755 "$tmp/cargo-about-0.9.3-x86_64-unknown-linux-musl/cargo-about" /usr/local/bin/cargo-about; \
+    /usr/local/bin/cargo-about --version

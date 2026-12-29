@@ -1,0 +1,67 @@
+name: buildenv
+
+# Builds and publishes the shared Fedora 45 Rust + GTK4 + Tauten build environment image
+# (`ghcr.io/alderlinux/alder-buildenv:fedora-45`) from `image/vm/Containerfile.buildenv` (#1548).
+# Used by both local `image/vm/dev-build.sh` and CI Fedora lanes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'image/vm/Containerfile.buildenv'
+      - 'rust-toolchain.toml'
+      - '.github/scripts/tauten-gate.sh'
+      - '.github/workflows/buildenv.yml'
+  schedule:
+    # Weekly refresh to pick up Fedora 45 security and library updates.
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buildenv-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/alderlinux/alder-buildenv:fedora-45
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build buildenv image
+        run: |
+          docker build \
+            -f image/vm/Containerfile.buildenv \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.description=Alder Linux Fedora 45 Rust + GTK4 + Tauten build environment" \
+            -t "${IMAGE}" \
+            image/vm
+      - name: Smoke-test installed toolchains and binaries
+        run: |
+          docker run --rm "${IMAGE}" sh -eu -c '
+            rustc --version
+            cargo --version
+            cargo clippy --version
+            cargo fmt --version
+            rustc +nightly-2026-09-17 --version
+            cargo-tauten --version
+            test -x /usr/local/bin/tauten-driver
+            cargo-about --version
+            sway --version
+          '
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push buildenv image
+        run: docker push "${IMAGE}"

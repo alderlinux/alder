@@ -34,9 +34,11 @@ COPY image/dnf-build.conf /etc/dnf/libdnf5.conf.d/90-alder-build.conf
 # against exactly the GTK 4, libadwaita, gtk4-layer-shell, GtkSourceView 5, VTE and PipeWire the
 # image ships, without multi-stage cache thrashing (#1533). Compilers stay out of the OS image.
 FROM fedora AS rust-build
-RUN dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
-      gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel \
-    && dnf clean all
+ARG FEDORA=45
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y install rust cargo gcc pkgconf-pkg-config gtk4-devel libadwaita-devel gtk4-layer-shell-devel \
+      gtksourceview5-devel vte291-gtk4-devel wayland-devel libxkbcommon-devel glib2-devel pipewire-devel clang-devel
+COPY image/touch-changed.sh /usr/local/bin/alder-touch-changed
 COPY Cargo.toml Cargo.lock rust-toolchain.toml LICENSE /src/
 COPY crates /src/crates
 COPY shell /src/shell
@@ -48,13 +50,15 @@ COPY apps /src/apps
 COPY design /src/design
 WORKDIR /src
 ARG ALDER_CACHE_ID=default
+ARG CARGO_BUILD_JOBS=16
 ENV CARGO_HOME=/cargo-home
-# `touch`: COPY keeps the files' own mtimes, and cargo trusts mtimes, so a cached target/ would
-# otherwise skip a source file that is older than the cached build.
+# Hash-based mtime reconciliation (#1548): unchanged files keep their recorded mtimes so Cargo
+# reuses cached crate artifacts; new or edited files get a strictly newer mtime so Cargo always
+# recompiles them even when git checkout gave an older timestamp.
 RUN --mount=type=cache,id=alder-cargo-home,target=/cargo-home,sharing=locked \
     --mount=type=cache,id=alder-target-${ALDER_CACHE_ID},target=/src/target,sharing=locked \
-    find crates shell services apps -type f -exec touch {} + \
-    && cargo build --release --locked -j8 \
+    /usr/local/bin/alder-touch-changed /src/target/.alder-src-hashes crates shell services apps design Cargo.toml Cargo.lock \
+    && cargo build --release --locked -j"${CARGO_BUILD_JOBS}" \
       -p alder-taskbar -p alder-launcher -p alder-quick-settings -p alder-notifyd -p alder-wallpaper \
       -p alder-lockd -p alder-screenshot -p alder-appearance -p alder-config-cli -p alder-backupd \
       -p alder-admind -p alder-updated -p alder-vscode-sync \
@@ -102,28 +106,79 @@ RUN --mount=type=cache,id=alder-cargo-home,target=/cargo-home,sharing=locked \
     && install -Dm644 apps/monitor/data/dev.alderlinux.Monitor.service /out/usr/share/dbus-1/services/dev.alderlinux.Monitor.service \
     && install -Dm644 -t /out/usr/share/icons/hicolor/scalable/apps apps/monitor/data/icons/hicolor/scalable/apps/*.svg
 
-# ---- Stage 1b: static musl groves-init (#1518) -------------------------------------------------
+# ---- Stage 1b: static musl groves-init (#1518, #1548) ------------------------------------------
 # Built statically against musl so the same entrypoint binary runs inside Ubuntu, Fedora, Arch,
 # Debian, openSUSE, and older/newer container glibc versions without host-library coupling.
-FROM docker.io/library/rust:alpine AS groves-init-build
+# Only groves-init and its two direct workspace crates (`groves-kernel`, `groves-core`) are copied
+# into a minimal synthesized workspace manifest so edits elsewhere in the repo never invalidate
+# this stage. Before compiling, Cargo.lock is pruned to those three crates and verified to be a
+# strict subset of the repository's pinned Cargo.lock (zero added or changed crate versions).
+FROM docker.io/library/rust:1.98-alpine AS groves-init-build
 RUN apk add --no-cache musl-dev binutils
-COPY Cargo.toml Cargo.lock LICENSE /src/
-COPY crates /src/crates
-COPY shell /src/shell
-COPY services /src/services
-COPY tools /src/tools
-COPY apps /src/apps
-COPY design /src/design
+RUN mkdir -p /src && cat > /src/Cargo.toml <<'EOF'
+[workspace]
+resolver = "2"
+members = [
+    "crates/groves-kernel",
+    "crates/groves-core",
+    "apps/groves/init",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+license = "GPL-3.0-only"
+repository = "https://github.com/alderlinux/alder"
+homepage = "https://alderlinux.dev"
+
+[workspace.dependencies]
+libc = "0.2"
+proptest = "1"
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process", "termios", "stdio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+
+[profile.release]
+debug = false
+overflow-checks = true
+EOF
+COPY Cargo.lock LICENSE /src/
+COPY crates/groves-kernel /src/crates/groves-kernel
+COPY crates/groves-core /src/crates/groves-core
+COPY apps/groves/init /src/apps/groves/init
 WORKDIR /src
 ARG ALDER_CACHE_ID=default
 ENV CARGO_HOME=/cargo-home-musl
 RUN --mount=type=cache,id=alder-cargo-home-musl,target=/cargo-home-musl,sharing=locked \
     --mount=type=cache,id=alder-target-musl-${ALDER_CACHE_ID},target=/src/target-musl,sharing=locked \
+    set -eu; \
+    extract_pkgs() { \
+      awk 'BEGIN { n=v=c="" } \
+        /^\[\[package\]\]/ { if (n != "") print n "|" v "|" c; n=v=c=""; next } \
+        /^name = "/ { s=$0; sub(/^name = "/,"",s); sub(/"$/,"",s); n=s } \
+        /^version = "/ { s=$0; sub(/^version = "/,"",s); sub(/"$/,"",s); v=s } \
+        /^checksum = "/ { s=$0; sub(/^checksum = "/,"",s); sub(/"$/,"",s); c=s } \
+        END { if (n != "") print n "|" v "|" c }' "$1" | LC_ALL=C sort -u; \
+    }; \
+    cp /src/Cargo.lock /tmp/Cargo.lock.orig; \
+    find crates apps -type f -exec touch {} +; \
+    cargo fetch --target x86_64-unknown-linux-musl; \
+    extract_pkgs /tmp/Cargo.lock.orig > /tmp/pkgs.orig; \
+    extract_pkgs /src/Cargo.lock > /tmp/pkgs.cur; \
+    diff_added=$(comm -23 /tmp/pkgs.cur /tmp/pkgs.orig); \
+    test -z "$diff_added" || { printf 'groves-init-build: unexpected Cargo.lock drift:\n%s\n' "$diff_added" >&2; exit 1; }; \
+    rm -f /tmp/Cargo.lock.orig /tmp/pkgs.orig /tmp/pkgs.cur; \
     CARGO_TARGET_DIR=/src/target-musl \
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static" \
-    cargo build --release --locked --target x86_64-unknown-linux-musl -p groves-init \
-    && strip /src/target-musl/x86_64-unknown-linux-musl/release/groves-init \
-    && install -Dm755 /src/target-musl/x86_64-unknown-linux-musl/release/groves-init /out/usr/libexec/alder/groves-init
+    cargo build --release --locked --target x86_64-unknown-linux-musl -p groves-init; \
+    bin=/src/target-musl/x86_64-unknown-linux-musl/release/groves-init; \
+    strip "$bin"; \
+    ! readelf -l "$bin" | grep -q INTERP; \
+    install -Dm755 "$bin" /out/usr/libexec/alder/groves-init
 
 # ---- negativo17's packages, pinned (#1464) -----------------------------------------------------
 # The NVIDIA driver comes from negativo17.org, a single server. packages.lock names each file and its
@@ -131,7 +186,9 @@ RUN --mount=type=cache,id=alder-cargo-home-musl,target=/cargo-home-musl,sharing=
 # hash and negativo17's signature either way. The result is a local repository that later stages
 # mount or copy. No build reads negativo17's own repository metadata.
 FROM fedora AS negativo17
-RUN dnf -y install createrepo_c && dnf clean all
+ARG FEDORA=45
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y install createrepo_c
 COPY image/negativo17/ /usr/local/share/alder-negativo17/
 RUN /usr/local/share/alder-negativo17/fetch.sh /out && createrepo_c -q /out/rpms
 
@@ -143,10 +200,12 @@ RUN /usr/local/share/alder-negativo17/fetch.sh /out && createrepo_c -q /out/rpms
 # build secret (`podman build --secret id=alder_kmod_key,src=... --secret id=alder_kmod_cert,src=...`)
 # and is never written to a layer.
 FROM fedora AS kmods
+ARG FEDORA=45
 COPY image/kmods/build.sh /usr/local/bin/alder-build-kmods
 COPY --from=negativo17 /out /opt/negativo17
 COPY image/negativo17/RPM-GPG-KEY-slaanesh /opt/negativo17/
-RUN --mount=type=secret,id=alder_kmod_key,required=false \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    --mount=type=secret,id=alder_kmod_key,required=false \
     --mount=type=secret,id=alder_kmod_cert,required=false \
     /usr/local/bin/alder-build-kmods
 
@@ -155,7 +214,9 @@ RUN --mount=type=secret,id=alder_kmod_key,required=false \
 # of, so it would draw a black screen. The desktop's own file is rasterised here instead, once, with
 # librsvg (which is not shipped).
 FROM fedora AS lockpaper
-RUN dnf -y install librsvg2-tools && dnf clean all
+ARG FEDORA=45
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y install librsvg2-tools
 COPY design/assets/wallpapers/fen-dawn.svg /in/fen-dawn.svg
 RUN mkdir -p /out/usr/share/backgrounds/alder \
     && rsvg-convert -w 2560 -h 1600 /in/fen-dawn.svg -o /out/usr/share/backgrounds/alder/fen-dawn-lock.png
@@ -164,13 +225,15 @@ RUN mkdir -p /out/usr/share/backgrounds/alder \
 # Every `dnf install` happens here. The development overlay (image/dev/) is built on this stage,
 # because it installs packages too. Nothing is shipped from this stage: `release` below is.
 FROM fedora AS base
+ARG FEDORA=45
 
 # Fedora's release and logo packages go, and Fedora's generic ones come in their place
 # (#72): `generic-release` and `generic-logos` are what Fedora publishes for a derived distribution,
 # with no Fedora mark in them. Alder's own os-release and logo are copied over them below.
 # --allowerasing removes fedora-release, fedora-release-common, fedora-release-identity-basic,
 # fedora-logos and console-login-helper-messages-issuegen (the console banner that says "Fedora").
-RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y install --allowerasing generic-release generic-logos \
     && ! rpm -q fedora-logos fedora-release fedora-release-common fedora-release-identity-basic
 
 # The session's services, as an explicit list instead of the @kde-desktop group (which
@@ -185,7 +248,8 @@ RUN dnf -y install --allowerasing generic-release generic-logos && dnf clean all
 # are hidden below. Nothing user-facing comes from KDE except System Settings, until Alder Settings.
 # Podman is here for Groves (stage `groves`), which talks to Podman's socket; Groves never runs
 # the `distrobox` command, so Distrobox is not installed.
-RUN dnf -y --setopt=install_weak_deps=False install \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y --setopt=install_weak_deps=False install \
       kwin plasma-workspace plasma-workspace-wayland powerdevil kscreen kscreenlocker polkit-kde \
       kde-cli-tools kde-gtk-config kglobalacceld breeze-icon-theme \
       xdg-desktop-portal-kde plasma-login-manager \
@@ -194,7 +258,6 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       pipewire pipewire-pulseaudio pulseaudio-utils wireplumber xorg-x11-server-Xwayland mesa-dri-drivers mesa-vulkan-drivers libglvnd-gles xsettingsd \
       google-noto-sans-fonts jetbrains-mono-fonts \
       flatpak podman podman-docker \
-    && dnf clean all \
     && flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 # The toolkit of Alder's shell, the GNOME apps that need the host,
@@ -216,7 +279,8 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 # Chrome, VS Code and Bazaar are Flatpaks (preinstall.d, issue 138). xdg-terminal-exec is the
 # standard "open the user's terminal" command; /etc/xdg/xdg-terminals.list names Alder Terminal
 # first. vte291-gtk4 is Terminal's widget and vte-profile is what the shell profile builds on.
-RUN dnf -y --setopt=install_weak_deps=False install \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y --setopt=install_weak_deps=False install \
       gtk4 libadwaita gtk4-layer-shell gtksourceview5 \
       gnome-disk-utility loupe papers gnome-calculator xdg-terminal-exec vte291-gtk4 vte-profile \
       gvfs-fuse gvfs-mtp gvfs-smb gvfs-goa gvfs-gphoto2 gvfs-afc gvfs-nfs \
@@ -224,8 +288,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       geoclue2 geoclue2-demos localsearch tinysparql \
       xdg-desktop-portal-gtk adw-gtk3-theme \
       rsms-inter-fonts google-noto-emoji-fonts \
-      openssl3-libs nss nspr libsecret krb5-libs libxkbfile libXScrnSaver at-spi2-core libdrm mesa-libgbm alsa-lib \
-    && dnf clean all
+      openssl3-libs nss nspr libsecret krb5-libs libxkbfile libXScrnSaver at-spi2-core libdrm mesa-libgbm alsa-lib
 
 # Everything that should just work on the first boot (owner direction, 12 December 2026:
 # no friction; size, proprietary codecs and non-free firmware do not matter). The release image has
@@ -246,7 +309,8 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #   system    every firmware package of linux-firmware (the base installs the metapackage only),
 #             fwupd, thermald, zram swap, VPN and mobile-broadband plugins, PipeWire's ALSA, JACK and
 #             V4L2 layers, camera and sound firmware.
-RUN dnf -y --setopt=install_weak_deps=False install \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    dnf -y --setopt=install_weak_deps=False install \
       ntfs-3g ntfsprogs exfatprogs dosfstools udftools hfsplus-tools mtools cifs-utils nfs-utils fuse-sshfs \
       libimobiledevice libimobiledevice-utils usbmuxd ifuse libmtp \
       cups cups-filters cups-filters-driverless cups-browsed cups-pdf cups-pk-helper cups-ipptool ipp-usb ghostscript \
@@ -266,8 +330,7 @@ RUN dnf -y --setopt=install_weak_deps=False install \
       fwupd fwupd-efi power-profiles-daemon thermald zram-generator-defaults irqbalance libinput-utils \
       plasma-nm-openvpn plasma-nm-openconnect plasma-nm-l2tp plasma-nm-pptp \
       NetworkManager-wwan NetworkManager-bluetooth ModemManager usb_modeswitch mobile-broadband-provider-info \
-      bash-completion man-db rsync nano wl-clipboard xdg-user-dirs \
-    && dnf clean all
+      bash-completion man-db rsync nano wl-clipboard xdg-user-dirs
 
 # Hardware drivers, one image for everyone (owner decision, 11 December 2026): the
 # NVIDIA driver, Broadcom's wl, the Wi-Fi and Bluetooth firmware and the media codecs people need
@@ -287,7 +350,8 @@ RUN dnf -y --setopt=install_weak_deps=False install \
 #            fedora-cisco-openh264 repository is already enabled in the base.
 COPY --from=kmods /out/rpms/ /tmp/kmod-rpms/
 COPY image/negativo17/packages.lock image/negativo17/RPM-GPG-KEY-slaanesh /tmp/negativo17-pin/
-RUN --mount=type=bind,from=negativo17,source=/out,target=/tmp/negativo17 \
+RUN --mount=type=cache,id=alder-dnf5-f${FEDORA},target=/var/cache/libdnf5,sharing=locked \
+    --mount=type=bind,from=negativo17,source=/out,target=/tmp/negativo17 \
     set -e; fedora=$(rpm -E %fedora); \
     printf '%s\n' '[alder-negativo17]' 'name=negativo17, pinned' 'baseurl=file:///tmp/negativo17/rpms' \
       'gpgcheck=1' 'gpgkey=file:///tmp/negativo17-pin/RPM-GPG-KEY-slaanesh' 'priority=50' \
@@ -316,8 +380,7 @@ RUN --mount=type=bind,from=negativo17,source=/out,target=/tmp/negativo17 \
     test "$(wc -l < /usr/share/alder/nvidia-open-devids)" -gt 200; \
     rm -f /usr/lib/modprobe.d/nvidia.conf /usr/lib/modprobe.d/broadcom-wl-blacklist.conf; \
     rpm -e --nodeps rpmfusion-free-release rpmfusion-nonfree-release; \
-    rm -rf /etc/yum.repos.d/alder-negativo17.repo /etc/yum.repos.d/rpmfusion* /tmp/kmod-rpms /tmp/negativo17-pin; \
-    dnf clean all
+    rm -rf /etc/yum.repos.d/alder-negativo17.repo /etc/yum.repos.d/rpmfusion* /tmp/kmod-rpms /tmp/negativo17-pin
 
 # KDE packages that stay for what they do, not for their launchers, are hidden from every
 # launcher (the shell's search, the grid and any other app list) with NoDisplay. The emoji picker
@@ -426,7 +489,7 @@ RUN systemctl set-default graphical.target \
 # kargs.d. `bootc usr-overlay` is left as a root-only, transient recovery tool and is unsupported.
 # image/check-no-pkgmgr.sh <image> is the test that this worked.
 FROM base AS release
-RUN rm /etc/dnf/libdnf5.conf.d/90-alder-build.conf
+RUN rm -rf /etc/dnf/libdnf5.conf.d/90-alder-build.conf /var/cache/libdnf5
 RUN pm="dnf5 dnf5-plugins dnf5-plugin-* python3-dnf python3-libdnf5 libdnf5-plugin-* rpm-ostree rpm-ostree-libs dnf dnf-data yum"; \
     installed=$(rpm -qa --qf '%{NAME}\n' $pm 2>/dev/null | sort -u); \
     test -z "$installed" || rpm -e --nodeps $installed; \

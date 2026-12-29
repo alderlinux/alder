@@ -49,8 +49,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: drill-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'x' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: drill-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'ref' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   # One drill per commit (#1387): a run that an older one already covers does not drill. On a branch
@@ -140,30 +140,14 @@ jobs:
           export ALDER_OUT="$RUNNER_TEMP/vm"
           image/vm/build.sh a
           image/vm/build.sh b
-      - name: No package manager, and the drivers match the kernel
+      - name: Drivers match the kernel
         run: |
-          image/check-no-pkgmgr.sh localhost/alder:a-release
           if [ -n "${ALDER_KMOD_KEY_FILE:-}" ]; then flag=--require-project-signature; fi
           image/check-kmods.sh localhost/alder:a-release ${flag:-} 2>&1 | tee "$RUNNER_TEMP/kmods.log"
           podman images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep 'alder:a-release' | tee -a "$RUNNER_TEMP/kmods.log"
       - uses: sigstore/cosign-installer@v4.1.4   # check-sigpolicy.sh signs throwaway images with it
-      - name: Image checks on the release image (no package manager, no development or remote access, default apps and Groves in place)
-        run: |
-          image/check-no-pkgmgr.sh localhost/alder:a-release
-          image/check-services.sh localhost/alder:a-release
-          image/check-access.sh localhost/alder:a-release
-          image/check-apps.sh localhost/alder:a-release
-          image/check-groves.sh localhost/alder:a-release
-          image/check-finalize-order.sh localhost/alder:a-release
-          image/check-backup.sh localhost/alder:a-release
-          image/check-media.sh localhost/alder:a-release
-          image/check-notices.sh localhost/alder:a-release
-          image/check-icons.sh localhost/alder:a-release
-          image/check-sigpolicy.sh localhost/alder:a-release
-          image/check-update-stage.sh localhost/alder:a-release
-          image/check-session-default.sh localhost/alder:a-release
-          image/check-first-boot.sh localhost/alder:a-release
-          image/check-branding.sh localhost/alder:a-release a
+      - name: Image checks on the release image (parallel read-only suite)
+        run: image/check-all.sh localhost/alder:a-release a
       - name: A -> B -> A, with the default Flatpaks arriving after first boot
         run: |
           export ALDER_OUT="$RUNNER_TEMP/vm" ALDER_DISPLAY=none
