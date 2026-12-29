@@ -84,4 +84,13 @@ pub trait Announce {
     ///
     /// [`PortError`] if it could not be shown. It is not tried again (U5: at most once).
     fn update_ready(&mut self, image: &ImageDigest) -> Result<(), PortError>;
+
+    /// The machine went back automatically because `failed` did not start properly.
+    ///
+    /// # Errors
+    ///
+    /// [`PortError`] if it could not be shown. It is not tried again (U5: at most once).
+    fn rolled_back(&mut self, _failed: &ImageDigest) -> Result<(), PortError> {
+        Ok(())
+    }
 }

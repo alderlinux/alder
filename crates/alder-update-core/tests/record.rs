@@ -2,7 +2,7 @@
 
 use alder_domain::ImageDigest;
 use alder_fileops::{MemFs, Path, Tree, WriteMode};
-use alder_update_core::{Loaded, Record, RecordFile, to_kernel};
+use alder_update_core::{Event, Health, Loaded, Record, RecordFile, State, to_kernel};
 use proptest::prelude::*;
 
 const RECORD: &str = "/state/record.json";
@@ -39,6 +39,9 @@ fn record(rejected: u8, notified: u8) -> Record {
         rejected: vec![digest(rejected)],
         notified: vec![digest(notified), digest(rejected)],
         asked: Some(digest(notified)),
+        health: Some(Health::OnTrial(digest(notified), 1)),
+        confirmed: vec![digest(rejected)],
+        pending_rollback_notice: Some(digest(rejected)),
     }
 }
 
@@ -66,11 +69,34 @@ fn a_damaged_record_is_empty_and_says_why() {
         "{\"version\":1,\"rejected\":[\"latest\"],\"notified\":[]}",
         "{\"version\":1,\"rejected\":[]}",
         "{\"version\":1,\"rejected\":[],\"notified\":[],\"asked\":3}",
+        "{\"version\":1,\"rejected\":[],\"notified\":[],\"health\":{\"state\":\"bogus\",\"digest\":\"x\"}}",
+        "{\"version\":1,\"rejected\":[],\"notified\":[],\"confirmed\":[\"not-a-digest\"]}",
+        "{\"version\":1,\"rejected\":[],\"notified\":[],\"pending_rollback_notice\":42}",
     ] {
         let (record, loaded) = put(bytes.as_bytes()).load().expect("readable");
         assert_eq!(record, Record::default(), "{bytes}");
         assert!(matches!(loaded, Loaded::Damaged(_)), "{bytes}: {loaded:?}");
     }
+}
+
+/// Records written before boot-health tracking (version 1 without `health` / `confirmed`)
+/// read cleanly and treat the running deployment as `Confirmed` (#1503).
+#[test]
+fn a_pre_trial_v1_record_reads_as_confirmed() {
+    let bytes = format!(
+        "{{\"version\":1,\"rejected\":[\"{}\"],\"notified\":[],\"asked\":null}}",
+        text(5)
+    );
+    let (record, loaded) = put(bytes.as_bytes()).load().expect("readable");
+    assert_eq!(loaded, Loaded::Read);
+    assert_eq!(record.rejected, [digest(5)]);
+    assert_eq!(record.health, None);
+    assert!(record.confirmed.is_empty());
+    assert_eq!(record.pending_rollback_notice, None);
+
+    let (state, cmd) = alder_update_kernel::step(State::resume(record), Event::Booted(digest(1)));
+    assert_eq!(cmd, None);
+    assert_eq!(state.health(), Some(Health::Confirmed(digest(1))));
 }
 
 /// After a rollback the older build reads what the newer one wrote.

@@ -12,7 +12,9 @@ mod port;
 mod record;
 mod status;
 
-pub use alder_update_kernel::{Command, Conditions, Event, Phase, Record, State};
+pub use alder_update_kernel::{
+    Command, Conditions, Event, Health, MAX_FAILED_SIGN_INS, Phase, Record, State,
+};
 pub use digest::{from_kernel, to_kernel};
 pub use driver::{Driver, DriverError, Input, Step};
 pub use fake::{Call, FakeSystem, Fault};

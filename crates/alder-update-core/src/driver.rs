@@ -25,6 +25,18 @@ pub enum Input {
     RollBack,
     /// The person asked for this image, though it was rolled back from.
     Ask(ImageDigest),
+    /// Early boot reported the running image before the login manager starts.
+    Booted(ImageDigest),
+    /// A user sign-in on this image ended (`confirmed`: whether the session had confirmed).
+    SignInEnded {
+        /// The running image when the sign-in ended.
+        image: ImageDigest,
+        /// Whether the session had confirmed before ending.
+        confirmed: bool,
+    },
+    /// The user's session on this image reached the desk and stayed up for the confirmation
+    /// window.
+    SessionConfirmed(ImageDigest),
 }
 
 /// One step of the machine: what it was given and what it asked for. A tape of them replays.
@@ -96,6 +108,11 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
             Input::Look => self.read().ok(),
             Input::RollBack => Some(Event::RollBackRequested),
             Input::Ask(image) => to_kernel(&image).map(Event::Asked),
+            Input::Booted(image) => to_kernel(&image).map(Event::Booted),
+            Input::SignInEnded { image, confirmed } => {
+                to_kernel(&image).map(|d| Event::SignInEnded(d, confirmed))
+            }
+            Input::SessionConfirmed(image) => to_kernel(&image).map(Event::SessionConfirmed),
         };
         event.map(|event| self.feed(event)).transpose()
     }
@@ -215,6 +232,12 @@ impl<P: Deployments + Registry + Announce, T: Tree> Driver<P, T> {
                     }
                     self.ports.update_ready(&i)
                 });
+                return None;
+            }
+            Command::NotifyRolledBack(digest) => {
+                // Said at most once, on the first confirmed session after an automatic rollback
+                // (Claim U5, #1503).
+                let _shown = image(digest).and_then(|i| self.ports.rolled_back(&i));
                 return None;
             }
         };

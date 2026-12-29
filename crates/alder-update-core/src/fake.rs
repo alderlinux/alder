@@ -20,6 +20,8 @@ pub enum Call {
     RollBack,
     /// [`Announce::update_ready`].
     Announced(ImageDigest),
+    /// [`Announce::rolled_back`].
+    RolledBackNotice(ImageDigest),
 }
 
 /// What goes wrong with the next call.
@@ -164,5 +166,9 @@ impl Registry for FakeSystem {
 impl Announce for FakeSystem {
     fn update_ready(&mut self, image: &ImageDigest) -> Result<(), PortError> {
         self.call(|s| s.calls.push(Call::Announced(image.clone())))
+    }
+
+    fn rolled_back(&mut self, failed: &ImageDigest) -> Result<(), PortError> {
+        self.call(|s| s.calls.push(Call::RolledBackNotice(failed.clone())))
     }
 }

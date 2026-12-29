@@ -1,7 +1,7 @@
 use groves_core::location::Roots;
 
 use crate::conformance::{self, SearchItem};
-use crate::search::{LookIn, Query, Search, SearchEvent, Stop, Why};
+use crate::search::{LookIn, Matched, Query, Search, SearchEvent, Stop, Why};
 use crate::search_walk::{Ignore, find_fold};
 use crate::{FileSpec, MemFs, MemSearch, Path};
 
@@ -108,6 +108,179 @@ fn cancel_after_hits_ends_cancelled_and_says_what_was_left() {
     assert_eq!(end.stop, Stop::Cancelled);
     assert!(end.accounts_for(&root.join(&crate::Name::new("later").expect("n"))));
     assert!(end.not_covered.iter().all(|n| n.why == Why::CutShort));
+}
+
+#[test]
+fn parent_gitignore_above_under_is_honored_up_to_git_root() {
+    let fs = MemFs::build()
+        // Rule outside the git repository: must NOT apply inside `repo`.
+        .file("/home/me/outer/.gitignore", FileSpec::text("outside.txt\n"))
+        .folder("/home/me/outer/repo/.git")
+        .file(
+            "/home/me/outer/repo/.gitignore",
+            FileSpec::text("*.log\nbuild/\nsub/secret.txt\n"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/.gitignore",
+            FileSpec::text("!keep.log\n"),
+        )
+        .folder("/home/me/outer/repo/sub/build")
+        .folder("/home/me/outer/repo/sub/nested")
+        .file(
+            "/home/me/outer/repo/sub/a.log",
+            FileSpec::text("needle in log"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/keep.log",
+            FileSpec::text("needle in kept log"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/secret.txt",
+            FileSpec::text("needle in anchored secret"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/build/out.txt",
+            FileSpec::text("needle in ignored folder"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/outside.txt",
+            FileSpec::text("needle outside repo gitignore"),
+        )
+        .file(
+            "/home/me/outer/repo/sub/nested/ok.txt",
+            FileSpec::text("needle in nested ok"),
+        )
+        .finish()
+        .expect("fixture");
+
+    let search = MemSearch::new(&fs, roots());
+    let under = Path::parse("/home/me/outer/repo/sub").expect("under");
+    let nested = Path::parse("/home/me/outer/repo/sub/nested").expect("nested");
+    let query = Query::new("needle", under.clone(), LookIn::Contents, 50, false).expect("q");
+    let events = search.search(query).drain();
+
+    let mut hit_names: Vec<String> = events
+        .iter()
+        .filter_map(|e| match e {
+            SearchEvent::Hit(h) => Some(
+                h.path
+                    .to_string()
+                    .trim_start_matches("/home/me/outer/repo/sub/")
+                    .to_owned(),
+            ),
+            SearchEvent::End(_) => None,
+        })
+        .collect();
+    hit_names.sort();
+    assert_eq!(hit_names, ["keep.log", "nested/ok.txt", "outside.txt"]);
+
+    let Some(SearchEvent::End(end)) = events.last() else {
+        panic!("missing End event");
+    };
+    assert_eq!(end.stop, Stop::Finished);
+    assert!(end.accounts_for(&under));
+    assert!(end.accounts_for(&nested));
+}
+
+#[test]
+fn parent_gitignore_without_git_root_is_honored() {
+    let fs = MemFs::build()
+        .file("/home/me/proj/.gitignore", FileSpec::text("*.tmp\n"))
+        .folder("/home/me/proj/deep/sub")
+        .file(
+            "/home/me/proj/deep/sub/skip.tmp",
+            FileSpec::text("needle tmp"),
+        )
+        .file(
+            "/home/me/proj/deep/sub/keep.txt",
+            FileSpec::text("needle txt"),
+        )
+        .finish()
+        .expect("fixture");
+
+    let search = MemSearch::new(&fs, roots());
+    let under = Path::parse("/home/me/proj/deep/sub").expect("under");
+    let query = Query::new("needle", under.clone(), LookIn::Contents, 50, false).expect("q");
+    let events = search.search(query).drain();
+
+    let hits: Vec<String> = events
+        .iter()
+        .filter_map(|e| match e {
+            SearchEvent::Hit(h) => Some(h.entry.name.as_str().to_owned()),
+            SearchEvent::End(_) => None,
+        })
+        .collect();
+    assert_eq!(hits, ["keep.txt"]);
+    let Some(SearchEvent::End(end)) = events.last() else {
+        panic!("missing End event");
+    };
+    assert!(end.accounts_for(&under));
+}
+
+#[test]
+fn large_file_linear_scan_and_crlf_unicode_matching() {
+    // Adversarial pattern: 2000 lines of repeated 'a's (256 KiB total) with CRLF,
+    // matching a long repeated-prefix needle only on the final line.
+    let mut big = String::with_capacity(300 * 1024);
+    let filler = "a".repeat(128);
+    for _ in 0..2000 {
+        big.push_str(&filler);
+        big.push_str("\r\n");
+    }
+    let needle = format!("{}b", "a".repeat(80));
+    big.push_str("prefix ");
+    big.push_str(&needle.to_ascii_uppercase());
+    big.push_str(" suffix\r\n");
+
+    let fs = MemFs::build()
+        .file("/home/me/t/big.txt", FileSpec::text(&big))
+        .file(
+            "/home/me/t/uni.txt",
+            FileSpec::text("hello\nİSTANBUL Kelvin\n"),
+        )
+        .finish()
+        .expect("fixture");
+
+    let search = MemSearch::new(&fs, roots());
+    let under = Path::parse("/home/me/t").expect("under");
+    let q = Query::new(&needle, under.clone(), LookIn::Contents, 10, false).expect("q");
+    let events = search.search(q).drain();
+    let hit = events
+        .iter()
+        .find_map(|e| match e {
+            SearchEvent::Hit(h) => Some(h),
+            SearchEvent::End(_) => None,
+        })
+        .expect("expected hit in big.txt");
+    match &hit.matched {
+        Matched::Line { number, text, span } => {
+            assert_eq!(*number, 2001);
+            assert!(!text.ends_with('\r'));
+            assert_eq!(&text[span.clone()], needle.to_ascii_uppercase());
+        }
+        other => panic!("expected line match, got {other:?}"),
+    }
+
+    // Unicode case folding across non-ASCII -> ASCII ('İ' -> 'i', 'K' -> 'k').
+    assert_eq!(find_fold("İSTANBUL", "istanbul"), Some(0..9));
+    assert_eq!(find_fold("Kelvin", "kelvin"), Some(0..8));
+    let q_uni = Query::new("istanbul", under, LookIn::Contents, 10, false).expect("q");
+    let uni_events = search.search(q_uni).drain();
+    let uni_hit = uni_events
+        .iter()
+        .find_map(|e| match e {
+            SearchEvent::Hit(h) => Some(h),
+            SearchEvent::End(_) => None,
+        })
+        .expect("expected Unicode hit");
+    assert_eq!(uni_hit.entry.name.as_str(), "uni.txt");
+    match &uni_hit.matched {
+        Matched::Line { number, text, span } => {
+            assert_eq!(*number, 2);
+            assert_eq!(&text[span.clone()], "İSTANBUL");
+        }
+        other => panic!("expected line match, got {other:?}"),
+    }
 }
 
 mod fl8 {

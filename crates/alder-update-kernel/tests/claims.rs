@@ -1,5 +1,5 @@
-//! Claims U1 to U6 of docs/verification.md, property-tested, each with a mutant the property must
-//! fail. None is proved.
+//! Claims U1 to U6, U11, and U12 of docs/verification.md, property-tested, each with a mutant the
+//! property must fail. None is proved.
 //!
 //! The machine runs against a fake of the system: the deployments, the registry, a person, and a
 //! driver that carries out one command at a time and can fail or lose power between any two.
@@ -7,7 +7,8 @@
 use std::collections::VecDeque;
 
 use alder_update_kernel::{
-    Command, Conditions, Digest, Event, Phase, Record, State, Status, step, welcome,
+    Command, Conditions, Digest, Event, Health, MAX_FAILED_SIGN_INS, Phase, Record, State, Status,
+    step, welcome,
 };
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngAlgorithm, TestCaseError, TestError, TestRng, TestRunner};
@@ -48,6 +49,12 @@ enum Op {
     /// A late or repeated answer.
     Stray(u8, u8),
     PolicyOff(bool),
+    /// Early boot reports the currently booted deployment.
+    Booted,
+    /// A sign-in on the currently booted deployment ended (`true` = confirmed, `false` = failed).
+    SignInEnded(bool),
+    /// The session on the currently booted deployment stayed up for 60s and confirmed.
+    SessionConfirmed,
 }
 
 fn arb_conditions() -> impl Strategy<Value = Conditions> {
@@ -65,19 +72,22 @@ fn arb_op() -> impl Strategy<Value = Op> {
         1 => any::<bool>().prop_map(Op::Fail),
         1 => Just(Op::PowerLoss),
         1 => Just(Op::PowerLossAfter),
-        2 => Just(Op::Restart),
+        3 => Just(Op::Restart),
         3 => (0u8..4).prop_map(Op::Publish),
-        3 => Just(Op::RollBackRequested),
+        2 => Just(Op::RollBackRequested),
         1 => Just(Op::ExternalRollback),
         1 => (0u8..4).prop_map(Op::Asked),
         1 => Just(Op::Look),
         1 => (0u8..3, 0u8..4).prop_map(|(k, n)| Op::Stray(k, n)),
         1 => prop::bool::weighted(0.3).prop_map(Op::PolicyOff),
+        3 => Just(Op::Booted),
+        4 => any::<bool>().prop_map(Op::SignInEnded),
+        4 => Just(Op::SessionConfirmed),
     ]
 }
 
 fn arb_ops() -> impl Strategy<Value = Vec<Op>> {
-    prop::collection::vec(arb_op(), 0..120)
+    prop::collection::vec(arb_op(), 0..140)
 }
 
 struct World {
@@ -90,9 +100,15 @@ struct World {
     published: Digest,
     /// Every deployment that has been the running one.
     ran: Vec<Digest>,
+    /// Deployments that have reached a confirmed session (initial booted image starts confirmed).
+    confirmed: Vec<Digest>,
     /// Images the machine was told were rolled back from, and not asked for since.
     left: Vec<Digest>,
     notified: Vec<Digest>,
+    /// Automatic rollbacks awaiting their one-shot post-rollback notification (U5).
+    pending_auto_notices: Vec<Digest>,
+    /// Whether the person has an unanswered `RollBackRequested` in the current boot.
+    user_rollback_pending: bool,
     /// Verified since the last start.
     verified: Vec<Digest>,
     tape: Vec<(Option<Event>, Option<Command>)>,
@@ -114,8 +130,11 @@ impl World {
             },
             published: d(1),
             ran: vec![d(0)],
+            confirmed: vec![d(0)],
             left: Vec::new(),
             notified: Vec::new(),
+            pending_auto_notices: Vec::new(),
+            user_rollback_pending: false,
             verified: Vec::new(),
             tape: Vec::new(),
         }
@@ -126,6 +145,24 @@ impl World {
             Event::Verified(x) => self.verified.push(x),
             Event::Asked(x) => self.left.retain(|l| *l != x),
             Event::Status(s) if s.rollback_queued => self.leave(s.booted),
+            Event::SessionConfirmed(x) | Event::SignInEnded(x, true) if x == self.system.booted => {
+                if !self.confirmed.contains(&x) {
+                    self.confirmed.push(x);
+                }
+                self.pending_auto_notices.retain(|b| *b != x);
+            }
+            Event::RollBackRequested => {
+                if !matches!(self.state.phase(), Phase::RollingBack(_)) {
+                    self.user_rollback_pending = true;
+                }
+            }
+            Event::RollBackFailed | Event::Interrupted | Event::Refused => {
+                if matches!(event, Event::RollBackFailed) {
+                    self.pending_auto_notices
+                        .retain(|b| *b != self.system.booted);
+                }
+                self.user_rollback_pending = false;
+            }
             _ => {}
         }
         let before = self.state.clone();
@@ -143,6 +180,9 @@ impl World {
         if let Some(command) = command {
             self.check(event, command)?;
             self.queue.push_back(command);
+        } else if matches!(event, Event::Status(_)) && before.phase() == Phase::AskedToRollBack {
+            // The user's rollback request was answered with no command (e.g. no rollback slot).
+            self.user_rollback_pending = false;
         }
         Ok(())
     }
@@ -157,6 +197,11 @@ impl World {
         match command {
             Command::Stage(x) => {
                 prop_assert!(self.verified.contains(&x), "U1: staged unverified {x:?}");
+                prop_assert!(
+                    self.confirmed.contains(&self.system.booted),
+                    "U2: staged {x:?} while booted {:?} is on trial",
+                    self.system.booted
+                );
                 prop_assert!(!self.left.contains(&x), "U4: staged {x:?} again");
             }
             Command::Fetch(x) => {
@@ -166,23 +211,45 @@ impl World {
                 prop_assert!(!self.notified.contains(&x), "U5: {x:?} announced twice");
                 self.notified.push(x);
             }
-            Command::RollBack => {
-                // Only as the answer to the person's request.
+            Command::NotifyRolledBack(x) => {
                 prop_assert!(
-                    matches!(event, Event::Status(s) if !s.rollback_queued),
-                    "U2: a rollback out of {event:?}"
+                    self.confirmed.contains(&self.system.booted),
+                    "U5: rollback notice for {x:?} raised before confirmed session"
                 );
-                let asked = self
-                    .tape
-                    .iter()
-                    .rev()
-                    .skip(1)
-                    .find_map(|(e, c)| match (e, c) {
-                        (Some(Event::RollBackRequested), _) => Some(true),
-                        (_, Some(Command::RollBack)) => Some(false),
-                        _ => None,
-                    });
-                prop_assert_eq!(asked, Some(true), "U2: a rollback nobody asked for");
+                prop_assert!(
+                    self.system.booted != x,
+                    "U5: rollback notice for {x:?} raised while still booted on {x:?}"
+                );
+                prop_assert!(
+                    self.pending_auto_notices.contains(&x),
+                    "U5: unexpected or duplicate automatic rollback notice for {x:?}"
+                );
+                self.pending_auto_notices.retain(|b| *b != x);
+            }
+            Command::RollBack => {
+                let user_requested = self.user_rollback_pending;
+                self.user_rollback_pending = false;
+                if user_requested {
+                    prop_assert!(
+                        matches!(event, Event::Status(s) if !s.rollback_queued),
+                        "U2: U12: a rollback out of {event:?}"
+                    );
+                } else {
+                    // Automatic rollback (U12): never away from a confirmed deployment, and never
+                    // undoing a queued rollback.
+                    prop_assert!(
+                        !self.confirmed.contains(&self.system.booted),
+                        "U12: automatic rollback away from confirmed {:?}",
+                        self.system.booted
+                    );
+                    prop_assert!(
+                        matches!(event, Event::Status(s) if !s.rollback_queued),
+                        "U2: U12: automatic rollback out of {event:?}"
+                    );
+                    if !self.pending_auto_notices.contains(&self.system.booted) {
+                        self.pending_auto_notices.push(self.system.booted);
+                    }
+                }
                 self.leave(self.system.booted);
             }
             Command::ReadStatus | Command::QueryRegistry | Command::Verify(_) => {}
@@ -208,11 +275,11 @@ impl World {
                 prop_assert_eq!(kept, (self.system.booted, self.system.rollback));
                 Some(Event::Staged(x))
             }
-            Command::Notify(_) => None,
+            Command::Notify(_) | Command::NotifyRolledBack(_) => None,
             Command::RollBack => {
                 prop_assert!(
                     !self.system.rollback_queued,
-                    "U2: a second rollback takes the first back"
+                    "U2: U12: a second rollback takes the first back"
                 );
                 self.roll_back();
                 Some(Event::RollBackQueued)
@@ -243,15 +310,29 @@ impl World {
         }
         self.system.staged = None;
         self.system.rollback_queued = false;
-        // U2: what ran before this start is still on disk, and so is whatever is kept.
+        // U2 (sharpened): what ran before this start is still on disk, and at least one of
+        // {booted, rollback} is a confirmed deployment (so a trial image always keeps a confirmed
+        // deployment in the rollback slot).
         let held = [Some(self.system.booted), self.system.rollback];
         prop_assert!(held.contains(&Some(was)), "U2: {was:?} is gone");
         if let Some(kept) = self.system.rollback {
             prop_assert!(self.ran.contains(&kept), "U2: {kept:?} never ran");
         }
+        let has_confirmed = self.confirmed.contains(&self.system.booted)
+            || self
+                .system
+                .rollback
+                .is_some_and(|kept| self.confirmed.contains(&kept));
+        prop_assert!(
+            has_confirmed,
+            "U2: neither booted {:?} nor rollback {:?} is confirmed",
+            self.system.booted,
+            self.system.rollback
+        );
         self.ran.push(self.system.booted);
         self.queue.clear();
         self.verified.clear();
+        self.user_rollback_pending = false;
         self.state = State::resume(self.disk.clone());
         self.tape.push((None, None));
         Ok(())
@@ -309,6 +390,11 @@ impl World {
                 }
             }
             Op::PolicyOff(off) => self.system.policy_enforced = !off,
+            Op::Booted => self.feed(Event::Booted(self.system.booted))?,
+            Op::SignInEnded(confirmed) => {
+                self.feed(Event::SignInEnded(self.system.booted, confirmed))?;
+            }
+            Op::SessionConfirmed => self.feed(Event::SessionConfirmed(self.system.booted))?,
         }
         Ok(())
     }
@@ -336,10 +422,11 @@ fn same_cases(cases: u32) -> TestRunner {
 
 /// The mutant is caught by the claim's own message.
 fn caught(mutant: Step, claim: &str) {
+    let tag = format!("{claim}:");
     let result = same_cases(20_000).run(&arb_ops(), |ops| {
         match run(mutant, &ops) {
             // Another claim failing first is not this mutant being caught.
-            Err(TestCaseError::Fail(why)) if why.message().contains(claim) => {
+            Err(TestCaseError::Fail(why)) if why.message().contains(&tag) => {
                 Err(TestCaseError::Fail(why))
             }
             _ => Ok(()),
@@ -353,13 +440,14 @@ fn caught(mutant: Step, claim: &str) {
 
 /// Every claim that is checked along a run is checked in every run; these name them one by one.
 fn holds(claim: &str) {
+    let tag = format!("{claim}:");
     let mut runner = TestRunner::new(Config {
         cases: 2048,
         failure_persistence: None,
         ..Config::default()
     });
     let result = runner.run(&arb_ops(), |ops| match run(step, &ops) {
-        Err(TestCaseError::Fail(why)) if why.message().contains(claim) => {
+        Err(TestCaseError::Fail(why)) if why.message().contains(&tag) => {
             Err(TestCaseError::Fail(why))
         }
         _ => Ok(()),
@@ -407,6 +495,20 @@ fn u2_the_property_catches_a_machine_that_ignores_a_queued_rollback() {
             }),
             other => other,
         };
+        step(state, event)
+    }
+    caught(mutant, "U2");
+}
+
+#[test]
+fn u2_the_property_catches_staging_while_on_trial() {
+    fn mutant(mut state: State, event: Event) -> (State, Option<Command>) {
+        // Pretend an OnTrial deployment is already Confirmed right before reading Status.
+        if let Some(Health::OnTrial(trial, _)) = state.health()
+            && matches!(event, Event::Status(_))
+        {
+            state = step(state, Event::SessionConfirmed(trial)).0;
+        }
         step(state, event)
     }
     caught(mutant, "U2");
@@ -477,6 +579,244 @@ fn u5_the_property_catches_a_machine_that_forgets_what_it_announced() {
     caught(mutant, "U5");
 }
 
+#[test]
+fn u5_the_property_catches_duplicate_rollback_notification() {
+    fn mutant(state: State, event: Event) -> (State, Option<Command>) {
+        let pending = state.record().pending_rollback_notice;
+        let (next, command) = step(state, event);
+        if matches!(command, Some(Command::NotifyRolledBack(_)))
+            && let Some(bad) = pending
+        {
+            let mut record = next.record().clone();
+            record.pending_rollback_notice = Some(bad);
+            return (State::resume(record), command);
+        }
+        (next, command)
+    }
+    caught(mutant, "U5");
+}
+
+/// Checks U11 (`trial_ends`): starting from `OnTrial(d, initial_failed)` with a previous
+/// deployment available, arbitrary interleaved events plus two `SignInEnded(d, false)` always
+/// reach `Confirmed(d)` or emit `Command::RollBack` after at most two unconfirmed sign-ins.
+fn check_trial_ends(
+    machine: Step,
+    initial_failed: u8,
+    interleaved: &[Event],
+) -> Result<(), TestCaseError> {
+    let (a, b) = (d(0), d(1));
+    let on_b = Status {
+        booted: b,
+        staged: None,
+        rollback: Some(a),
+        rollback_queued: false,
+        policy_enforced: true,
+    };
+    let mut state = State::resume(Record {
+        health: Some(Health::OnTrial(b, initial_failed)),
+        confirmed: vec![a],
+        ..Record::default()
+    });
+    let mut rolled_back = false;
+    let mut failed_sent = 0u8;
+
+    let feed_and_deliver = |state: &mut State, event: Event, rolled_back: &mut bool| {
+        let (next, cmd) = machine(std::mem::take(state), event);
+        *state = next;
+        let mut pending = cmd;
+        for _ in 0..4 {
+            let Some(c) = pending.take() else { break };
+            match c {
+                Command::ReadStatus => {
+                    let (n, c2) = machine(std::mem::take(state), Event::Status(on_b));
+                    *state = n;
+                    pending = c2;
+                }
+                Command::RollBack => {
+                    *rolled_back = true;
+                    let (n, c2) = machine(std::mem::take(state), Event::RollBackQueued);
+                    *state = n;
+                    pending = c2;
+                }
+                Command::QueryRegistry => {
+                    let (n, c2) = machine(std::mem::take(state), Event::Published(d(2)));
+                    *state = n;
+                    pending = c2;
+                }
+                Command::Fetch(x) => {
+                    let (n, c2) = machine(std::mem::take(state), Event::Fetched(x));
+                    *state = n;
+                    pending = c2;
+                }
+                Command::Verify(x) => {
+                    let (n, c2) = machine(std::mem::take(state), Event::Verified(x));
+                    *state = n;
+                    pending = c2;
+                }
+                Command::Stage(x) => {
+                    let (n, c2) = machine(std::mem::take(state), Event::Staged(x));
+                    *state = n;
+                    pending = c2;
+                }
+                Command::Notify(_) | Command::NotifyRolledBack(_) => {}
+            }
+        }
+    };
+
+    for &ev in interleaved {
+        // Keep the world on trial image B without external RollBackRequested so we test
+        // automatic trial termination.
+        let safe_ev = match ev {
+            Event::Tick(c) => Event::Tick(c),
+            Event::Booted(_) => Event::Booted(b),
+            Event::Status(_) => Event::Status(on_b),
+            Event::Interrupted => Event::Interrupted,
+            Event::Refused => Event::Refused,
+            Event::Published(x) => Event::Published(x),
+            Event::SessionConfirmed(_) => Event::SessionConfirmed(b),
+            Event::SignInEnded(_, true) => Event::SignInEnded(b, true),
+            Event::SignInEnded(_, false) => {
+                if failed_sent < MAX_FAILED_SIGN_INS {
+                    failed_sent = failed_sent.saturating_add(1);
+                    Event::SignInEnded(b, false)
+                } else {
+                    continue;
+                }
+            }
+            _ => continue,
+        };
+        feed_and_deliver(&mut state, safe_ev, &mut rolled_back);
+        if state.health() == Some(Health::Confirmed(b)) || rolled_back {
+            return Ok(());
+        }
+    }
+
+    // Complete up to 2 unconfirmed sign-ins on B.
+    while failed_sent < MAX_FAILED_SIGN_INS {
+        failed_sent = failed_sent.saturating_add(1);
+        feed_and_deliver(&mut state, Event::SignInEnded(b, false), &mut rolled_back);
+        if state.health() == Some(Health::Confirmed(b)) || rolled_back {
+            return Ok(());
+        }
+    }
+
+    // Even if initial_failed was already >= 2 and no SignInEnded ran yet, Booted(b) ends trial.
+    if state.health() != Some(Health::Confirmed(b)) && !rolled_back {
+        feed_and_deliver(&mut state, Event::Booted(b), &mut rolled_back);
+    }
+
+    prop_assert!(
+        state.health() == Some(Health::Confirmed(b)) || rolled_back,
+        "U11: trial image stayed on trial after {MAX_FAILED_SIGN_INS} failed sign-ins: {:?}, phase={:?}",
+        state.health(),
+        state.phase()
+    );
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(Config { cases: 2048, ..Config::default() })]
+    #[test]
+    fn u11_trial_ends(
+        initial_failed in 0u8..=3,
+        interleaved in prop::collection::vec(arb_event(), 0..24),
+    ) {
+        check_trial_ends(step, initial_failed, &interleaved)?;
+    }
+}
+
+#[test]
+fn u11_the_property_catches_a_machine_that_never_counts_failed_sign_ins() {
+    fn mutant(state: State, event: Event) -> (State, Option<Command>) {
+        if matches!(event, Event::SignInEnded(_, false)) {
+            return (state, None);
+        }
+        step(state, event)
+    }
+    let strat = (0u8..=1, prop::collection::vec(arb_event(), 0..16));
+    let result = same_cases(2048).run(&strat, |(initial_failed, interleaved)| {
+        check_trial_ends(mutant, initial_failed, &interleaved)
+    });
+    assert!(
+        matches!(result, Err(TestError::Fail(..))),
+        "U11 did not catch the mutant that never counts failed sign-ins"
+    );
+}
+
+#[test]
+fn u12_confirmed_is_kept() {
+    holds("U12");
+}
+
+#[test]
+fn u12_the_property_catches_auto_rollback_from_confirmed() {
+    fn mutant(state: State, event: Event) -> (State, Option<Command>) {
+        if let Event::SignInEnded(d, false) = event
+            && matches!(state.health(), Some(Health::Confirmed(c)) if c == d)
+        {
+            return (state, Some(Command::RollBack));
+        }
+        step(state, event)
+    }
+    caught(mutant, "U12");
+}
+
+#[test]
+fn u4_auto_rollback_is_not_reoffered() {
+    let (a, b, c) = (d(0), d(1), d(2));
+    let on_b = Status {
+        booted: b,
+        staged: None,
+        rollback: Some(a),
+        rollback_queued: false,
+        policy_enforced: true,
+    };
+    let on_a = Status {
+        booted: a,
+        staged: None,
+        rollback: Some(b),
+        rollback_queued: false,
+        policy_enforced: true,
+    };
+    // Start with A confirmed, boot B on trial.
+    let mut state = State::resume(Record {
+        health: Some(Health::Confirmed(a)),
+        confirmed: vec![a],
+        ..Record::default()
+    });
+    state = step(state, Event::Booted(b)).0;
+    assert_eq!(state.health(), Some(Health::OnTrial(b, 0)));
+
+    // Two failed sign-ins trigger automatic rollback.
+    let (s, cmd) = step(state, Event::SignInEnded(b, false));
+    assert_eq!(cmd, None);
+    let (s, cmd) = step(s, Event::SignInEnded(b, false));
+    assert_eq!(cmd, Some(Command::ReadStatus));
+    let (s, cmd) = step(s, Event::Status(on_b));
+    assert_eq!(cmd, Some(Command::RollBack));
+    let (s, _) = step(s, Event::RollBackQueued);
+
+    // Reboot into A: A is immediately Confirmed; first confirmed session announces rollback ONCE.
+    let s = State::resume(s.record().clone());
+    let (s, cmd) = step(s, Event::Booted(a));
+    assert_eq!(cmd, None);
+    assert_eq!(s.health(), Some(Health::Confirmed(a)));
+    let (s, cmd) = step(s, Event::SessionConfirmed(a));
+    assert_eq!(cmd, Some(Command::NotifyRolledBack(b)));
+    let (s, cmd) = step(s, Event::SessionConfirmed(a));
+    assert_eq!(cmd, None);
+
+    // B is not offered again (U4), while C IS offered.
+    let (s, _) = step(s, Event::Tick(GOOD));
+    let (s, _) = step(s, Event::Status(on_a));
+    let (s, cmd) = step(s, Event::Published(b));
+    assert_eq!(cmd, None);
+    let (s, _) = step(s, Event::Tick(GOOD));
+    let (s, _) = step(s, Event::Status(on_a));
+    let (_, cmd) = step(s, Event::Published(c));
+    assert_eq!(cmd, Some(Command::Fetch(c)));
+}
+
 fn arb_digest() -> impl Strategy<Value = Digest> {
     (0u8..4).prop_map(d)
 }
@@ -512,18 +852,39 @@ fn arb_event() -> impl Strategy<Value = Event> {
         Just(Event::RollBackQueued),
         Just(Event::RollBackFailed),
         arb_digest().prop_map(Event::Asked),
+        arb_digest().prop_map(Event::Booted),
+        (arb_digest(), any::<bool>()).prop_map(|(d, c)| Event::SignInEnded(d, c)),
+        arb_digest().prop_map(Event::SessionConfirmed),
+    ]
+}
+
+fn arb_health() -> impl Strategy<Value = Health> {
+    prop_oneof![
+        (arb_digest(), 0u8..=4).prop_map(|(d, n)| Health::OnTrial(d, n)),
+        arb_digest().prop_map(Health::Confirmed),
     ]
 }
 
 fn arb_record() -> impl Strategy<Value = Record> {
     let some = || prop::collection::vec(arb_digest(), 0..4);
-    (some(), some(), prop::option::of(arb_digest())).prop_map(|(rejected, notified, asked)| {
-        Record {
-            rejected,
-            notified,
-            asked,
-        }
-    })
+    (
+        some(),
+        some(),
+        prop::option::of(arb_digest()),
+        prop::option::of(arb_health()),
+        some(),
+        prop::option::of(arb_digest()),
+    )
+        .prop_map(
+            |(rejected, notified, asked, health, confirmed, pending_rollback_notice)| Record {
+                rejected,
+                notified,
+                asked,
+                health,
+                confirmed,
+                pending_rollback_notice,
+            },
+        )
 }
 
 fn returns(step: Step, record: Record, events: &[Event]) -> bool {

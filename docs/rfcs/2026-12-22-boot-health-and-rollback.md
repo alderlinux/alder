@@ -5,7 +5,7 @@ status: draft
 implementation: in-progress
 authors: [Alder-RFC]
 created: 2026-12-22
-updated: 2026-12-23
+updated: 2026-12-29
 issue: https://github.com/alderlinux/alder/issues/1369
 milestone: "M1: alpha, the author lives in it"
 supersedes: []
@@ -49,15 +49,15 @@ A newly booted image is **on trial** until it is **confirmed**.
 
 ## Claims and acceptance tests
 
-The decisions are in `alder_kernel::update::step` ([#153](https://github.com/alderlinux/alder/issues/153)), which gains the states `OnTrial(d, failed_sign_ins)` and `Confirmed(d)` and the events `Booted(d)`, `SignInEnded(d, confirmed: bool)` and `SessionConfirmed(d)`. These join U1 to U6 in [verification.md](../verification.md).
+The decisions are in `alder_update_kernel::step` ([#153](https://github.com/alderlinux/alder/issues/153), [#1503](https://github.com/alderlinux/alder/issues/1503)), which has the health states `Health::OnTrial(d, failed_sign_ins)` and `Health::Confirmed(d)` and the events `Booted(d)`, `SignInEnded(d, confirmed: bool)` and `SessionConfirmed(d)`. These join U1 to U10 in [verification.md](../verification.md) (taking free claim numbers **U11** and **U12** since U7–U10 are already assigned).
 
 | Claim | Statement | How |
 | --- | --- | --- |
-| U2, sharpened | The machine emits `Stage` only when the booted deployment is `Confirmed`. So the rollback slot always holds a confirmed deployment while one exists. | Property-tested with [#153](https://github.com/alderlinux/alder/issues/153); proved with [#187](https://github.com/alderlinux/alder/issues/187) |
-| U7 `trial_ends` | From `OnTrial(d, _)`, every sequence of events reaches `Confirmed(d)` or emits `RollBack(d)` after at most two `SignInEnded(d, false)`. No image stays on trial for ever. | Property-tested, with a mutant that never counts |
-| U8 `confirmed_is_kept` | No reachable state emits an automatic `RollBack` away from a `Confirmed` deployment, and none undoes a rollback the user asked for. | Property-tested; a candidate for proof with U2 |
-| U4, widened | A digest rolled back from automatically is not offered again, exactly as one the user rolled back from. | Property-tested |
-| U5, widened | Each automatic rollback raises exactly one notification, on the first confirmed session after it. | Property-tested |
+| U2, sharpened | The machine emits `Stage` only when the booted deployment is `Confirmed`. So the rollback slot always holds a confirmed deployment while one exists. | Property-tested (`u2_known_good_retained`, `u2_the_property_catches_staging_while_on_trial`); Lean 4 proof planned with [#187](https://github.com/alderlinux/alder/issues/187) |
+| U11 `trial_ends` | From `OnTrial(d, _)`, every sequence of events reaches `Confirmed(d)` or emits `RollBack` after at most two `SignInEnded(d, false)`. No image stays on trial for ever. | Property-tested (`u11_trial_ends`), with a mutant that never counts (`u11_the_property_catches_a_machine_that_never_counts_failed_sign_ins`) |
+| U12 `confirmed_is_kept` | No reachable state emits an automatic `RollBack` away from a `Confirmed` deployment, and none undoes a rollback the user asked for. | Property-tested (`u12_confirmed_is_kept`, `u12_the_property_catches_auto_rollback_from_confirmed`); a candidate for proof with U2 |
+| U4, widened | A digest rolled back from automatically is not offered again, exactly as one the user rolled back from. | Property-tested (`u4_rollback_not_reoffered`, `u4_auto_rollback_is_not_reoffered`) |
+| U5, widened | Each automatic rollback raises at most one notification, on the first confirmed session after it. | Property-tested (`u5_one_notification`, `u5_the_property_catches_duplicate_rollback_notification`) |
 
 Assumed, not proved: that the bootloader counts failed starts and falls back as configured; that bootc swaps the deployments when asked; that systemd reports the session's units truthfully.
 
@@ -115,11 +115,10 @@ Steps, each safe alone:
 4. The session confirmation and the two-sign-in rollback, with acceptance tests 1, 2, 5 and 6 in the drill.
 5. greenboot, after acceptance test 3 passes in a VM.
 
-**As built, 23 December 2026.** This draft is not accepted; what follows is what `main` holds of the two steps that needed no decision.
+**As built, 29 December 2026.** This draft is not accepted; what follows is what `main` holds of the two steps that needed no decision.
 
 - Step 1 is on `main` ([#1352](https://github.com/alderlinux/alder/issues/1352)): the boot menu waits five seconds and lists the previous system with its build's day and name, and the drill picks that line by hand from an image whose session cannot start ([image notes](../../image/README.md#getting-back-the-previous-system)). Seen in a VM; it is in the second public ISO.
-- Step 2 is half done. The update machine is on `main` as `alder_update_kernel::step` with U1 to U6 property-tested ([#153](https://github.com/alderlinux/alder/issues/153)), driven over fakes by `alder-update-core` ([#1362](https://github.com/alderlinux/alder/issues/1362)). It has no trial state: U2 still reads "booted successfully" as "it ran", and the two new claims are not written. That part is [#1503](https://github.com/alderlinux/alder/issues/1503).
-- **The claim numbers in the table above are taken.** [verification.md](../verification.md) already uses U7 for the drill. `trial_ends` and `confirmed_is_kept` get the next free numbers when #1503 lands, and this table follows.
+- Step 2 is complete ([#153](https://github.com/alderlinux/alder/issues/153), [#1362](https://github.com/alderlinux/alder/issues/1362), [#1503](https://github.com/alderlinux/alder/issues/1503)). `alder_update_kernel::step` tracks `Health::OnTrial(d, failed_sign_ins)` and `Health::Confirmed(d)` and handles `Booted(d)`, `SignInEnded(d, confirmed)` and `SessionConfirmed(d)` behind the existing version-1 record format (pre-trial records read as `Confirmed`). U2 is sharpened, U4 and U5 are widened to cover automatic rollbacks, and `trial_ends` (**U11**) and `confirmed_is_kept` (**U12**) are property-tested with mutants in `alder-update-kernel` and exercised over fakes in `alder-update-core`. No systemd unit or boot-time behaviour is enabled yet.
 - Steps 3 to 5 are not started and wait for the decision.
 - A related fault is outside this RFC: on a very slow disk the first start of a fresh install can freeze before any health check could run ([#1496](https://github.com/alderlinux/alder/issues/1496)). The bootloader's counting (step 5) would not see it as a failed update, since there is no previous image to go back to.
 
@@ -137,3 +136,5 @@ Steps, each safe alone:
 2026-12-22: This text drafted in a grooming pass, after background staging landed ([#1312](https://github.com/alderlinux/alder/issues/1312)). Not accepted. Steps 1 and 2 proceed; nothing that changes what a machine does at boot is built before the owner decides.
 
 2026-12-23: As-built notes added after step 1 and the first half of step 2 landed; the implementation field now reads in-progress for those two steps only. Still a draft, still not accepted.
+
+2026-12-29: Step 2 completed (#1503): `OnTrial`/`Confirmed` states, `Booted`/`SignInEnded`/`SessionConfirmed` events, sharpened U2, widened U4/U5, and property-tested U11 (`trial_ends`) and U12 (`confirmed_is_kept`) with mutants landed in `alder-update-kernel` and `alder-update-core`. Still a draft; steps 3 to 5 wait for owner decision.

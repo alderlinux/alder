@@ -7,7 +7,7 @@
 use alder_domain::ImageDigest;
 use alder_fileops::save::{SaveError, load, save, save_new};
 use alder_fileops::{FsError, Path, Tree};
-use alder_update_kernel::{Digest, Record};
+use alder_update_kernel::{Digest, Health, Record};
 use serde_json::{Value, json};
 
 use crate::{from_kernel, to_kernel};
@@ -45,6 +45,20 @@ fn digest(value: &Value) -> Option<Digest> {
     to_kernel(&ImageDigest::parse(value.as_str()?).ok()?)
 }
 
+fn decode_health(value: &Value) -> Option<Health> {
+    let obj = value.as_object()?;
+    let d = digest(obj.get("digest")?)?;
+    match obj.get("state")?.as_str()? {
+        "confirmed" => Some(Health::Confirmed(d)),
+        "on_trial" => {
+            let n = obj.get("failed_sign_ins")?.as_u64()?;
+            let failed = u8::try_from(n).ok()?;
+            Some(Health::OnTrial(d, failed))
+        }
+        _ => None,
+    }
+}
+
 /// The record in `bytes`. Total over arbitrary bytes.
 fn decode(bytes: &[u8]) -> (Record, Loaded) {
     let damaged = |why| (Record::default(), Loaded::Damaged(why));
@@ -70,6 +84,32 @@ fn decode(bytes: &[u8]) -> (Record, Loaded) {
             None => return damaged("`asked` is not a digest"),
         },
     };
+    // Pre-trial records omit `health`, `confirmed`, and `pending_rollback_notice`:
+    // `health: None` causes the kernel to treat the booted image as `Confirmed`.
+    let health = match document.get("health") {
+        None | Some(Value::Null) => None,
+        Some(value) => match decode_health(value) {
+            Some(h) => Some(h),
+            None => return damaged("`health` is malformed"),
+        },
+    };
+    let confirmed = match document.get("confirmed") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(value) => match value
+            .as_array()
+            .and_then(|a| a.iter().map(digest).collect())
+        {
+            Some(ds) => ds,
+            None => return damaged("`confirmed` is not a list of digests"),
+        },
+    };
+    let pending_rollback_notice = match document.get("pending_rollback_notice") {
+        None | Some(Value::Null) => None,
+        Some(value) => match digest(value) {
+            Some(d) => Some(d),
+            None => return damaged("`pending_rollback_notice` is not a digest"),
+        },
+    };
     let loaded = if version > RECORD_VERSION {
         Loaded::Newer(version)
     } else {
@@ -79,6 +119,9 @@ fn decode(bytes: &[u8]) -> (Record, Loaded) {
         rejected,
         notified,
         asked,
+        health,
+        confirmed,
+        pending_rollback_notice,
     };
     (record, loaded)
 }
@@ -86,11 +129,25 @@ fn decode(bytes: &[u8]) -> (Record, Loaded) {
 fn encode(record: &Record) -> Vec<u8> {
     let text = |d: &Digest| from_kernel(*d).map(|d| d.as_str().to_owned());
     let list = |ds: &[Digest]| ds.iter().filter_map(text).collect::<Vec<_>>();
+    let health = record.health.and_then(|h| match h {
+        Health::Confirmed(d) => Some(json!({
+            "state": "confirmed",
+            "digest": text(&d)?,
+        })),
+        Health::OnTrial(d, failed_sign_ins) => Some(json!({
+            "state": "on_trial",
+            "digest": text(&d)?,
+            "failed_sign_ins": failed_sign_ins,
+        })),
+    });
     json!({
         "version": RECORD_VERSION,
         "rejected": list(&record.rejected),
         "notified": list(&record.notified),
         "asked": record.asked.as_ref().and_then(text),
+        "health": health,
+        "confirmed": list(&record.confirmed),
+        "pending_rollback_notice": record.pending_rollback_notice.as_ref().and_then(text),
     })
     .to_string()
     .into_bytes()

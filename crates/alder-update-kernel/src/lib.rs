@@ -1,13 +1,11 @@
 //! The update machine: [`step`] takes a state and an event and returns the next state and at most
 //! one command.
 //!
-//! No IO, no clock, no dependencies, `no_std` plus `alloc`. Nothing runs this yet: an installed
-//! machine still stages with `alder-update-stage`, whose rules the machine follows (#153; the
-//! driver is #1362 and the service #154). There is no automatic rollback here: that waits for the
-//! boot health RFC, which is a draft.
+//! No IO, no clock, no dependencies, `no_std` plus `alloc`. Implements the update state machine
+//! (#153) and boot-health trial/confirmation rules (#1503, RFC `2026-12-22-boot-health-and-rollback`).
 //!
-//! The claims U1 to U6 are listed in `docs/verification.md`. None is machine proved: the proof
-//! toolchain is not set up yet (#78), so what holds is property-tested.
+//! The claims U1 to U6, U11, and U12 are listed in `docs/verification.md`. None is machine proved:
+//! the proof toolchain is not set up yet (#78), so what holds is property-tested.
 //!
 //! What the claims ask of the driver, and nothing here can check:
 //!
@@ -31,6 +29,20 @@ pub struct Digest(pub [u8; 32]);
 
 /// Below this charge, on battery, nothing is downloaded.
 pub const MIN_BATTERY_PERCENT: u8 = 40;
+
+/// How many unconfirmed sign-ins on a trial image trigger an automatic rollback (U11).
+pub const MAX_FAILED_SIGN_INS: u8 = 2;
+
+/// Whether the running deployment has been confirmed to reach the desk (boot health RFC, #1503).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Health {
+    /// A newly booted image awaiting its first confirmed session, with the number of sign-ins
+    /// on it that ended without confirmation.
+    OnTrial(Digest, u8),
+    /// An image confirmed to reach the desk (or a deployment carried over from a pre-trial
+    /// record).
+    Confirmed(Digest),
+}
 
 /// What a background download depends on. A service that does not answer (no NetworkManager, no
 /// UPower) is not a reason to skip: the edge reports it as `false` or `None`.
@@ -97,6 +109,13 @@ pub enum Event {
     RollBackFailed,
     /// The person asked for this image, though it was rolled back from.
     Asked(Digest),
+    /// Early boot reported the running deployment before the login manager starts.
+    Booted(Digest),
+    /// A user sign-in on this deployment ended; `bool` says whether the session had confirmed.
+    SignInEnded(Digest, bool),
+    /// The user's session on this deployment reached the desk and stayed up for the confirmation
+    /// window.
+    SessionConfirmed(Digest),
 }
 
 /// What the driver is asked to do. No command removes or unpins a deployment.
@@ -114,9 +133,11 @@ pub enum Command {
     Stage(Digest),
     /// Say once that the image waits for a restart.
     Notify(Digest),
-    /// Go back to the previous image at the next restart. Only after
-    /// [`Event::RollBackRequested`]. Answer with [`Event::RollBackQueued`] or
-    /// [`Event::RollBackFailed`].
+    /// Say once, on the first confirmed session after an automatic rollback, that the update to
+    /// this image did not start properly and the machine went back.
+    NotifyRolledBack(Digest),
+    /// Go back to the previous image at the next restart. Answer with [`Event::RollBackQueued`]
+    /// or [`Event::RollBackFailed`].
     RollBack,
 }
 
@@ -140,6 +161,9 @@ pub enum Phase {
     AwaitingFirstBoot(Digest),
     /// Reading the deployments before a rollback the person asked for.
     AskedToRollBack,
+    /// Reading the deployments before an automatic rollback of a trial image that failed to
+    /// confirm.
+    AutoRollingBack(Digest),
     /// The rollback was commanded and not yet answered. Carries the image being left. Nothing
     /// else is commanded meanwhile: a second `bootc rollback` would take the first one back.
     RollingBack(Digest),
@@ -154,10 +178,19 @@ pub enum Phase {
 pub struct Record {
     /// Images rolled back from. They are not offered again unless asked for.
     pub rejected: Vec<Digest>,
-    /// Images already announced.
+    /// Images already announced as ready for restart.
     pub notified: Vec<Digest>,
     /// The image the person asked for, until it is staged.
     pub asked: Option<Digest>,
+    /// Boot-health state of the running deployment. `None` in records written before boot-health
+    /// tracking (treated as [`Health::Confirmed`] when the running deployment is observed).
+    pub health: Option<Health>,
+    /// Images confirmed to reach the desk at least once. A confirmed image is never put back on
+    /// trial or left automatically (U12).
+    pub confirmed: Vec<Digest>,
+    /// An automatic rollback from this image happened and awaits its one-shot notification on the
+    /// first confirmed session after it (U5).
+    pub pending_rollback_notice: Option<Digest>,
 }
 
 /// The machine's state. It is built by [`State::resume`] and changed by [`step`] only.
@@ -189,6 +222,12 @@ impl State {
     #[must_use]
     pub const fn record(&self) -> &Record {
         &self.record
+    }
+
+    /// Boot-health state of the current deployment, if observed.
+    #[must_use]
+    pub const fn health(&self) -> Option<Health> {
+        self.record.health
     }
 }
 
@@ -245,7 +284,10 @@ pub fn step(mut state: State, event: Event) -> (State, Option<Command>) {
             None
         }
         Event::RollBackFailed => {
-            if matches!(state.phase, Phase::RollingBack(_)) {
+            if let Phase::RollingBack(left) = state.phase {
+                if state.record.pending_rollback_notice == Some(left) {
+                    state.record.pending_rollback_notice = None;
+                }
                 state.phase = Phase::Idle;
             }
             None
@@ -255,8 +297,113 @@ pub fn step(mut state: State, event: Event) -> (State, Option<Command>) {
             state.record.asked = Some(digest);
             None
         }
+        Event::Booted(digest) => booted(&mut state, digest),
+        Event::SignInEnded(digest, confirmed) => sign_in_ended(&mut state, digest, confirmed),
+        Event::SessionConfirmed(digest) => confirm_session(&mut state, digest),
     };
     (state, command)
+}
+
+fn booted(state: &mut State, digest: Digest) -> Option<Command> {
+    observe_booted(&mut state.record, digest);
+    if matches!(
+        state.phase,
+        Phase::AskedToRollBack
+            | Phase::AutoRollingBack(_)
+            | Phase::RollingBack(_)
+            | Phase::RolledBack(_)
+    ) {
+        return None;
+    }
+    if matches!(
+        state.record.health,
+        Some(Health::OnTrial(trial, failed))
+            if trial == digest
+                && failed >= MAX_FAILED_SIGN_INS
+                && !contains(&state.record.confirmed, digest)
+    ) {
+        state.phase = Phase::AutoRollingBack(digest);
+        Some(Command::ReadStatus)
+    } else {
+        None
+    }
+}
+
+fn sign_in_ended(state: &mut State, digest: Digest, confirmed: bool) -> Option<Command> {
+    if confirmed {
+        return confirm_session(state, digest);
+    }
+    if contains(&state.record.confirmed, digest) {
+        return None;
+    }
+    let Some(Health::OnTrial(trial, failed)) = state.record.health else {
+        return None;
+    };
+    if trial != digest {
+        return None;
+    }
+    let next_failed = failed.saturating_add(1);
+    state.record.health = Some(Health::OnTrial(digest, next_failed));
+    if next_failed >= MAX_FAILED_SIGN_INS
+        && !matches!(
+            state.phase,
+            Phase::AskedToRollBack
+                | Phase::AutoRollingBack(_)
+                | Phase::RollingBack(_)
+                | Phase::RolledBack(_)
+        )
+    {
+        state.phase = Phase::AutoRollingBack(digest);
+        Some(Command::ReadStatus)
+    } else {
+        None
+    }
+}
+
+fn confirm_session(state: &mut State, digest: Digest) -> Option<Command> {
+    if let Some(status) = state.status
+        && status.booted != digest
+    {
+        return None;
+    }
+    state.record.health = Some(Health::Confirmed(digest));
+    remember(&mut state.record.confirmed, digest);
+    if state.phase == Phase::AutoRollingBack(digest) {
+        state.phase = Phase::Idle;
+    }
+    if let Some(failed_digest) = state.record.pending_rollback_notice {
+        state.record.pending_rollback_notice = None;
+        if failed_digest != digest {
+            return Some(Command::NotifyRolledBack(failed_digest));
+        }
+    }
+    None
+}
+
+/// Updates the persisted boot-health state when deployment `booted` is observed running.
+/// Pre-trial records (`health: None`) treat the running image as `Confirmed`.
+/// Any previously confirmed image returns straight to `Confirmed` and is never put back on trial.
+fn observe_booted(record: &mut Record, booted: Digest) {
+    match record.health {
+        None => {
+            record.health = Some(Health::Confirmed(booted));
+            remember(&mut record.confirmed, booted);
+        }
+        Some(_) if contains(&record.confirmed, booted) => {
+            record.health = Some(Health::Confirmed(booted));
+        }
+        Some(Health::OnTrial(d, _)) if d == booted => {}
+        Some(Health::Confirmed(d)) if d == booted => {
+            remember(&mut record.confirmed, booted);
+        }
+        Some(Health::OnTrial(_, _) | Health::Confirmed(_)) => {
+            record.health = Some(Health::OnTrial(booted, 0));
+        }
+    }
+}
+
+fn is_confirmed(state: &State, booted: Digest) -> bool {
+    matches!(state.record.health, Some(Health::Confirmed(d)) if d == booted)
 }
 
 fn tick(state: &mut State, conditions: Conditions) -> Option<Command> {
@@ -275,12 +422,14 @@ fn tick(state: &mut State, conditions: Conditions) -> Option<Command> {
         | Phase::Ready(_)
         | Phase::Staging(_)
         | Phase::AskedToRollBack
+        | Phase::AutoRollingBack(_)
         | Phase::RollingBack(_) => None,
     }
 }
 
 fn read(state: &mut State, status: Status) -> Option<Command> {
     state.status = Some(status);
+    observe_booted(&mut state.record, status.booted);
     // Staging would undo a queued rollback, and the image being left is not wanted again.
     if status.rollback_queued {
         reject(&mut state.record, status.booted);
@@ -289,14 +438,18 @@ fn read(state: &mut State, status: Status) -> Option<Command> {
     }
     match state.phase {
         Phase::Checking => {
-            if status.policy_enforced {
+            if status.policy_enforced && is_confirmed(state, status.booted) {
                 Some(Command::QueryRegistry)
             } else {
                 rest(state)
             }
         }
         Phase::Ready(digest) => {
-            if !status.policy_enforced || digest == status.booted || blocked(state, digest) {
+            if !status.policy_enforced
+                || !is_confirmed(state, status.booted)
+                || digest == status.booted
+                || blocked(state, digest)
+            {
                 rest(state)
             } else if status.staged == Some(digest) {
                 announce(state, digest)
@@ -308,6 +461,24 @@ fn read(state: &mut State, status: Status) -> Option<Command> {
         Phase::AskedToRollBack => {
             if status.rollback.is_some() {
                 reject(&mut state.record, status.booted);
+                state.phase = Phase::RollingBack(status.booted);
+                Some(Command::RollBack)
+            } else {
+                rest(state)
+            }
+        }
+        Phase::AutoRollingBack(expected) => {
+            let still_failed_trial = matches!(
+                state.record.health,
+                Some(Health::OnTrial(d, failed))
+                    if d == status.booted && d == expected && failed >= MAX_FAILED_SIGN_INS
+            );
+            if still_failed_trial
+                && !contains(&state.record.confirmed, status.booted)
+                && status.rollback.is_some()
+            {
+                reject(&mut state.record, status.booted);
+                state.record.pending_rollback_notice = Some(status.booted);
                 state.phase = Phase::RollingBack(status.booted);
                 Some(Command::RollBack)
             } else {
@@ -338,6 +509,7 @@ fn published(state: &mut State, digest: Digest) -> Option<Command> {
         announce(state, digest)
     } else if !status.policy_enforced
         || status.rollback_queued
+        || !is_confirmed(state, status.booted)
         || digest == status.booted
         || blocked(state, digest)
     {
@@ -390,13 +562,19 @@ fn stop(state: &mut State) {
         | Phase::Verifying(digest)
         | Phase::Ready(digest)
         | Phase::Staging(digest) => Phase::Failed(digest),
-        Phase::Checking | Phase::AskedToRollBack => Phase::Idle,
+        Phase::Checking | Phase::AskedToRollBack | Phase::AutoRollingBack(_) => Phase::Idle,
         phase @ (Phase::Idle
         | Phase::AwaitingFirstBoot(_)
         | Phase::RollingBack(_)
         | Phase::RolledBack(_)
         | Phase::Failed(_)) => phase,
     };
+}
+
+fn remember(digests: &mut Vec<Digest>, digest: Digest) {
+    if !contains(digests, digest) {
+        digests.push(digest);
+    }
 }
 
 fn reject(record: &mut Record, digest: Digest) {
