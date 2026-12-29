@@ -3,12 +3,14 @@
 use crate::{
     end::Ender,
     overview::{column, icon, label, line},
+    processes::FlatList,
     search::Results,
 };
 use alder_monitor_model::{
     OverviewView, ProcessGroup,
     apps::{Apps, Choices, Event, Footer, StopTarget, View},
     ending::{self, RowAction, RowKey, Target},
+    processes::{Choices as ProcessChoices, Mode},
 };
 use alder_proc::GroveKey;
 use alder_ui::widgets;
@@ -21,11 +23,15 @@ pub struct Page {
     pub tools: gtk::Box,
     data: RefCell<Option<Apps>>,
     choices: Rc<RefCell<Choices>>,
+    mode: Rc<RefCell<Mode>>,
+    by_app_btn: gtk::ToggleButton,
+    all_procs_btn: gtk::ToggleButton,
     search: gtk::SearchEntry,
     banner: gtk::Box,
     headings: Vec<gtk::Button>,
     rows: gtk::Box,
     head: gtk::Box,
+    flat: Rc<FlatList>,
     results: Results,
     summary: gtk::Label,
     empty: gtk::Label,
@@ -102,6 +108,10 @@ impl EndButton {
         }
         self.names.replace(target.map(|t| (t.clone(), action)));
     }
+
+    pub(crate) fn force_visible(&self) {
+        self.button.add_css_class("on");
+    }
 }
 
 struct Child {
@@ -123,6 +133,8 @@ impl Page {
     pub fn new(
         view: &OverviewView,
         choices: Rc<RefCell<Choices>>,
+        mode: Rc<RefCell<Mode>>,
+        process_choices: Rc<RefCell<ProcessChoices>>,
         fixture: bool,
         ender: Rc<Ender>,
         stop: impl Fn(StopTarget) + 'static,
@@ -138,12 +150,14 @@ impl Page {
         )]);
         tools.append(&search);
         let modes = line("ranges");
-        for (name, active) in [("By app", true), ("All processes", false)] {
-            let mode = gtk::ToggleButton::with_label(name);
-            mode.set_active(active);
-            mode.set_sensitive(false);
-            modes.append(&mode);
-        }
+        let initial_mode = *mode.borrow();
+        let by_app_btn = gtk::ToggleButton::with_label("By app");
+        let all_procs_btn = gtk::ToggleButton::with_label("All processes");
+        all_procs_btn.set_group(Some(&by_app_btn));
+        by_app_btn.set_active(initial_mode == Mode::ByApp);
+        all_procs_btn.set_active(initial_mode == Mode::AllProcesses);
+        modes.append(&by_app_btn);
+        modes.append(&all_procs_btn);
         tools.append(&modes);
         let root = column("apps-page");
         let banner = column("apps-banner");
@@ -165,6 +179,8 @@ impl Page {
         }
         head.append(&line("row-slot"));
         root.append(&head);
+        let flat = FlatList::new(process_choices, ender.clone());
+        root.append(&flat.head);
         let rows = column("app-tree");
         rows.add_css_class("panel");
         rows.set_overflow(gtk::Overflow::Hidden);
@@ -172,6 +188,7 @@ impl Page {
         let results = Results::new();
         let body = column("app-body");
         body.append(&rows);
+        body.append(&flat.rows);
         body.append(results.widget());
         let scroll = gtk::ScrolledWindow::builder()
             .child(&body)
@@ -200,15 +217,47 @@ impl Page {
             headings,
             rows,
             head,
+            flat,
             results,
             empty,
             summary,
             groups: RefCell::default(),
             choices,
+            mode,
+            by_app_btn: by_app_btn.clone(),
+            all_procs_btn: all_procs_btn.clone(),
             search: search.clone(),
             data: RefCell::default(),
             stop: Rc::new(stop),
             ender,
+        });
+        let weak = Rc::downgrade(&page);
+        by_app_btn.connect_toggled(move |btn| {
+            if btn.is_active()
+                && let Some(page) = weak.upgrade()
+            {
+                page.mode.replace(Mode::ByApp);
+                page.redraw();
+            }
+        });
+        let weak = Rc::downgrade(&page);
+        all_procs_btn.connect_toggled(move |btn| {
+            if btn.is_active()
+                && let Some(page) = weak.upgrade()
+            {
+                page.mode.replace(Mode::AllProcesses);
+                page.redraw();
+            }
+        });
+        let weak = Rc::downgrade(&page);
+        page.flat.on_summary(move |text| {
+            if let Some(page) = weak.upgrade() {
+                let searching = !page.choices.borrow().query().trim().is_empty();
+                let is_flat = *page.mode.borrow() == Mode::AllProcesses;
+                if is_flat && !searching {
+                    page.summary.set_text(text);
+                }
+            }
         });
         let weak = Rc::downgrade(&page);
         page.ender.on_change(move || {
@@ -254,26 +303,34 @@ impl Page {
 
     pub fn update(self: &Rc<Self>, view: &OverviewView) -> Result<(), ViewError> {
         self.data.replace(view.apps.clone());
+        self.flat.update(view.processes.clone());
         self.apply_sample()
     }
 
     pub fn open(self: &Rc<Self>) -> Result<(), ViewError> {
+        self.mode.replace(Mode::ByApp);
+        self.by_app_btn.set_active(true);
         self.search.set_text("");
         self.apply_sample()
     }
 
     fn apply_sample(self: &Rc<Self>) -> Result<(), ViewError> {
-        let focus = self
-            .choices
-            .borrow_mut()
-            .step(Event::Sample(self.data.borrow().as_ref()));
+        let focus = {
+            let data = self.data.borrow();
+            self.choices.borrow_mut().step(Event::Sample(data.as_ref()))
+        };
+        if focus.is_some() {
+            self.mode.replace(Mode::ByApp);
+            self.by_app_btn.set_active(true);
+        }
         self.draw()?;
-        if let Some(key) = focus
-            && let Some(group) = self.groups.borrow().get(&key)
-        {
+        let button = focus.and_then(|key| {
+            let groups = self.groups.borrow();
+            groups.get(&key).map(|group| group.toggle.downgrade())
+        });
+        if let Some(button) = button {
             // The page may not be attached yet. GTK scrolls the focused
             // button into view once the new rows have been allocated.
-            let button = group.toggle.downgrade();
             libadwaita::glib::idle_add_local_once(move || {
                 if let Some(button) = button.upgrade()
                     && button.has_css_class("selected")
@@ -287,11 +344,14 @@ impl Page {
 
     /// A result's group, at its place in the tree.
     fn show(self: &Rc<Self>, key: ProcessGroup) {
+        self.mode.replace(Mode::ByApp);
+        self.by_app_btn.set_active(true);
         self.choices.borrow_mut().show(key.clone());
         self.search.set_text("");
         self.redraw();
-        if let Some(group) = self.groups.borrow().get(&key) {
-            group.toggle.grab_focus();
+        let toggle = self.groups.borrow().get(&key).map(|g| g.toggle.clone());
+        if let Some(toggle) = toggle {
+            toggle.grab_focus();
         }
     }
 
@@ -363,6 +423,8 @@ impl Page {
         }
         self.summary
             .set_text(data.as_ref().map_or("", |a| a.summary.as_str()));
+        let is_flat = *self.mode.borrow() == Mode::AllProcesses;
+        let _ = &self.all_procs_btn;
         let found = view
             .as_ref()
             .and_then(|v| v.search.as_ref().map(|s| (s, &v.ends)));
@@ -372,9 +434,15 @@ impl Page {
                 field.set_text("");
             }
         })?;
-        self.head.set_visible(found.is_none());
-        self.rows.set_visible(found.is_none());
         let searching = found.is_some();
+        self.head.set_visible(!searching && !is_flat);
+        self.rows.set_visible(!searching && !is_flat);
+        self.flat.set_visible(!searching && is_flat);
+        if is_flat && !searching {
+            self.flat.draw();
+            let flat_summary = self.flat.summary();
+            self.summary.set_text(&flat_summary);
+        }
         if let Some((search, _)) = found {
             self.summary.set_text(&search.footer);
         }
@@ -413,7 +481,8 @@ impl Page {
                 false
             }
         });
-        self.empty.set_visible(groups.is_empty() && !searching);
+        self.empty
+            .set_visible(groups.is_empty() && !searching && !is_flat);
         self.empty.set_text(if data.is_some() {
             "No processes"
         } else {
@@ -586,7 +655,8 @@ fn actions(f: &Footer, stop: Rc<dyn Fn(StopTarget)>) -> Result<Actions, ViewErro
     let stop_target = Rc::new(RefCell::new(f.stop.clone()));
     let current = stop_target.clone();
     button.connect_clicked(move |_| {
-        if let Some(target) = current.borrow().clone() {
+        let target = current.borrow().clone();
+        if let Some(target) = target {
             stop(target);
         }
     });

@@ -48,6 +48,8 @@ pub struct Sample {
     pub capacity: Option<(Bytes, Bytes)>,
     /// Monitor's own user, where known.
     pub viewer: Option<alder_proc::machine::Uid>,
+    /// Resolved UID-to-username table from the edge.
+    pub owner_names: BTreeMap<alder_proc::machine::Uid, Text>,
     /// Wall time is for ages, not rates.
     pub now: Timestamp,
 }
@@ -59,6 +61,7 @@ pub struct Sampler {
     startup: Option<u32>,
     previous: Option<(MachineReading, ProcSnapshot, CgroupSnapshot)>,
     minute: crate::processor::ProcessorMinute,
+    memory_minute: crate::memory::MemoryMinute,
     cpu: Trace,
     down: Trace,
     up: Trace,
@@ -152,6 +155,7 @@ impl Sampler {
         let Some(sample) = event.filter(|s| !s.machine.processor.cores.is_empty()) else {
             self.previous = None;
             self.minute = Default::default();
+            self.memory_minute.reset();
             self.cpu = Trace::default();
             self.down = Trace::default();
             self.up = Trace::default();
@@ -177,10 +181,14 @@ impl Sampler {
         let cores = NonZeroU32::new(u32::try_from(host.processor.cores.len()).ok()?)?;
         // If a whole tick was missed, restart rather than draw a line
         // spanning the unobserved interval.
+        let had_previous = self.previous.is_some();
         let prior = self.previous.take().filter(|(m, _, _)| {
             let gap = host.at.saturating_sub(m.at).get();
             gap > 0 && gap < Range::Minute.step().get().saturating_mul(2)
         });
+        if had_previous && prior.is_none() {
+            self.memory_minute.reset();
+        }
         let before = prior.as_ref().map(|p| &p.0);
         let busy = before
             .and_then(|m| machine_use(&m.processor, &host.processor))
@@ -229,10 +237,12 @@ impl Sampler {
         let (previous_processes, previous_cgroups) = prior.map(|(_, p, c)| (p, c)).unzip();
         let mut readings = Readings {
             details: sample.details,
+            owner_names: sample.owner_names,
             folders: sample.folders,
             viewer: sample.viewer,
             processor,
             memory: host.memory.clone(),
+            memory_minute: Default::default(),
             network,
             storage,
             links,
@@ -262,9 +272,12 @@ impl Sampler {
         };
         let accounts = readings.accounts();
         self.minute.record_groups(&readings, &accounts);
+        self.memory_minute.record(&readings, &accounts);
         readings.processor.minute = std::mem::take(&mut self.minute);
+        readings.memory_minute = std::mem::take(&mut self.memory_minute);
         let view = overview::with_accounts(&readings, accounts);
         self.minute = readings.processor.minute;
+        self.memory_minute = readings.memory_minute;
         self.previous = Some((host, readings.processes, readings.cgroups));
         Some(view)
     }

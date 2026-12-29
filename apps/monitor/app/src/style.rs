@@ -96,7 +96,7 @@ impl Style {
 .monitor .headline {{ font-size: {headline}px; font-weight: 650; }}
 .monitor .explanation {{ margin-top: {sm}px; font-size: {large}px; color: @alder-ink-2; }}
 .monitor .ranges {{ padding: {edge}px; border-radius: {control}px; background: @alder-fill-2; }}
-.monitor .ranges button:disabled {{ padding: 0 {gap}px; min-height: {toggle}px; background: none; color: @alder-ink-2; opacity: 1; filter: none; font-weight: 500; }}
+.monitor .ranges button, .monitor .ranges button:disabled {{ padding: 0 {gap}px; min-height: {toggle}px; background: none; color: @alder-ink-2; opacity: 1; filter: none; font-weight: 500; border-radius: {chip}px; }}
 .monitor .ranges button:checked {{ background: @alder-paper-raised; color: @alder-ink; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
 .monitor .panel {{ background: @alder-paper-raised; border-radius: {card}px; box-shadow: 0 0 0 {rule}px @alder-hairline; }}
 .monitor .metrics {{ margin: {block}px 0 {block}px; }}
@@ -135,6 +135,7 @@ impl Style {
 .monitor .open-groves {{ padding: 0 {xs}px; min-width: {group}px; min-height: {group}px; }}
 .monitor .grove {{ padding: {gap}px {pad}px; }}
 .monitor .grove-name .strong {{ margin: 0 {sm}px; }}
+.monitor .grove-name .faint {{ margin-left: {xs}px; margin-right: 0; }}
 .monitor .grove-name .alder-mono {{ min-width: {display}px; min-height: {display}px; font-size: {large}px; }}
 .monitor .limits {{ margin-top: {sm}px; }}
 .monitor .limit:first-child {{ margin-right: {sm}px; }}
@@ -162,7 +163,44 @@ impl Style {
 .monitor .sk-sub.sk-w2 {{ min-width: {sk_xxl}px; }}
 .monitor .sk-sub.sk-w3 {{ min-width: {sk_xxl}px; }}
 .monitor .sk-fig {{ min-width: {sk_fig}px; min-height: {gap}px; margin-left: {pad}px; }}
+.monitor .memory-limit-bar {{ margin-top: {sm}px; }}
+.monitor .memory-limit-note {{ margin-top: {xs}px; }}
+.monitor .startup-head {{ margin: {pad}px {pad}px {sm}px 0; }}
+.monitor .startup-impact-head, .monitor .startup-impact {{ min-width: {startup_imp}px; margin-right: {pad}px; }}
+.monitor .startup-impact {{ font-size: {small}px; font-weight: 570; color: @alder-ink-2; }}
+.monitor .startup-impact.hi {{ color: @alder-warn-text; }}
+.monitor .startup-switch-slot {{ min-width: {switch_w}px; }}
+.monitor .startup-list > box + box {{ border-top: {rule}px solid @alder-hairline; }}
+.monitor .startup-row {{ padding: {gap}px {pad}px; }}
+.monitor .startup-lead {{ min-width: {lead}px; min-height: {lead}px; -gtk-icon-size: {glyph}px; margin-right: {gap}px; }}
+.monitor .startup-glyph {{ min-width: {lead}px; min-height: {lead}px; border-radius: {control}px; background: @alder-fill-2; color: @alder-ink-2; margin-right: {gap}px; }}
+.monitor .startup-none {{ padding: {pad}px; }}
+.monitor .startup-empty {{ margin-top: {pad}px; padding: {pad}px; }}
+.monitor .info-band {{ margin-top: {block}px; padding: {gap}px {pad}px; border-radius: {control}px; background: @alder-fill-1; box-shadow: inset 0 0 0 {rule}px @alder-hairline; }}
+.monitor .info-band > image {{ color: @alder-ink-3; margin-right: {gap}px; }}
+.monitor .proc-head {{ padding-left: {pad}px; }}
+.monitor .proc-pid-col, .monitor .proc-pid {{ min-width: {pid_w}px; margin-right: {gap}px; }}
+.monitor .proc-own-col, .monitor .proc-own {{ min-width: {own_w}px; margin-right: {gap}px; }}
+.monitor .proc-list {{ margin: {rule}px; }}
+.monitor .proc-list > box + box {{ border-top: {rule}px solid @alder-hairline; }}
+.monitor .proc-row {{ min-height: {proc_h}px; }}
+.monitor .proc-row.selected {{ background: @alder-accent-soft; }}
+.monitor .proc-select {{ padding: 0 0 0 {pad}px; border-radius: 0; font-weight: 400; }}
+.monitor .proc-name {{ font-weight: 520; }}
+.monitor .proc-chip-slot {{ margin-left: {sm}px; }}
+.monitor .proc-ending-slot {{ margin-left: {sm}px; }}
+.monitor .proc-pid {{ color: @alder-ink-3; font-size: {small}px; }}
+.monitor .proc-own {{ color: @alder-ink-2; font-size: {small}px; }}
+.monitor .proc-num {{ min-width: {figure}px; margin-left: {gap}px; font-size: {body}px; }}
+.monitor .proc-num.hi {{ font-weight: 620; }}
+.monitor .proc-num.lo {{ color: @alder-ink-3; }}
 "#,
+            chip = t.radius("chip"),
+            switch_w = app("switch-width")? + space("3")?,
+            startup_imp = figure * 0.75,
+            pid_w = figure * 0.65,
+            own_w = figure * 0.85,
+            proc_h = app("row-height")? + space("2")?,
             sk_sm = figure * 0.75,
             sk_md = figure,
             sk_lg = figure * 1.4,

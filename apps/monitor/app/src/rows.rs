@@ -231,7 +231,7 @@ fn laptop(view: &Laptop) -> Result<gtk::Box, ViewError> {
     if let Some(battery) = &view.battery {
         let mut facts = vec![battery.level.to_string()];
         if let Some(draw) = &battery.draw {
-            facts.push(draw.display.as_str().to_owned());
+            facts.push(draw.text().to_string());
         }
         if let Some(left) = battery.left {
             facts.push(format!("{left} left"));

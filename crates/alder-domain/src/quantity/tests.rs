@@ -288,4 +288,122 @@ proptest! {
             prop_assert!(false, "400 days earlier is a date");
         }
     }
+
+    #[test]
+    fn temperature_is_total_and_monotonic_over_i32(x in any::<i32>(), y in any::<i32>()) {
+        let (lo, hi) = (x.min(y), x.max(y));
+        for unit in [TemperatureUnit::Celsius, TemperatureUnit::Fahrenheit] {
+            let a = temperature(Temperature::from_millidegrees_celsius(lo), unit);
+            let b = temperature(Temperature::from_millidegrees_celsius(hi), unit);
+            prop_assert!(a.degrees <= b.degrees);
+            let rendered = a.to_string();
+            prop_assert!(!rendered.is_empty());
+            prop_assert!(!rendered.starts_with("-0 "));
+        }
+    }
+
+    #[test]
+    fn power_is_total_monotonic_and_follows_digits_rule(x in any::<u64>(), y in any::<u64>()) {
+        let (lo, hi) = (x.min(y), x.max(y));
+        let a = power(Power::from_milliwatts(lo));
+        let b = power(Power::from_milliwatts(hi));
+        prop_assert!((a.unit, a.amount) <= (b.unit, b.amount));
+        prop_assert!(a.amount.whole < 1000 || a.unit == PowerUnit::Kilowatt);
+        prop_assert!(a.amount.tenth == 0 || a.amount.whole < 100);
+        prop_assert!(!a.to_string().is_empty());
+    }
+}
+
+#[test]
+fn temperatures_cover_boundaries_negatives_rfc_range_and_extremes() {
+    let tc = |milli| {
+        temperature(
+            Temperature::from_millidegrees_celsius(milli),
+            TemperatureUnit::Celsius,
+        )
+        .to_string()
+    };
+    let tf = |milli| {
+        temperature(
+            Temperature::from_millidegrees_celsius(milli),
+            TemperatureUnit::Fahrenheit,
+        )
+        .to_string()
+    };
+
+    // Zero, half-away-from-zero boundaries (positive and negative), never "-0 °C".
+    assert_eq!(tc(0), "0 °C");
+    assert_eq!(tc(499), "0 °C");
+    assert_eq!(tc(500), "1 °C");
+    assert_eq!(tc(-499), "0 °C");
+    assert_eq!(tc(-500), "-1 °C");
+    assert_eq!(tc(-1_499), "-1 °C");
+    assert_eq!(tc(-1_500), "-2 °C");
+
+    // Monitor RFC sensor range (-40 to 150 °C) and mockup readings.
+    assert_eq!(tc(-40_000), "-40 °C");
+    assert_eq!(tc(48_000), "48 °C");
+    assert_eq!(tc(64_000), "64 °C");
+    assert_eq!(tc(71_000), "71 °C");
+    assert_eq!(tc(71_500), "72 °C");
+    assert_eq!(tc(150_000), "150 °C");
+
+    // Fahrenheit conversions, including -40 fixed point, negative rounding, and RFC range.
+    assert_eq!(tf(-40_000), "-40 °F");
+    assert_eq!(tf(0), "32 °F");
+    assert_eq!(tf(100_000), "212 °F");
+    assert_eq!(tf(150_000), "302 °F");
+    assert_eq!(tf(71_000), "160 °F"); // 159.8 -> 160
+    assert_eq!(tf(48_000), "118 °F"); // 118.4 -> 118
+    assert_eq!(tf(-17_500), "1 °F"); // +0.5 °F -> 1 °F
+    assert_eq!(tf(-17_778), "0 °F"); // -0.0004 °F -> 0 °F, not -0 °F
+    assert_eq!(tf(-18_055), "0 °F"); // -0.499 °F -> 0 °F
+    assert_eq!(tf(-18_056), "-1 °F"); // -0.5008 °F -> -1 °F
+
+    // Extremes never overflow or panic.
+    assert_eq!(tc(i32::MAX), "2147484 °C");
+    assert_eq!(tc(i32::MIN), "-2147484 °C");
+    assert_eq!(tf(i32::MAX), "3865503 °F");
+    assert_eq!(tf(i32::MIN), "-3865439 °F");
+
+    // Absent readings remain absent (never fabricated as zero).
+    let absent: Option<Temperature> = None;
+    assert_eq!(
+        absent.map(|t| temperature(t, TemperatureUnit::Celsius)),
+        None
+    );
+}
+
+#[test]
+fn power_covers_boundaries_and_extremes() {
+    let p = |mw| power(Power::from_milliwatts(mw)).to_string();
+    let table: &[(u64, &str)] = &[
+        (0, "0 mW"),
+        (1, "1 mW"),
+        (450, "450 mW"),
+        (999, "999 mW"),
+        (1_000, "1 W"),
+        (1_049, "1 W"),
+        (1_050, "1.1 W"),
+        (1_250, "1.3 W"),
+        (9_000, "9 W"),
+        (12_500, "12.5 W"),
+        (31_000, "31 W"),
+        (99_949, "99.9 W"),
+        (99_950, "100 W"),
+        (250_000, "250 W"),
+        (999_499, "999 W"),
+        (999_500, "1 kW"),
+        (1_200_000, "1.2 kW"),
+        (5_000_000, "5 kW"),
+    ];
+    for (mw, expected) in table {
+        assert_eq!(p(*mw), *expected, "{mw} mW");
+    }
+    assert_eq!(power(Power::from_watts(31)).to_string(), "31 W");
+    assert!(p(u64::MAX).ends_with(" kW"));
+
+    // Absent readings remain absent (never fabricated as zero).
+    let absent: Option<Power> = None;
+    assert_eq!(absent.map(power), None);
 }

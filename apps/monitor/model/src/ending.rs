@@ -26,13 +26,15 @@ use alder_view::{
 
 use crate::ProcessGroup;
 
-/// Which row of the tree: a group, or the processes of one command in it.
+/// Which row of the tree or flat process list: a group, a command row, or one process.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RowKey {
     /// The app, grove, unnamed containers or system.
     pub group: ProcessGroup,
     /// The whole command of a child row, never shown.
     pub command: Option<String>,
+    /// Exact process identity for a row in All processes (`14m`).
+    pub process: Option<ProcessRef>,
 }
 
 /// What End on one row would act on, as of the reading that drew it.
@@ -538,6 +540,22 @@ impl Ending {
     /// How the row is being ended, if it is.
     pub fn status(&self, row: &RowKey) -> Option<Status> {
         let (&id, job) = self.jobs.iter().find(|(_, j)| &j.row == row)?;
+        Some(Status {
+            job: id,
+            asked: job
+                .asked
+                .map(|at| self.now.saturating_sub(at).get().div_euclid(1_000)),
+            processes: job.processes.len(),
+            force_quit: job.may_force(),
+        })
+    }
+
+    /// How one process is being ended (whether started from its own row or its group).
+    pub fn status_of_process(&self, process: ProcessRef) -> Option<Status> {
+        let (&id, job) = self
+            .jobs
+            .iter()
+            .find(|(_, j)| j.processes.contains_key(&process))?;
         Some(Status {
             job: id,
             asked: job

@@ -19,7 +19,9 @@ pub mod units;
 
 pub use ids::{AppId, DesktopId, Epoch, NotificationId, OutputId, WindowId};
 pub use image::{ImageDigest, ImageRef, ParseError, Version};
-pub use quantity::{Form, Percent, Rate, Timestamp, UtcOffset};
+pub use quantity::{
+    Form, Percent, Power, Rate, Temperature, TemperatureUnit, Timestamp, UtcOffset,
+};
 pub use units::{Bytes, Logical, Millis, Physical, Scale};
 
 #[cfg(test)]

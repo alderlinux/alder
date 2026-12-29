@@ -67,18 +67,30 @@
 //! `now` is "3 Dec", and one in another year "3 Dec 2025". A day after today is a date too: the
 //! words are for today and yesterday only.
 
+//! # Temperature and power
+//!
+//! [`temperature`] converts millidegrees Celsius into whole degrees in the caller's chosen
+//! [`TemperatureUnit`] (`"71 °C"`, `"160 °F"`), rounding half away from zero so `-499 m°C` reads
+//! `"0 °C"` and `-500 m°C` reads `"-1 °C"`. [`power`] formats milliwatts with the same decimal
+//! digits rule as sizes (`"450 mW"`, `"12.5 W"`, `"31 W"`, `"1.2 kW"`). Absent sensors stay
+//! `None` at the caller and are never fabricated as zero.
+
 mod age;
 mod amount;
 mod daytime;
 mod duration;
+mod power;
 mod size;
+mod temperature;
 mod time;
 
 pub use age::{AgeKind, AgeText, age};
 pub use amount::Amount;
 pub use daytime::{DayKind, DayTimeText, Month, day_and_time};
 pub use duration::{DurationText, Part, RemainingText, TimeUnit, duration, remaining};
+pub use power::{Power, PowerText, PowerUnit, power};
 pub use size::{Percent, Rate, RateText, SizeOfText, SizeText, SizeUnit, rate, size, size_of};
+pub use temperature::{Temperature, TemperatureText, TemperatureUnit, temperature};
 pub use time::{Timestamp, UtcOffset};
 
 /// How much to spell out: see the [module documentation](self).

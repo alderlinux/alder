@@ -7,11 +7,14 @@ mod groves;
 mod link;
 mod live;
 mod loading;
+mod memory;
 mod network;
 mod overview;
+mod processes;
 mod processor;
 mod rows;
 mod search;
+mod startup;
 mod storage;
 mod style;
 mod window;
@@ -41,6 +44,9 @@ struct Options {
     sample: Option<model::Readings>,
     ending: model::ending::Ending,
     query: String,
+    startup: Option<model::startup::StartupState>,
+    process_mode: model::processes::Mode,
+    selected_process: Option<alder_proc::ProcessRef>,
     screen: model::InitialScreen,
 }
 
@@ -86,10 +92,12 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
                 let state = model::fixtures::named(name).ok_or("unknown fixture")?;
                 initial_page = match name {
                     "apps-rust-open" | "apps-groves-down" | "end-waiting" | "search-results"
-                    | "search-empty" => Some("apps"),
+                    | "search-empty" | "all-processes" => Some("apps"),
                     "processor-building" => Some("cpu"),
+                    "memory-building" => Some("memory"),
                     "storage-drives" => Some("disk"),
                     "network-connected" | "network-several" => Some("net"),
+                    "startup-apps" => Some("startup"),
                     _ => None,
                 };
                 fixture = Some(state);
@@ -131,6 +139,9 @@ fn parse(args: &[OsString]) -> Result<Options, String> {
         sample: state.readings,
         ending: state.ending,
         query: state.query,
+        startup: state.startup,
+        process_mode: state.process_mode,
+        selected_process: state.selected_process,
         screen: state.screen,
     })
 }
@@ -142,7 +153,7 @@ fn main() -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             let usage = if cfg!(feature = "fixture") {
-                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|loading|reading-failed|overview-building|overview-quiet|overview-no-groves|apps-rust-open|apps-groves-down|processor-building|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
+                "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID] [--fixture empty|loading|reading-failed|overview-building|overview-quiet|overview-no-groves|apps-rust-open|apps-groves-down|all-processes|processor-building|memory-building|startup-apps|end-waiting|search-results|search-empty|storage-drives|network-connected|network-several]"
             } else {
                 "alder-monitor [--scheme system|light|dark|charcoal] [--grove NAME | --app ID]"
             };
@@ -367,7 +378,10 @@ mod tests {
             "overview-no-groves",
             "apps-rust-open",
             "apps-groves-down",
+            "all-processes",
             "processor-building",
+            "memory-building",
+            "startup-apps",
         ] {
             let parsed = options(&["--fixture", name]).unwrap();
             assert!(parsed.fixture);

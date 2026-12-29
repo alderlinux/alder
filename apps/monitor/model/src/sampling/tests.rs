@@ -86,6 +86,7 @@ fn observation([ms, busy, total, available, cache, rx, tx]: [u64; 7]) -> Sample 
         cpusets: Default::default(),
         groves: Default::default(),
         viewer: None,
+        owner_names: Default::default(),
         battery: None,
         wifi: None,
         folders: Default::default(),

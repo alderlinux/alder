@@ -56,10 +56,13 @@ fn create(
         .default_height(height)
         .build();
     let mut choices = Choices::default();
-    if options.initial_page == Some("apps") {
+    if options.initial_page == Some("apps") && options.process_mode == model::processes::Mode::ByApp
+    {
         choices.toggle(ProcessGroup::Grove(alder_proc::GroveKey::new("rust")));
     }
     choices.search(options.query.clone());
+    let mut process_choices = model::processes::Choices::default();
+    process_choices.select(options.selected_process);
     let ender = crate::end::Ender::new(&window, options.ending.clone(), options.fixture);
     let initial_mode = if options.overview.is_some() {
         ScreenMode::Ready
@@ -76,11 +79,15 @@ fn create(
         ender,
         window: window.downgrade(),
         empty: options.empty.clone(),
+        fixture: options.fixture,
         mode: RefCell::new(initial_mode),
         view: RefCell::new(options.overview.clone()),
         active: RefCell::default(),
         sample: RefCell::new(options.sample.clone()),
         choices: Rc::new(RefCell::new(choices)),
+        process_mode: Rc::new(RefCell::new(options.process_mode)),
+        process_choices: Rc::new(RefCell::new(process_choices)),
+        startup_initial: RefCell::new(options.startup.clone()),
         connection: Default::default(),
         groves: RefCell::default(),
         live: RefCell::default(),
@@ -115,7 +122,8 @@ fn create(
     // this window even for a fixture with no polling task.
     let owner = screen.clone();
     window.connect_destroy(move |_| {
-        if let Some(live) = owner.live.borrow_mut().take() {
+        let live = owner.live.borrow_mut().take();
+        if let Some(live) = live {
             live.close();
         }
         owner.groves.borrow_mut().take();
@@ -200,11 +208,15 @@ enum ScreenMode {
 struct Screen {
     window: adw::glib::WeakRef<adw::ApplicationWindow>,
     empty: model::EmptyState,
+    fixture: bool,
     mode: RefCell<ScreenMode>,
     view: RefCell<Option<model::OverviewView>>,
     active: RefCell<Option<Active>>,
     sample: RefCell<Option<model::Readings>>,
     choices: Rc<RefCell<Choices>>,
+    process_mode: Rc<RefCell<model::processes::Mode>>,
+    process_choices: Rc<RefCell<model::processes::Choices>>,
+    startup_initial: RefCell<Option<model::startup::StartupState>>,
     /// The connection chosen on the Network page.
     connection: crate::network::Chosen,
     ender: Rc<crate::end::Ender>,
@@ -218,9 +230,11 @@ struct Active {
     column: gtk::Box,
     page: Option<overview::Page>,
     processor: Option<crate::processor::Page>,
+    memory: Option<crate::memory::Page>,
     storage: Option<crate::storage::Page>,
     network: Option<Rc<crate::network::Page>>,
     apps: Option<Rc<crate::apps::Page>>,
+    startup: Option<Rc<crate::startup::Page>>,
 }
 
 // The Monitor sidebar has one focus stop per row and no trailing actions.
@@ -358,7 +372,8 @@ impl Screen {
     }
 
     fn retry(&self) {
-        if let Some(live) = self.live.borrow().clone() {
+        let live = self.live.borrow().clone();
+        if let Some(live) = live {
             live.retry();
         }
     }
@@ -407,69 +422,82 @@ impl Screen {
             });
         }
         let prior = self.view.replace(next);
-        if let Some(active) = self.active.borrow_mut().as_mut()
-            && let Some(view) = self.view.borrow().as_ref()
-        {
-            let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
-            if nav
-                .sections()
-                .iter()
-                .flat_map(|s| &s.rows)
-                .any(|r| r.id == active.selected)
-            {
-                if prior.as_ref().is_none_or(|old| old.footer != view.footer)
-                    && let Some(previous) = active.column.last_child()
+        let current_view = self.view.borrow().clone();
+        let handled = {
+            let mut active_slot = self.active.borrow_mut();
+            if let (Some(active), Some(view)) = (active_slot.as_mut(), current_view.as_ref()) {
+                let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
+                if nav
+                    .sections()
+                    .iter()
+                    .flat_map(|s| &s.rows)
+                    .any(|r| r.id == active.selected)
                 {
-                    active.column.remove(&previous);
-                    active.column.append(&footer(&view.footer));
-                }
-                if prior
-                    .as_ref()
-                    .and_then(|old| old.sidebar.as_ref().ok())
-                    .is_none_or(|old| old != nav && !refresh_figures(&active.column, old, nav))
-                {
-                    let current = Sidebar::new(
-                        nav.label().clone(),
-                        nav.brand().cloned(),
-                        nav.sections().to_vec(),
-                        Some(active.selected.clone()),
-                    )?;
-                    let focused = prior
-                        .as_ref()
-                        .and_then(|v| v.sidebar.as_ref().ok())
-                        .and_then(|old| {
-                            stops(&active.column, old)
-                                .into_iter()
-                                .find(|(_, w)| w.has_focus())
-                                .map(|(id, _)| id)
-                        });
-                    active.column = self.sidebar(current, &view.footer);
-                    active.side.set_child(Some(&active.column));
-                    if let Some(id) = focused
-                        && let Some((_, button)) = stops(&active.column, nav)
-                            .into_iter()
-                            .find(|(key, _)| *key == id)
+                    if prior.as_ref().is_none_or(|old| old.footer != view.footer)
+                        && let Some(previous) = active.column.last_child()
                     {
-                        button.grab_focus();
+                        active.column.remove(&previous);
+                        active.column.append(&footer(&view.footer));
                     }
+                    if prior
+                        .as_ref()
+                        .and_then(|old| old.sidebar.as_ref().ok())
+                        .is_none_or(|old| old != nav && !refresh_figures(&active.column, old, nav))
+                    {
+                        let current = Sidebar::new(
+                            nav.label().clone(),
+                            nav.brand().cloned(),
+                            nav.sections().to_vec(),
+                            Some(active.selected.clone()),
+                        )?;
+                        let focused = prior
+                            .as_ref()
+                            .and_then(|v| v.sidebar.as_ref().ok())
+                            .and_then(|old| {
+                                stops(&active.column, old)
+                                    .into_iter()
+                                    .find(|(_, w)| w.has_focus())
+                                    .map(|(id, _)| id)
+                            });
+                        active.column = self.sidebar(current, &view.footer);
+                        active.side.set_child(Some(&active.column));
+                        if let Some(id) = focused
+                            && let Some((_, button)) = stops(&active.column, nav)
+                                .into_iter()
+                                .find(|(key, _)| *key == id)
+                        {
+                            button.grab_focus();
+                        }
+                    }
+                    if let Some(apps) = &active.apps {
+                        apps.update(view)?;
+                    }
+                    if let Some(page) = &active.processor {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.memory {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.storage {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.network {
+                        page.update(view)?;
+                    }
+                    if let Some(page) = &active.page {
+                        page.update(view)?;
+                    }
+                    let _ = &active.startup;
+                    true
+                } else {
+                    false
                 }
-                if let Some(apps) = &active.apps {
-                    apps.update(view)?;
-                }
-                if let Some(page) = &active.processor {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.storage {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.network {
-                    page.update(view)?;
-                }
-                if let Some(page) = &active.page {
-                    page.update(view)?;
-                }
-                return Ok(());
+            } else {
+                false
             }
+        };
+        if handled {
+            return Ok(());
         }
         if self.choices.borrow().pending() {
             self.show(Some(&RowId::new("apps")?))
@@ -482,7 +510,8 @@ impl Screen {
         let Some(window) = self.window.upgrade() else {
             return Ok(());
         };
-        let (side, title, content, tools) = if let Some(view) = self.view.borrow().as_ref() {
+        let current_view = self.view.borrow().clone();
+        let (side, title, content, tools) = if let Some(view) = current_view.as_ref() {
             let nav = view.sidebar.as_ref().map_err(Clone::clone)?;
             let id = selected
                 .or(nav.selected())
@@ -502,6 +531,8 @@ impl Screen {
                     crate::apps::Page::new(
                         view,
                         self.choices.clone(),
+                        self.process_mode.clone(),
+                        self.process_choices.clone(),
                         self.sample.borrow().is_some(),
                         self.ender.clone(),
                         move |target| {
@@ -515,16 +546,38 @@ impl Screen {
             let processor = (id.as_str() == "cpu")
                 .then(|| crate::processor::Page::new(view))
                 .transpose()?;
+            let memory = (id.as_str() == "memory")
+                .then(|| crate::memory::Page::new(view))
+                .transpose()?;
             let storage = (id.as_str() == "disk")
                 .then(|| crate::storage::Page::new(view))
                 .transpose()?;
             let network = (id.as_str() == "net")
                 .then(|| crate::network::Page::new(view, self.connection.clone()))
                 .transpose()?;
+            let weak_startup = Rc::downgrade(self);
+            let startup = (id.as_str() == "startup")
+                .then(|| {
+                    let seeded = self.startup_initial.borrow().clone();
+                    crate::startup::Page::new(seeded, self.fixture, move |count| {
+                        if let Some(screen) = weak_startup.upgrade() {
+                            let mut sample = screen.sample.borrow().clone();
+                            if let Some(r) = &mut sample {
+                                r.startup_apps = count;
+                                let next = model::overview(r);
+                                screen.sample.replace(sample);
+                                let _ = screen.refresh(Some(next));
+                            }
+                        }
+                    })
+                })
+                .transpose()?;
             let tools = apps.as_ref().map(|a| a.tools.clone());
             let content = if let Some(p) = &page {
                 p.root.clone()
             } else if let Some(p) = &processor {
+                p.root.clone().upcast()
+            } else if let Some(p) = &memory {
                 p.root.clone().upcast()
             } else if let Some(p) = &storage {
                 p.root.clone().upcast()
@@ -532,6 +585,8 @@ impl Screen {
                 p.root.clone().upcast()
             } else if let Some(a) = &apps {
                 a.root.clone().upcast()
+            } else if let Some(s) = &startup {
+                s.root.clone().upcast()
             } else {
                 widgets::empty_state(&self.empty, |_| {})
             };
@@ -552,11 +607,13 @@ impl Screen {
                 column,
                 page,
                 processor,
+                memory,
                 storage,
                 network,
                 apps,
+                startup,
             });
-            let title = if matches!(id.as_str(), "cpu" | "disk" | "net") {
+            let title = if matches!(id.as_str(), "cpu" | "memory" | "disk" | "net" | "startup") {
                 Text::new("")
             } else {
                 row.title.clone()

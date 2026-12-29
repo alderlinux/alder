@@ -248,6 +248,7 @@ pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
     let row = RowKey {
         group: key,
         command: None,
+        process: None,
     };
     let target = Target {
         row: row.clone(),
