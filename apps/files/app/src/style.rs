@@ -2,10 +2,25 @@
 use alder_tokens::Tokens;
 use libadwaita::gtk;
 
+/// Token-derived grid geometry used both in CSS and when resolving responsive column counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GridLayout {
+    pub tile_min: i32,
+    pub child_pad_h: i32,
+    pub grid_pad_h: i32,
+}
+
+impl GridLayout {
+    pub const fn column_width(self) -> i32 {
+        self.tile_min + self.child_pad_h
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Icons {
     pub grid: i32,
     pub list: i32,
+    pub layout: GridLayout,
 }
 
 pub struct Style {
@@ -30,6 +45,7 @@ impl Style {
         };
         let icon = space("10")? * 2.0;
         let tile = icon * 2.0;
+        let tile_min = icon + space("8")?;
         let inset = space("6")?;
         let sidebar = app("sidebar-width")? + 2.0 * app("sidebar-pad")?;
         let width = sidebar + 2.0 * inset + tile * f32::from(alder_files_model::controls::COLUMNS);
@@ -89,7 +105,7 @@ impl Style {
         .files-list row:selected .files-entry-name {{ color: @alder-ink; font-weight: 600; }}
         gridview.files-grid {{ background: @alder-paper; color: @alder-ink; padding: 0 {pad}px; }}
         gridview.files-grid > child {{ background: transparent; color: @alder-ink; padding: {half}px {gap}px; }}
-        .files-grid .files-tile {{ padding: {pad_v}px {half}px; border-radius: {card}px; }}
+        .files-grid .files-tile {{ min-width: {tile_min}px; padding: {pad_v}px {half}px; border-radius: {card}px; }}
         .files-grid > child:hover .files-tile {{ background: @alder-fill-1; }}
         .files-grid .files-name {{ margin-top: {gap}px; padding: {line}px {gap}px; border-radius: {chip}px; }}
         .files-grid .files-meta {{ font-size: {small}px; color: @alder-ink-3; }}
@@ -140,13 +156,20 @@ impl Style {
             tag_pad = app("file-tag-pad")?,
             tag_radius = app("file-tag-radius")?,
             tag_font = app("file-tag-font")?,
+            tile_min = tile_min,
             tints = crate::file_art::tint_css(),
         );
         let pixels = |v: f32| v.round() as i32;
+        let layout = GridLayout {
+            tile_min: pixels(tile_min),
+            child_pad_h: pixels(space("2")? * 2.0),
+            grid_pad_h: pixels(space("5")? * 2.0),
+        };
         Ok(Self {
             icons: Icons {
                 grid: pixels(icon),
                 list: pixels(list_icon),
+                layout,
             },
             width: pixels(width),
             height: pixels(height),
@@ -199,6 +222,12 @@ mod tests {
         );
         // Disabled sidebar rows must not clobber WCAG-AA grove monogram ink.
         assert!(style.css.contains("label:not(.alder-mono)"));
+        // Grid tiles carry a token-derived minimum width so labels never squeeze into oblivion.
+        assert!(style.css.contains(".files-grid .files-tile { min-width:"));
+        assert_eq!(style.icons.layout.tile_min, 112);
+        assert_eq!(style.icons.layout.child_pad_h, 16);
+        assert_eq!(style.icons.layout.grid_pad_h, 40);
+        assert_eq!(style.icons.layout.column_width(), 128);
         Ok(())
     }
 }

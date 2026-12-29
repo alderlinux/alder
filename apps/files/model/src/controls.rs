@@ -18,6 +18,27 @@ pub const TRASH_ROW: &str = "trash";
 /// The number of columns in the Home grid in `15-files-home`.
 pub const COLUMNS: u16 = 6;
 
+/// How many whole grid columns fit inside `available_width` logical pixels without clipping the
+/// last column. Always at least `1` and at most `max_columns.max(1)`.
+#[must_use]
+pub fn grid_columns(
+    available_width: i32,
+    column_width: i32,
+    horizontal_padding: i32,
+    max_columns: u16,
+) -> u16 {
+    let cap = max_columns.max(1);
+    if column_width <= 0 {
+        return 1;
+    }
+    let inner = available_width.saturating_sub(horizontal_padding.max(0));
+    if inner <= 0 {
+        return 1;
+    }
+    let fit = u16::try_from(inner / column_width).unwrap_or(cap);
+    fit.clamp(1, cap)
+}
+
 /// The command that bookmarks the folder in view, or takes its bookmark away.
 pub const BOOKMARK_TOGGLE: &str = "bookmark.toggle";
 
@@ -431,6 +452,17 @@ impl Controls {
 
     /// Resolve the action against the live selection, not a position captured at bind time.
     pub fn event(&self, state: &State, id: &CommandId) -> Option<Event> {
+        self.event_in_columns(state, id, COLUMNS)
+    }
+
+    /// Resolve the action against the live selection using the grid's current column count
+    /// (which shrinks from [`COLUMNS`] down to `1` in narrower windows).
+    pub fn event_in_columns(
+        &self,
+        state: &State,
+        id: &CommandId,
+        grid_columns: u16,
+    ) -> Option<Event> {
         if !self.keys.table().get(id)?.enabled() {
             return None;
         }
@@ -468,7 +500,7 @@ impl Controls {
                 let entries = state.entries();
                 let pos = current.and_then(|key| state.position(key));
                 let columns = match state.tab.mode {
-                    ViewMode::Grid => usize::from(COLUMNS),
+                    ViewMode::Grid => usize::from(grid_columns.max(1)),
                     ViewMode::List => 1,
                 };
                 let next = match (pos, direction) {
@@ -482,5 +514,56 @@ impl Controls {
             }
             _ => self.targets.get(id).cloned().map(Event::GoTo),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_columns_shows_whole_columns_from_narrowest_width_up() {
+        // Matches token metrics: tile_min 112 + child_pad_h 16 = 128, grid_pad_h = 40.
+        let col = 128;
+        let pad = 40;
+        // Narrowest widths never produce 0 columns.
+        assert_eq!(grid_columns(0, col, pad, COLUMNS), 1);
+        assert_eq!(grid_columns(100, col, pad, COLUMNS), 1);
+        assert_eq!(grid_columns(167, col, pad, COLUMNS), 1);
+        assert_eq!(grid_columns(168, col, pad, COLUMNS), 1);
+        // ~600px window (~372px content pane): 2 whole columns (40 + 2*128 = 296 <= 372).
+        assert_eq!(grid_columns(372, col, pad, COLUMNS), 2);
+        // ~800px window (~572px content pane): 4 whole columns (40 + 4*128 = 552 <= 572).
+        assert_eq!(grid_columns(572, col, pad, COLUMNS), 4);
+        // Default 1236px window (1008px content pane): capped at COLUMNS (6).
+        assert_eq!(grid_columns(1008, col, pad, COLUMNS), COLUMNS);
+        // Wide monitor stays capped at COLUMNS.
+        assert_eq!(grid_columns(2400, col, pad, COLUMNS), COLUMNS);
+        // For every width wide enough for at least one column, the returned columns fit without
+        // clipping.
+        for width in (pad + col)..=2000 {
+            let cols = grid_columns(width, col, pad, COLUMNS);
+            assert!((1..=COLUMNS).contains(&cols));
+            assert!(
+                pad + i32::from(cols) * col <= width,
+                "width={width} cols={cols} overflowed"
+            );
+        }
+    }
+
+    #[test]
+    fn event_in_columns_moves_vertically_by_the_visible_column_count()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (state, _) = crate::fixtures::home()?;
+        let crate::WindowView::Browser(view) = crate::view(&state)? else {
+            return Err("expected browser view".into());
+        };
+        let controls = Controls::new(&state, &view)?;
+        let first = state.entries()[0].key();
+        let state = crate::step(state, Event::Select(vec![first])).0;
+        let below = CommandId::new("below")?;
+        let next = controls.event_in_columns(&state, &below, 4);
+        assert_eq!(next, Some(Event::Select(vec![state.entries()[4].key()])));
+        Ok(())
     }
 }

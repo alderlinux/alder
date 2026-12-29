@@ -71,6 +71,13 @@ impl Listing {
             Self::List(list) => list.scroll_to(pos, None, gtk::ListScrollFlags::FOCUS, None),
         }
     }
+
+    pub fn columns(&self, layout: crate::style::GridLayout) -> u16 {
+        match self {
+            Self::Grid(grid) => crate::grid::columns_for_width(grid.width(), layout),
+            Self::List(_) => 1,
+        }
+    }
 }
 
 // Both presentations use uniform rows. Keep the first visible item and the

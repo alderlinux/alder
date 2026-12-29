@@ -8,6 +8,55 @@ use std::process::{Command, Stdio};
 use crate::files;
 
 const FILE_MANAGER: &str = "org.freedesktop.FileManager1";
+const FDO_APP: &str = "org.freedesktop.Application";
+const DBUS_TIMEOUT_MS: i32 = 5000;
+
+/// Freedesktop Desktop Entry Spec object path for a `DBusActivatable=true` application id:
+/// leading `/`, `.` replaced with `/`, and `-` replaced with `_`.
+fn dbus_object_path(app: &AppId) -> String {
+    let mut path = String::with_capacity(app.as_str().len() + 1);
+    path.push('/');
+    for ch in app.as_str().chars() {
+        match ch {
+            '.' => path.push('/'),
+            '-' => path.push('_'),
+            other => path.push(other),
+        }
+    }
+    path
+}
+
+/// `platform_data` (`a{sv}`) for `org.freedesktop.Application.{Activate,Open,ActivateAction}`,
+/// carrying the Wayland `xdg-activation-v1` token so the target compositor raises and focuses an
+/// already-running window (#1499).
+fn platform_data(token: Option<&str>) -> glib::Variant {
+    let dict = glib::VariantDict::new(None);
+    if let Some(t) = token.filter(|t| !t.is_empty()) {
+        dict.insert("activation-token", t);
+        dict.insert("desktop-startup-id", t);
+    }
+    dict.end()
+}
+
+/// Builds the D-Bus parameter tuple for `org.freedesktop.Application.Activate` (`(a{sv})`).
+fn activate_params(token: Option<&str>) -> glib::Variant {
+    glib::Variant::tuple_from_iter([platform_data(token)])
+}
+
+/// Builds the D-Bus parameter tuple for `org.freedesktop.Application.Open` (`(asa{sv})`).
+fn open_params(uris: &[String], token: Option<&str>) -> glib::Variant {
+    glib::Variant::tuple_from_iter([uris.to_variant(), platform_data(token)])
+}
+
+/// Builds the D-Bus parameter tuple for `org.freedesktop.Application.ActivateAction`
+/// (`(sava{sv})`).
+fn action_params(action: &str, token: Option<&str>) -> glib::Variant {
+    glib::Variant::tuple_from_iter([
+        action.to_variant(),
+        glib::Variant::array_from_iter::<glib::Variant>([]),
+        platform_data(token),
+    ])
+}
 
 /// [`Launcher`] over GIO, `std::process` and the session bus: the one place in the workspace that
 /// starts another app's process (outside Groves' engine and Terminal's backend).
@@ -32,13 +81,18 @@ impl GioLauncher {
         Self::new(|| None)
     }
 
-    fn context(&self) -> gio::AppLaunchContext {
+    fn context_with(token: Option<&str>) -> gio::AppLaunchContext {
         let ctx = gio::AppLaunchContext::new();
-        if let Some(t) = (self.token)() {
-            ctx.setenv("XDG_ACTIVATION_TOKEN", &t);
-            ctx.setenv("DESKTOP_STARTUP_ID", &t);
+        if let Some(t) = token.filter(|t| !t.is_empty()) {
+            ctx.setenv("XDG_ACTIVATION_TOKEN", t);
+            ctx.setenv("DESKTOP_STARTUP_ID", t);
         }
         ctx
+    }
+
+    fn context(&self) -> gio::AppLaunchContext {
+        let token = (self.token)();
+        Self::context_with(token.as_deref())
     }
 
     fn info(app: &AppId) -> Result<gio_unix::DesktopAppInfo, LaunchError> {
@@ -46,9 +100,70 @@ impl GioLauncher {
             .ok_or_else(|| LaunchError::NotInstalled(app.clone()))
     }
 
+    /// Calls `org.freedesktop.Application` directly for `DBusActivatable=true` apps so
+    /// `platform_data` always carries `activation-token` and `desktop-startup-id`. Plain
+    /// `gio::AppLaunchContext::setenv` only reaches spawned child processes, not GIO's D-Bus
+    /// activation path (#1499).
+    fn call_fdo_app(
+        app: &AppId,
+        method: &'static str,
+        params: glib::Variant,
+    ) -> Result<(), LaunchError> {
+        let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+            .map_err(|e| LaunchError::Failed(format!("the session bus: {e}")))?;
+        let path = dbus_object_path(app);
+        if glib::MainContext::default().is_owner() {
+            let name = app.clone();
+            conn.call(
+                Some(app.as_str()),
+                &path,
+                FDO_APP,
+                method,
+                Some(&params),
+                None,
+                gio::DBusCallFlags::NONE,
+                DBUS_TIMEOUT_MS,
+                gio::Cancellable::NONE,
+                move |result| match result {
+                    Ok(_) => tracing::debug!("activated {name} via {FDO_APP}.{method}"),
+                    Err(e) => {
+                        tracing::warn!("activating {name} via {FDO_APP}.{method} failed: {e}")
+                    }
+                },
+            );
+            return Ok(());
+        }
+        conn.call_sync(
+            Some(app.as_str()),
+            &path,
+            FDO_APP,
+            method,
+            Some(&params),
+            None,
+            gio::DBusCallFlags::NONE,
+            DBUS_TIMEOUT_MS,
+            gio::Cancellable::NONE,
+        )
+        .map(|_| ())
+        .map_err(|e| LaunchError::Failed(format!("{FDO_APP}.{method}: {e}")))
+    }
+
     fn open(&self, app: &AppId, paths: &[PathBuf]) -> Result<(), LaunchError> {
         let info = Self::info(app)?;
-        let context = self.context();
+        let token = (self.token)();
+        if info.boolean("DBusActivatable") {
+            let (method, params) = if paths.is_empty() {
+                ("Activate", activate_params(token.as_deref()))
+            } else {
+                let uris: Vec<String> = paths
+                    .iter()
+                    .map(|p| gio::File::for_path(p).uri().to_string())
+                    .collect();
+                ("Open", open_params(&uris, token.as_deref()))
+            };
+            return Self::call_fdo_app(app, method, params);
+        }
+        let context = Self::context_with(token.as_deref());
         // On the main thread the launch is asked for asynchronously: a D-Bus activated app
         // (Settings is one) reports its failure only there, and the synchronous call would
         // return Ok and drop it. The failure is logged, so no launch fails silently.
@@ -156,7 +271,12 @@ impl Launcher for GioLauncher {
                 if !info.list_actions().iter().any(|a| a.as_str() == action) {
                     return Err(LaunchError::Failed(format!("{app} has no action {action}")));
                 }
-                info.launch_action(action, Some(&self.context()));
+                let token = (self.token)();
+                if info.boolean("DBusActivatable") {
+                    let params = action_params(action, token.as_deref());
+                    return Self::call_fdo_app(app, "ActivateAction", params);
+                }
+                info.launch_action(action, Some(&Self::context_with(token.as_deref())));
                 Ok(())
             }
             Launch::OpenWith { app, paths } => self.open(app, paths),
@@ -262,5 +382,62 @@ mod tests {
             Launch::OpenUrl(Url::parse("https://example.org/").unwrap_or_else(|| panic!("url")));
         // Either a session answers (a developer machine) or the error is typed; never a panic.
         let _ = (l.launch(&items), l.launch(&url));
+    }
+
+    #[test]
+    fn dbus_object_path_follows_desktop_entry_spec() {
+        assert_eq!(
+            dbus_object_path(&AppId::new("dev.alderlinux.Editor")),
+            "/dev/alderlinux/Editor"
+        );
+        assert_eq!(
+            dbus_object_path(&AppId::new("org.example.my-app")),
+            "/org/example/my_app"
+        );
+    }
+
+    #[test]
+    fn platform_data_carries_activation_token_and_startup_id() {
+        let with = platform_data(Some("kwin-tok-42"));
+        let dict = glib::VariantDict::new(Some(&with));
+        assert_eq!(
+            dict.lookup::<String>("activation-token").ok().flatten(),
+            Some("kwin-tok-42".into())
+        );
+        assert_eq!(
+            dict.lookup::<String>("desktop-startup-id").ok().flatten(),
+            Some("kwin-tok-42".into())
+        );
+
+        for empty in [None, Some("")] {
+            let without = platform_data(empty);
+            let dict = glib::VariantDict::new(Some(&without));
+            assert!(!dict.contains("activation-token"));
+            assert!(!dict.contains("desktop-startup-id"));
+        }
+
+        assert_eq!(activate_params(Some("tok")).type_().as_str(), "(a{sv})");
+        assert_eq!(
+            open_params(&["file:///tmp/a.txt".into()], Some("tok"))
+                .type_()
+                .as_str(),
+            "(asa{sv})"
+        );
+        assert_eq!(
+            action_params("new-window", Some("tok")).type_().as_str(),
+            "(sava{sv})"
+        );
+    }
+
+    #[test]
+    fn context_with_token_sets_activation_environment_variables() {
+        let ctx = GioLauncher::context_with(Some("kwin-tok-99"));
+        let env: Vec<String> = ctx
+            .environment()
+            .into_iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(env.iter().any(|e| e == "XDG_ACTIVATION_TOKEN=kwin-tok-99"));
+        assert!(env.iter().any(|e| e == "DESKTOP_STARTUP_ID=kwin-tok-99"));
     }
 }

@@ -8,7 +8,9 @@ fn status() -> impl Strategy<Value = Status> {
         (any::<u64>(), any::<u64>()).prop_map(|(done, total)| Status::Installing { done, total }),
         Just(Status::Waiting(Why::NoNetwork)),
         Just(Status::Waiting(Why::Metered)),
+        Just(Status::Waiting(Why::LowBattery)),
         Just(Status::Waiting(Why::Queued)),
+        Just(Status::Removed),
     ]
 }
 
@@ -75,6 +77,148 @@ fn a_metered_connection_is_said_and_not_called_installing() {
     let chrome = &view(&state, "").apps[2];
     assert_eq!(chrome.line.as_str(), "Waiting for an unmetered connection");
     assert!(!chrome.ready && chrome.bar.is_none());
+}
+
+#[test]
+fn low_battery_says_waiting_for_power_and_not_installing() {
+    let (state, _) = step(
+        State::default(),
+        Event::AppChanged(AppKey::Chrome, Status::Waiting(Why::LowBattery)),
+    );
+    let chrome = &view(&state, "").apps[2];
+    assert_eq!(
+        chrome.line.as_str(),
+        "Waiting for power (battery under 40%)"
+    );
+    assert!(!chrome.ready && chrome.bar.is_none());
+}
+
+#[test]
+fn a_removed_app_says_removed_and_survives_network_changes() {
+    let (state, _) = step(
+        State::default(),
+        Event::AppChanged(AppKey::Chrome, Status::Removed),
+    );
+    let chrome = &view(&state, "").apps[2];
+    assert_eq!(chrome.line.as_str(), "Removed");
+    assert_eq!(chrome.trailing.as_str(), "");
+    assert!(!chrome.ready && chrome.bar.is_none());
+
+    let (offline, _) = step(state, Event::NetworkChanged { up: false });
+    assert_eq!(offline.apps[2].1, Status::Removed);
+    let (online, _) = step(offline, Event::NetworkChanged { up: true });
+    assert_eq!(online.apps[2].1, Status::Removed);
+}
+
+#[test]
+fn low_battery_rules_match_alder_download_rules() {
+    assert!(!is_low_battery(None, None));
+    assert!(!is_low_battery(Some(false), Some(5.0)));
+    assert!(!is_low_battery(Some(true), None));
+    assert!(!is_low_battery(Some(true), Some(40.0)));
+    assert!(!is_low_battery(Some(true), Some(85.5)));
+    assert!(is_low_battery(Some(true), Some(39.9)));
+    assert!(is_low_battery(Some(true), Some(0.0)));
+    assert!(!is_low_battery(Some(true), Some(f64::NAN)));
+    assert!(!is_low_battery(Some(true), Some(-1.0)));
+}
+
+#[test]
+fn recorded_preinstalled_reads_core_xa_preinstalled_only() {
+    let cfg = "[core]\nrepo_version=1\nxa.preinstalled=app/com.google.Chrome/x86_64/stable;runtime/org.freedesktop.Platform.codecs-extra/x86_64/26.08-extra;\n[remote \"flathub\"]\nxa.preinstalled=app/org.example.Wrong/x86_64/stable;\n";
+    assert!(recorded_preinstalled(cfg, "com.google.Chrome"));
+    assert!(!recorded_preinstalled(cfg, "com.google.Chrome.Dev"));
+    assert!(!recorded_preinstalled(
+        cfg,
+        "org.freedesktop.Platform.codecs-extra"
+    ));
+    assert!(!recorded_preinstalled(cfg, "org.example.Wrong"));
+    assert!(!recorded_preinstalled(cfg, ""));
+    assert!(!recorded_preinstalled("", "com.google.Chrome"));
+}
+
+#[test]
+fn app_status_decides_priority_for_low_battery_and_removed() {
+    let good = Environment {
+        network_up: true,
+        metered: false,
+        low_battery: false,
+        removed: false,
+    };
+    assert_eq!(
+        app_status(AppKey::Chrome, false, good),
+        Status::Installing { done: 0, total: 0 }
+    );
+    assert_eq!(
+        app_status(
+            AppKey::Chrome,
+            true,
+            Environment {
+                removed: true,
+                low_battery: true,
+                ..good
+            }
+        ),
+        Status::Ready
+    );
+    assert_eq!(
+        app_status(
+            AppKey::Chrome,
+            false,
+            Environment {
+                low_battery: true,
+                ..good
+            }
+        ),
+        Status::Waiting(Why::LowBattery)
+    );
+    assert_eq!(
+        app_status(
+            AppKey::VsCode,
+            false,
+            Environment {
+                low_battery: true,
+                ..good
+            }
+        ),
+        Status::Waiting(Why::LowBattery)
+    );
+    assert_eq!(
+        app_status(
+            AppKey::Chrome,
+            false,
+            Environment {
+                removed: true,
+                network_up: false,
+                ..good
+            }
+        ),
+        Status::Removed
+    );
+    assert_eq!(
+        app_status(
+            AppKey::Chrome,
+            false,
+            Environment {
+                metered: true,
+                low_battery: true,
+                ..good
+            }
+        ),
+        Status::Waiting(Why::Metered)
+    );
+    assert_eq!(
+        app_status(
+            AppKey::Terminal,
+            false,
+            Environment {
+                removed: true,
+                low_battery: true,
+                ..good
+            }
+        ),
+        Status::Waiting(Why::Queued)
+    );
 }
 
 #[test]
@@ -238,5 +382,29 @@ proptest! {
     #[test]
     fn v1_any_file_reads(file in any::<String>()) {
         let _ = version_line(&file);
+        let _ = recorded_preinstalled(&file, "com.google.Chrome");
+    }
+
+    /// Never claims Installing when installed, Terminal, removed, offline, metered, or low battery.
+    #[test]
+    fn never_claims_installing_when_app_is_not_coming(
+        key_idx in 0usize..3,
+        installed in any::<bool>(),
+        network_up in any::<bool>(),
+        metered in any::<bool>(),
+        low_battery in any::<bool>(),
+        removed in any::<bool>(),
+    ) {
+        let key = AppKey::ALL[key_idx];
+        let env = Environment {
+            network_up,
+            metered,
+            low_battery,
+            removed,
+        };
+        let got = app_status(key, installed, env);
+        let should_install =
+            !installed && key != AppKey::Terminal && !removed && network_up && !metered && !low_battery;
+        prop_assert_eq!(matches!(got, Status::Installing { .. }), should_install);
     }
 }

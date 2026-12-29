@@ -6,9 +6,27 @@ use alder_apps::door::{Door, SettingsPage};
 use alder_apps::open::{Launch, LaunchError, Launcher};
 use alder_config::{ConfigStore, Value};
 use alder_domain::AppId;
-use alder_welcome_model::{AppKey, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, Why};
+use alder_welcome_model::{
+    AppKey, Environment, SCHEMA, SHOW_AT_SIGN_IN, StartRow, Status, app_status, is_low_battery,
+    recorded_preinstalled,
+};
 use libadwaita::gio;
 use libadwaita::gio::prelude::*;
+use libadwaita::glib;
+use std::path::Path;
+
+const DBUS_PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const UPOWER_BUS: &str = "org.freedesktop.UPower";
+const UPOWER_PATH: &str = "/org/freedesktop/UPower";
+const UPOWER_DISPLAY_PATH: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+const UPOWER_DEVICE_IFACE: &str = "org.freedesktop.UPower.Device";
+const UPOWER_TIMEOUT_MS: i32 = 2_000;
+
+/// Stamp written by `/usr/libexec/alder-flatpak-preinstall` once all default Flatpaks have been
+/// installed (or recorded as removed by the user).
+const FLATPAK_PREINSTALL_STAMP: &str = "/var/lib/alder/flatpak-preinstalled";
+/// System Flatpak OSTree repo config holding `core.xa.preinstalled`.
+const FLATPAK_REPO_CONFIG: &str = "/var/lib/flatpak/repo/config";
 
 /// The desktop ids that stand for an app on this machine, in preference order. Terminal is the
 /// image's own; VS Code is installed natively (`code.desktop`) with the older Flatpak accepted as
@@ -34,21 +52,106 @@ pub fn installed(key: AppKey) -> Option<gio::AppInfo> {
     })
 }
 
-/// How one app stands now. An app that is not installed is on its way from Flathub when there is
-/// an unmetered network (the first-run unit keeps trying), and waits for one when there is not.
-pub fn status(key: AppKey, network_up: bool, metered: bool) -> Status {
-    if installed(key).is_some() {
-        Status::Ready
-    } else if key == AppKey::Terminal {
-        // The terminal is the image's own, not a download: it is not "installing".
-        Status::Waiting(Why::Queued)
-    } else if !network_up {
-        Status::Waiting(Why::NoNetwork)
-    } else if metered {
-        Status::Waiting(Why::Metered)
-    } else {
-        Status::Installing { done: 0, total: 0 }
+/// How one app stands now. Delegates the decision to `alder_welcome_model::app_status` using the
+/// machine's live connectivity, battery, and preinstall-removal state (#1441).
+pub fn status(key: AppKey, network_up: bool, metered: bool, low_battery: bool) -> Status {
+    app_status(
+        key,
+        installed(key).is_some(),
+        Environment {
+            network_up,
+            metered,
+            low_battery,
+            removed: removed(key),
+        },
+    )
+}
+
+/// Whether this app was already preinstalled and later removed by the user, so the first-run unit
+/// will not install it again.
+pub fn removed(key: AppKey) -> bool {
+    removed_at(
+        key,
+        Path::new(FLATPAK_PREINSTALL_STAMP),
+        Path::new(FLATPAK_REPO_CONFIG),
+    )
+}
+
+fn removed_at(key: AppKey, stamp_path: &Path, repo_config_path: &Path) -> bool {
+    match key {
+        AppKey::Terminal => false,
+        AppKey::Chrome => {
+            stamp_path.is_file()
+                || std::fs::read_to_string(repo_config_path)
+                    .ok()
+                    .is_some_and(|cfg| recorded_preinstalled(&cfg, "com.google.Chrome"))
+        }
+        AppKey::VsCode => std::fs::read_to_string(repo_config_path)
+            .ok()
+            .is_some_and(|cfg| recorded_preinstalled(&cfg, "com.visualstudio.code")),
     }
+}
+
+fn upower_property(
+    conn: &gio::DBusConnection,
+    path: &str,
+    iface: &str,
+    prop: &str,
+) -> Option<glib::Variant> {
+    let reply = conn
+        .call_sync(
+            Some(UPOWER_BUS),
+            path,
+            DBUS_PROPERTIES,
+            "Get",
+            Some(&(iface, prop).to_variant()),
+            None,
+            gio::DBusCallFlags::NONE,
+            UPOWER_TIMEOUT_MS,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    reply.child_value(0).as_variant()
+}
+
+/// Whether the machine is on battery below 40% (`/usr/libexec/alder-download-rules`).
+/// Returns `false` when the system bus or UPower is unavailable, matching the download rules.
+pub fn low_battery() -> bool {
+    let Ok(conn) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else {
+        return false;
+    };
+    let on_battery =
+        upower_property(&conn, UPOWER_PATH, UPOWER_BUS, "OnBattery").and_then(|v| v.get::<bool>());
+    let percentage = if on_battery == Some(true) {
+        upower_property(
+            &conn,
+            UPOWER_DISPLAY_PATH,
+            UPOWER_DEVICE_IFACE,
+            "Percentage",
+        )
+        .and_then(|v| v.get::<f64>())
+    } else {
+        None
+    };
+    is_low_battery(on_battery, percentage)
+}
+
+/// Watches UPower property changes on the system bus so plugging or unplugging power updates
+/// Welcome live. Returns `None` gracefully when the system bus is unavailable.
+pub fn watch_power(
+    on_change: impl Fn() + 'static,
+) -> Option<(gio::DBusConnection, gio::SignalSubscription)> {
+    let conn = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).ok()?;
+    let sub = conn.subscribe_to_signal(
+        Some(UPOWER_BUS),
+        Some(DBUS_PROPERTIES),
+        Some("PropertiesChanged"),
+        None,
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| on_change(),
+    );
+    Some((conn, sub))
 }
 
 /// Whether the network is there.
@@ -183,5 +286,39 @@ mod tests {
                 action: "NewGrove".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn removed_detects_flatpak_preinstall_stamp_and_repo_record() -> std::io::Result<()> {
+        let base =
+            std::env::temp_dir().join(format!("alder-welcome-removed-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base)?;
+        let stamp = base.join("flatpak-preinstalled");
+        let repo_cfg = base.join("config");
+
+        // Neither stamp nor repo record exists: nothing is considered removed.
+        assert!(!removed_at(AppKey::Chrome, &stamp, &repo_cfg));
+        assert!(!removed_at(AppKey::VsCode, &stamp, &repo_cfg));
+        assert!(!removed_at(AppKey::Terminal, &stamp, &repo_cfg));
+
+        // Stamp present: Chrome was preinstalled once and won't be auto-reinstalled;
+        // native VS Code is governed by alder-vscode-sync, not the Flatpak preinstall stamp.
+        std::fs::write(&stamp, "deadbeef\n")?;
+        assert!(removed_at(AppKey::Chrome, &stamp, &repo_cfg));
+        assert!(!removed_at(AppKey::VsCode, &stamp, &repo_cfg));
+        assert!(!removed_at(AppKey::Terminal, &stamp, &repo_cfg));
+
+        // Without the stamp, an explicit core.xa.preinstalled entry still marks the app removed.
+        std::fs::remove_file(&stamp)?;
+        std::fs::write(
+            &repo_cfg,
+            "[core]\nxa.preinstalled=app/com.google.Chrome/x86_64/stable;\n",
+        )?;
+        assert!(removed_at(AppKey::Chrome, &stamp, &repo_cfg));
+        assert!(!removed_at(AppKey::VsCode, &stamp, &repo_cfg));
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
     }
 }

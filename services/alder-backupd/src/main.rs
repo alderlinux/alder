@@ -2,21 +2,30 @@
 //! session while "back up when this drive is connected" is on), follows the chosen drive and says
 //! when a run it started has ended.
 
+mod pump;
+
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use alder_backup::{Backup, Failure, Status};
+use alder_backup::port::{Backup, Change, Subscription};
+use alder_backup::restore::{Choice, RestorePreview};
+use alder_backup::{
+    BackupError, BackupId, Failure, Found, Location, Settings, Status, Suitability,
+};
 use alder_backup_client::{BUS_NAME, serve};
 use alder_backupd::engine::{Config, Engine};
 use alder_backupd::groves::SessionGroves;
 use alder_fileops::Name;
 use alder_fileops_gio::GioFs;
 use gio::prelude::*;
+use pump::{PumpAction, PumpState, remaining_idle_delay};
 
 /// Without a call, a job or the switch on, the service has no reason to stay.
 const IDLE_EXIT: Duration = Duration::from_secs(60);
+/// Progress pump interval while a backup or restore job is actively running.
+const PUMP_INTERVAL: Duration = Duration::from_millis(250);
 
 fn notify(app: &gio::Application, status: &Status) {
     let (title, body) = match status {
@@ -57,6 +66,190 @@ fn notify(app: &gio::Application, status: &Status) {
     app.send_notification(Some("backup"), &n);
 }
 
+/// Owns the daemon's timers so the 250 ms pump runs ONLY while a job is active and zero periodic
+/// wake-ups happen while idle with `when_connected` on (#1474).
+struct Controller {
+    engine: Rc<Engine>,
+    app: gio::Application,
+    hold: RefCell<Option<gio::ApplicationHoldGuard>>,
+    state: RefCell<PumpState>,
+    idle_source: RefCell<Option<glib::SourceId>>,
+}
+
+impl Controller {
+    fn new(engine: Rc<Engine>, app: gio::Application, hold: gio::ApplicationHoldGuard) -> Rc<Self> {
+        Rc::new(Self {
+            engine,
+            app,
+            hold: RefCell::new(Some(hold)),
+            state: RefCell::new(PumpState::default()),
+            idle_source: RefCell::new(None),
+        })
+    }
+
+    fn keep_alive(&self) -> bool {
+        self.engine.settings().is_ok_and(|s| s.when_connected)
+    }
+
+    fn cancel_idle_timer(&self) {
+        if let Some(source) = self.idle_source.borrow_mut().take() {
+            source.remove();
+        }
+    }
+
+    fn arm_idle_timer(self: &Rc<Self>) {
+        self.cancel_idle_timer();
+        let delay = remaining_idle_delay(IDLE_EXIT, self.engine.idle_for());
+        let weak = Rc::downgrade(self);
+        let source = glib::timeout_add_local_once(delay, move || {
+            let Some(this) = weak.upgrade() else { return };
+            // GLib already removed this one-shot source upon firing.
+            this.idle_source.borrow_mut().take();
+            let action = this.state.borrow_mut().on_idle_timer_fired(
+                this.engine.is_running(),
+                this.keep_alive(),
+                this.engine.idle_for() >= IDLE_EXIT,
+            );
+            this.apply(action);
+        });
+        *self.idle_source.borrow_mut() = Some(source);
+    }
+
+    fn start_pump(self: &Rc<Self>) {
+        self.cancel_idle_timer();
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(PUMP_INTERVAL, move || {
+            let Some(this) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            this.engine.pump();
+            let action = this
+                .state
+                .borrow_mut()
+                .on_pump_tick(this.engine.is_running(), this.keep_alive());
+            match action {
+                PumpAction::ContinuePump => glib::ControlFlow::Continue,
+                PumpAction::StopPump {
+                    notify: should_notify,
+                    arm_idle_exit,
+                } => {
+                    if should_notify && let Ok(status) = this.engine.status() {
+                        notify(&this.app, &status);
+                    }
+                    if arm_idle_exit {
+                        this.arm_idle_timer();
+                    }
+                    glib::ControlFlow::Break
+                }
+                other => {
+                    this.apply(other);
+                    glib::ControlFlow::Break
+                }
+            }
+        });
+    }
+
+    fn apply(self: &Rc<Self>, action: PumpAction) {
+        match action {
+            PumpAction::StartPump => self.start_pump(),
+            PumpAction::CancelIdleExit => self.cancel_idle_timer(),
+            PumpAction::ResetIdleExit => self.arm_idle_timer(),
+            PumpAction::ExitNow => {
+                self.cancel_idle_timer();
+                self.hold.take();
+            }
+            PumpAction::ContinuePump | PumpAction::StopPump { .. } | PumpAction::Noop => {}
+        }
+    }
+
+    fn job_started(self: &Rc<Self>, by_drive: bool) {
+        let action = self.state.borrow_mut().on_job_started(by_drive);
+        self.apply(action);
+    }
+
+    fn activity(self: &Rc<Self>) {
+        let action = self
+            .state
+            .borrow_mut()
+            .on_activity(self.engine.is_running(), self.keep_alive());
+        self.apply(action);
+    }
+}
+
+/// Thin `Backup` wrapper exported over D-Bus so job starts and settings updates wake or relax the
+/// pump controller without modifying `Engine`.
+struct Exported {
+    controller: Rc<Controller>,
+}
+
+impl Backup for Exported {
+    fn settings(&self) -> Result<Settings, BackupError> {
+        let result = self.controller.engine.settings();
+        self.controller.activity();
+        result
+    }
+
+    fn set_settings(&self, settings: Settings) -> Result<(), BackupError> {
+        let result = self.controller.engine.set_settings(settings);
+        self.controller.activity();
+        result
+    }
+
+    fn check(&self, location: &Location) -> Result<Suitability, BackupError> {
+        let result = self.controller.engine.check(location);
+        self.controller.activity();
+        result
+    }
+
+    fn status(&self) -> Result<Status, BackupError> {
+        let result = self.controller.engine.status();
+        self.controller.activity();
+        result
+    }
+
+    fn back_up_now(&self) -> Result<(), BackupError> {
+        let result = self.controller.engine.back_up_now();
+        if result.is_ok() {
+            self.controller.job_started(false);
+        } else {
+            self.controller.activity();
+        }
+        result
+    }
+
+    fn cancel(&self) -> Result<(), BackupError> {
+        let result = self.controller.engine.cancel();
+        self.controller.activity();
+        result
+    }
+
+    fn find(&self, location: &Location) -> Result<Vec<Found>, BackupError> {
+        let result = self.controller.engine.find(location);
+        self.controller.activity();
+        result
+    }
+
+    fn preview_restore(&self, id: BackupId) -> Result<RestorePreview, BackupError> {
+        let result = self.controller.engine.preview_restore(id);
+        self.controller.activity();
+        result
+    }
+
+    fn restore(&self, id: BackupId, choice: Option<Choice>) -> Result<(), BackupError> {
+        let result = self.controller.engine.restore(id, choice);
+        if result.is_ok() {
+            self.controller.job_started(false);
+        } else {
+            self.controller.activity();
+        }
+        result
+    }
+
+    fn watch(&self, on_change: Box<dyn Fn(&Change)>) -> Subscription {
+        self.controller.engine.watch(on_change)
+    }
+}
+
 fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
     let computer = Name::new(glib::host_name().as_str())
         .or_else(|_| Name::new("computer"))
@@ -74,7 +267,10 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
         Box::new(alder_config_gio::Store::open()),
         Arc::new(SessionGroves::new(glib::home_dir())),
     ));
-    let exported = Rc::clone(&engine);
+    let controller = Controller::new(Rc::clone(&engine), app.clone(), hold);
+    let exported = Rc::new(Exported {
+        controller: Rc::clone(&controller),
+    });
     let held = RefCell::new(None);
     gio::bus_own_name(
         gio::BusType::Session,
@@ -93,12 +289,11 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
 
     // "Back up when this drive is connected": at most once per connection.
     let handled = Rc::new(Cell::new(false));
-    let started_by_drive = Rc::new(Cell::new(false));
     let try_run = {
-        let (engine, handled, by_drive) = (
+        let (engine, handled, controller) = (
             Rc::clone(&engine),
             Rc::clone(&handled),
-            Rc::clone(&started_by_drive),
+            Rc::clone(&controller),
         );
         move || {
             let Ok(settings) = engine.settings() else {
@@ -113,7 +308,7 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
             } else if settings.when_connected && !handled.get() {
                 handled.set(true);
                 if engine.back_up_now().is_ok() {
-                    by_drive.set(true);
+                    controller.job_started(true);
                 }
             }
         }
@@ -126,27 +321,22 @@ fn setup(app: &gio::Application, hold: gio::ApplicationHoldGuard) {
     try_run();
     std::mem::forget(monitor);
 
-    let hold = RefCell::new(Some(hold));
-    let app = app.clone();
-    let was_running = Cell::new(false);
-    glib::timeout_add_local(Duration::from_millis(250), move || {
-        engine.pump();
-        let running = engine.is_running();
-        if was_running.get()
-            && !running
-            && started_by_drive.replace(false)
-            && let Ok(status) = engine.status()
-        {
-            notify(&app, &status);
-        }
-        was_running.set(running);
-        let keep = engine.settings().is_ok_and(|s| s.when_connected);
-        if !running && !keep && engine.idle_for() > IDLE_EXIT {
-            hold.take();
-            return glib::ControlFlow::Break;
-        }
-        glib::ControlFlow::Continue
-    });
+    // Event-driven watch on `backup.toml` so external edits announce settings changes and update
+    // idle-exit policy without any periodic polling.
+    let config_file = glib::user_config_dir().join("alder").join("backup.toml");
+    if let Ok(file_monitor) = gio::File::for_path(&config_file)
+        .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+    {
+        let c = Rc::clone(&controller);
+        file_monitor.connect_changed(move |_, _, _, _| {
+            c.engine.pump();
+            c.activity();
+        });
+        std::mem::forget(file_monitor);
+    }
+
+    // Arm the one-shot idle-exit timer only if `when_connected` is off and no job is running.
+    controller.activity();
 }
 
 /// `alder-backupd volumes`: the volume ids a `Location` is made of, for a developer with a drive.

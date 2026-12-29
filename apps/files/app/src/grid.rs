@@ -1,6 +1,14 @@
 use alder_fileops::EntryKind;
-use alder_files_model::{Contents, EntryView, Secondary, controls::COLUMNS};
+use alder_files_model::{
+    Contents, EntryView, Secondary,
+    controls::{COLUMNS, grid_columns},
+};
 use libadwaita::{gio, gtk, prelude::*};
+
+/// Character width cap for grid tile labels: wide enough for whole single-line folder names
+/// ("Documents", "Downloads", "Templates") and clean two-line wrapping for longer file names
+/// without letting one long name inflate every column in the grid.
+const LABEL_MAX_CHARS: i32 = 14;
 
 fn folder_icon(name: &str, secondary: Option<Secondary>) -> &'static str {
     match (name, secondary) {
@@ -58,15 +66,36 @@ fn tile(entry: &EntryView, size: i32) -> gtk::Box {
     tile.append(&art(entry, size, true));
     let name = gtk::Label::new(Some(entry.key.name.as_str()));
     name.set_halign(gtk::Align::Center);
+    name.set_justify(gtk::Justification::Center);
+    name.set_wrap(true);
+    name.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    name.set_lines(2);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    name.set_max_width_chars(LABEL_MAX_CHARS);
     name.add_css_class("files-name");
     tile.append(&name);
     if let Some(detail) = entry.secondary {
         let meta = gtk::Label::new(Some(&detail.to_string()));
+        meta.set_halign(gtk::Align::Center);
+        meta.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        meta.set_max_width_chars(LABEL_MAX_CHARS);
         meta.add_css_class("files-meta");
         tile.append(&meta);
     }
     tile
+}
+
+/// Number of whole columns that fit inside `viewport_width` using `layout`.
+pub fn columns_for_width(viewport_width: i32, layout: crate::style::GridLayout) -> u16 {
+    if viewport_width <= 0 {
+        return COLUMNS;
+    }
+    grid_columns(
+        viewport_width,
+        layout.column_width(),
+        layout.grid_pad_h,
+        COLUMNS,
+    )
 }
 
 pub fn grid(
@@ -83,8 +112,10 @@ pub fn grid(
     });
     let grid = gtk::GridView::new(Some(selection.clone()), Some(factory));
     grid.add_css_class("files-grid");
+    // Allow GTK to drop column count all the way down to 1 in narrow windows so the last column
+    // is never cut off horizontally (#1507).
+    grid.set_min_columns(1);
     grid.set_max_columns(COLUMNS.into());
-    grid.set_min_columns(COLUMNS.into());
     grid
 }
 
@@ -109,5 +140,21 @@ mod tests {
         ] {
             assert_eq!(folder_icon(name, items), icon, "{name}");
         }
+    }
+
+    #[test]
+    fn narrow_window_grid_layout_fits_whole_columns_without_clipping() -> Result<(), String> {
+        let style = crate::style::Style::load()?;
+        let layout = style.icons.layout;
+        // 800px window minus ~228px sidebar leaves ~572px for the grid viewport.
+        let at_800 = columns_for_width(572, layout);
+        assert_eq!(at_800, 4);
+        assert!(layout.grid_pad_h + i32::from(at_800) * layout.column_width() <= 572);
+        // Default width reaches the full 6-column Home grid.
+        assert_eq!(columns_for_width(1008, layout), COLUMNS);
+        // Unallocated widget falls back cleanly to COLUMNS; tiny widths clamp to 1 whole column.
+        assert_eq!(columns_for_width(0, layout), COLUMNS);
+        assert_eq!(columns_for_width(140, layout), 1);
+        Ok(())
     }
 }

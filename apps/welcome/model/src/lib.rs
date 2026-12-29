@@ -59,6 +59,10 @@ impl AppKey {
     }
 }
 
+/// Battery percentage threshold below which background downloads pause on battery
+/// (`/usr/libexec/alder-download-rules`).
+pub const LOW_BATTERY_PERCENT: u8 = 40;
+
 /// Why an app is not installing right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -66,6 +70,8 @@ pub enum Why {
     NoNetwork,
     /// The connection is metered, and the first-run unit does not download over one.
     Metered,
+    /// On battery below 40%, so `alder-download-rules` pauses background downloads.
+    LowBattery,
     /// It is next in line.
     Queued,
 }
@@ -85,6 +91,83 @@ pub enum Status {
     },
     /// Not installing, and it says why.
     Waiting(Why),
+    /// Previously preinstalled and removed by the user, so it will not be installed again.
+    Removed,
+}
+
+/// Machine conditions that decide whether an uninstalled app is currently installing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Environment {
+    /// Whether a network connection is available.
+    pub network_up: bool,
+    /// Whether the connection is metered.
+    pub metered: bool,
+    /// Whether the machine is on battery below [`LOW_BATTERY_PERCENT`].
+    pub low_battery: bool,
+    /// Whether this app was already preinstalled and removed by the user.
+    pub removed: bool,
+}
+
+/// Whether UPower readings indicate low battery under `/usr/libexec/alder-download-rules`
+/// (`OnBattery == true` and floored `Percentage < 40`). Missing or invalid readings never trigger
+/// a pause, matching the script.
+#[must_use]
+pub fn is_low_battery(on_battery: Option<bool>, percentage: Option<f64>) -> bool {
+    if on_battery != Some(true) {
+        return false;
+    }
+    percentage
+        .is_some_and(|pct| pct.is_finite() && pct >= 0.0 && pct < f64::from(LOW_BATTERY_PERCENT))
+}
+
+/// Whether an OSTree Flatpak repo config (`/var/lib/flatpak/repo/config`) records `app_id` in
+/// `[core]` `xa.preinstalled`, meaning `flatpak preinstall` already installed it once and will
+/// not reinstall it after user removal.
+#[must_use]
+pub fn recorded_preinstalled(repo_config: &str, app_id: &str) -> bool {
+    if app_id.is_empty() {
+        return false;
+    }
+    let mut in_core = false;
+    for line in repo_config.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_core = trimmed == "[core]";
+            continue;
+        }
+        if in_core
+            && let Some((key, value)) = trimmed.split_once('=')
+            && key.trim() == "xa.preinstalled"
+        {
+            return value.split(';').any(|entry| {
+                let mut parts = entry.trim().split('/');
+                parts.next() == Some("app") && parts.next() == Some(app_id)
+            });
+        }
+    }
+    false
+}
+
+/// Pure decision for one app's [`Status`] from whether it is installed and the current
+/// [`Environment`] (#1441).
+#[must_use]
+pub fn app_status(key: AppKey, installed: bool, env: Environment) -> Status {
+    if installed {
+        Status::Ready
+    } else if key == AppKey::Terminal {
+        // The terminal is the image's own, not a download: it is not "installing".
+        Status::Waiting(Why::Queued)
+    } else if env.removed {
+        Status::Removed
+    } else if !env.network_up {
+        Status::Waiting(Why::NoNetwork)
+    } else if env.metered {
+        Status::Waiting(Why::Metered)
+    } else if env.low_battery {
+        Status::Waiting(Why::LowBattery)
+    } else {
+        Status::Installing { done: 0, total: 0 }
+    }
 }
 
 /// A row of "Start here".
