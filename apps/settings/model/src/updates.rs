@@ -1109,6 +1109,10 @@ pub struct BootcInfo {
     pub signature_verified: bool,
     /// Tracked image reference if reported in `spec.image.image`.
     pub origin_image: Option<String>,
+    /// Update daemon phase reported by `dev.alderlinux.Update1` (`"idle"`, `"ready"`, `"failed"`, …).
+    pub daemon_state: Option<String>,
+    /// Human-readable skip/refusal/error detail reported by `dev.alderlinux.Update1`.
+    pub last_detail: Option<String>,
 }
 
 /// Why `bootc status --format=json` text could not be parsed.
@@ -1213,10 +1217,23 @@ pub fn snapshot_from_bootc(
                     .to_owned(),
             highlights: Vec::new(),
         }
+    } else if info.daemon_state.as_deref() == Some("failed") {
+        let message = info
+            .last_detail
+            .clone()
+            .filter(|d| !d.trim().is_empty())
+            .unwrap_or_else(|| "Could not complete the last system update check.".to_owned());
+        StatusKind::Error { message }
     } else {
+        let detail = match info.last_detail.as_deref().map(str::trim) {
+            Some(why) if !why.is_empty() => format!(
+                "Paused ({why}). Alder will check again automatically once conditions allow."
+            ),
+            _ => "No update is staged. Checked automatically in the background.".to_owned(),
+        };
         StatusKind::UpToDate {
             version: booted_version,
-            detail: "No update is staged. Checked automatically in the background.".to_owned(),
+            detail,
         }
     };
 
@@ -1361,6 +1378,14 @@ pub fn parse_updated_status(input: &str) -> Result<BootcInfo, BootcParseError> {
         .field("origin")
         .and_then(|o| o.field_str("image"))
         .map(str::to_owned);
+    let daemon_state = root
+        .field_str("state")
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let last_detail = root
+        .field_str("detail")
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
 
     Ok(BootcInfo {
         booted,
@@ -1369,6 +1394,8 @@ pub fn parse_updated_status(input: &str) -> Result<BootcInfo, BootcParseError> {
         rollback_queued,
         signature_verified,
         origin_image,
+        daemon_state,
+        last_detail,
     })
 }
 
@@ -1408,6 +1435,8 @@ pub fn parse_bootc_status(input: &str) -> Result<BootcInfo, BootcParseError> {
         rollback_queued,
         signature_verified,
         origin_image,
+        daemon_state: None,
+        last_detail: None,
     })
 }
 

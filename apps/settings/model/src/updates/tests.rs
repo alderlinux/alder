@@ -230,6 +230,8 @@ fn fake_updates_port_drives_staged_rollback_cancel_and_reboot() {
         rollback_queued: false,
         signature_verified: true,
         origin_image: Some("ghcr.io/alderlinux/alder:stable".to_owned()),
+        daemon_state: None,
+        last_detail: None,
     });
 
     // Read staged/running/previous from fake port.
@@ -562,6 +564,43 @@ fn parses_fwupd_json_for_pending_and_empty_updates() {
     let empty = r#"{ "Devices": [ { "Name": "SSD", "Releases": [] } ] }"#;
     let fw = parse_fwupd_updates(empty).unwrap();
     assert_eq!(fw.pending_count, 0);
+}
+
+#[test]
+fn updated_status_surfaces_skip_and_failure_details() {
+    let metered = r#"{
+        "state": "idle",
+        "booted": { "digest": "sha256:bbbbbbb", "version": "26.12.1" },
+        "rollback_queued": false,
+        "policy_enforced": true,
+        "detail": "the connection is metered"
+    }"#;
+    let info = parse_updated_status(metered).unwrap();
+    let snap = snapshot_from_bootc(&info, None, LayerStatus::default());
+    match snap.status {
+        StatusKind::UpToDate { detail, .. } => {
+            assert!(detail.contains("the connection is metered"), "{detail}");
+        }
+        other => panic!("expected UpToDate with pause detail, got {other:?}"),
+    }
+
+    let failed = r#"{
+        "state": "failed",
+        "booted": { "digest": "sha256:bbbbbbb", "version": "26.12.1" },
+        "rollback": { "digest": "sha256:aaaaaaa", "version": "26.12.0" },
+        "rollback_queued": false,
+        "policy_enforced": true,
+        "detail": "A signature was required, but no signature exists"
+    }"#;
+    let info = parse_updated_status(failed).unwrap();
+    let snap = snapshot_from_bootc(&info, None, LayerStatus::default());
+    assert_eq!(snap.deployments.len(), 2);
+    match snap.status {
+        StatusKind::Error { message } => {
+            assert!(message.contains("A signature was required"), "{message}");
+        }
+        other => panic!("expected Error with failure detail, got {other:?}"),
+    }
 }
 
 proptest! {

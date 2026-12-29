@@ -22,6 +22,8 @@ const UPDATE_BUS: &str = "dev.alderlinux.Update1";
 const UPDATE_PATH: &str = "/dev/alderlinux/Update1";
 const UPDATE_IFACE: &str = "dev.alderlinux.Update1";
 const STATUS_TIMEOUT_MS: i32 = 15_000;
+/// `CheckNow` may download and stage a full system image delta on a home connection.
+const CHECK_TIMEOUT_MS: i32 = 1_800_000;
 const ACTION_TIMEOUT_MS: i32 = 120_000;
 
 const LOGIND_BUS: &str = "org.freedesktop.login1";
@@ -226,7 +228,7 @@ pub fn read_snapshot() -> UpdatesSnapshot {
 
 /// Triggers an update check via `dev.alderlinux.Update1.CheckNow()` and refreshes the snapshot.
 pub fn check_now() -> Result<UpdatesSnapshot, String> {
-    let info = call_update_daemon("CheckNow", ACTION_TIMEOUT_MS)?;
+    let info = call_update_daemon("CheckNow", CHECK_TIMEOUT_MS)?;
     Ok(snapshot_from_bootc(
         &info,
         Some("Last checked just now".to_owned()),

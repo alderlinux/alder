@@ -609,7 +609,7 @@ fn unsigned_or_insecure_origin_is_refused_without_staging_or_notice() {
 fn u10_dbus_xml_declares_expected_interface_and_no_groves_dep() {
     let node = gio::DBusNodeInfo::for_xml(XML).expect("valid introspection XML");
     let iface = node.lookup_interface(INTERFACE).expect("Update1 interface");
-    for method in ["Status", "CheckNow", "Stage", "Rollback"] {
+    for method in ["Status", "CheckNow", "Stage", "Rollback", "CancelRollback"] {
         assert!(
             iface.lookup_method(method).is_some(),
             "missing D-Bus method {method}"
@@ -626,4 +626,44 @@ fn u10_dbus_xml_declares_expected_interface_and_no_groves_dep() {
         !manifest.contains("groves-"),
         "U10 violation: alder-updated Cargo.toml must not depend on groves-*"
     );
+}
+
+#[test]
+fn rollback_and_cancel_rollback_toggle_cleanly_with_polkit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut bootc = FakeBootcState::new(digest(2), digest(2));
+    bootc.rollback = Some((digest(1), "26.12.0".to_owned()));
+    let (mut svc, _) = UpdateService::start(
+        BootcDeployments::new(bootc),
+        open_record_file(&dir.path().join("record.json")).expect("record"),
+        FixedConditions(Conditions::default()),
+        FakeAuthority::allow_all(),
+    )
+    .expect("start");
+
+    let (rb, changed) = svc.rollback(&caller(":1.80")).expect("rollback");
+    assert!(rb.rollback_queued);
+    assert!(changed);
+
+    let (cancelled, changed_back) = svc
+        .cancel_rollback(&caller(":1.81"))
+        .expect("cancel_rollback");
+    assert!(!cancelled.rollback_queued);
+    assert!(changed_back);
+
+    // Second cancel is idempotent and succeeds cleanly.
+    let (again, _) = svc
+        .cancel_rollback(&caller(":1.82"))
+        .expect("idempotent cancel_rollback");
+    assert!(!again.rollback_queued);
+
+    // Unauthorized caller is refused.
+    svc.authority_mut().set_allow(false);
+    let err = svc
+        .cancel_rollback(&caller(":1.83"))
+        .expect_err("polkit refusal");
+    assert!(matches!(
+        err,
+        alder_updated::service::ServiceError::NotAuthorized
+    ));
 }
