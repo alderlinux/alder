@@ -541,6 +541,72 @@ fn the_source_scheme_text_is_legible_on_its_background() {
     }
 }
 
+#[test]
+fn search_match_is_distinct_from_selection_and_legible_in_both_modes() {
+    let t = tokens();
+    let style_bg = |xml: &str, wanted: &str| -> String {
+        xml.lines()
+            .find(|l| l.contains(&format!("<style name=\"{wanted}\"")))
+            .and_then(|l| l.split("background=\"").nth(1))
+            .and_then(|s| s.split('"').next())
+            .unwrap_or_else(|| panic!("missing background for {wanted}"))
+            .to_uppercase()
+    };
+    for (mode, xml) in schemes() {
+        let dark = matches!(mode, Mode::Dark);
+        let p = palette(&t, mode, &Choice::defaults(&t)).unwrap();
+        let bg = t.syntax.colour("background", dark).unwrap();
+        let number = t.syntax.colour("number", dark).unwrap();
+        let expected_match = mix(bg, number, 220);
+        let expected_hex = format!(
+            "#{:02X}{:02X}{:02X}",
+            expected_match.r, expected_match.g, expected_match.b
+        );
+        let search_match = style_bg(&xml, "search-match");
+        let selection = style_bg(&xml, "selection");
+        let current_line = style_bg(&xml, "current-line");
+        let current_match = mix(bg, p.get("accent"), 300);
+        let current_match_hex = format!(
+            "#{:02X}{:02X}{:02X}",
+            current_match.r, current_match.g, current_match.b
+        );
+        assert_eq!(search_match, expected_hex, "{mode:?} search-match");
+        assert_ne!(search_match, selection, "{mode:?} match vs selection");
+        assert_ne!(search_match, current_line, "{mode:?} match vs current-line");
+        assert_ne!(
+            search_match, current_match_hex,
+            "{mode:?} match vs current-match"
+        );
+        assert_ne!(
+            selection, current_match_hex,
+            "{mode:?} selection vs current-match"
+        );
+        // Primary text ink stays well above WCAG AA (4.5:1) on ordinary search matches.
+        assert!(
+            contrast(p.get("ink"), expected_match) >= 4.5,
+            "{mode:?} ink on search-match: {:.2}:1",
+            contrast(p.get("ink"), expected_match)
+        );
+        // Every syntax colour stays legible over search-match (comments share syntax.comment,
+        // which already sits below 3:1 on light paper).
+        for (style, colour) in style_colours(&xml) {
+            if style.starts_with("def:") || style.starts_with("markdown:") {
+                let fg = Rgba::from_hex(&colour).unwrap();
+                let ratio = contrast(fg, expected_match);
+                let min = if style.contains("comment") || style == "def:shebang" {
+                    2.2
+                } else {
+                    3.0
+                };
+                assert!(
+                    ratio >= min,
+                    "{mode:?} {style} ({colour}) on search-match ({search_match}): {ratio:.2}:1 (min {min})"
+                );
+            }
+        }
+    }
+}
+
 /// T2: the committed copies are what the generator makes. Regenerate with
 /// `UPDATE_GOLDEN=1 cargo test -p alder-theme-bridges`.
 #[test]

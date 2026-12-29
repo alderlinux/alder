@@ -211,9 +211,12 @@ pub struct Results {
 impl Results {
     pub fn activate(&self, id: &ActionId, mode: Open) -> Option<Result<Target, &'static str>> {
         let target = self.targets.get(id)?;
-        Some(match mode {
-            Open::Beside => Err("Opening beside is not available yet."),
-            Open::Here => Ok(target.clone()),
+        Some(match (mode, target) {
+            (Open::Here, _) => Ok(target.clone()),
+            (Open::Beside, Target::Tab(_) | Target::File(_)) => Ok(target.clone()),
+            (Open::Beside, Target::Jump(_) | Target::Command(_)) => {
+                Err("Only files and open documents can be opened beside.")
+            }
         })
     }
 
@@ -550,8 +553,8 @@ pub fn results(
         selected,
         vec![
             hint(&["↑", "↓"], "move")?,
-            hint(&["↵"], "choose")?,
-            hint(&["Esc"], "close")?,
+            hint(&["↵"], "open")?,
+            hint(&["Ctrl", "↵"], "open beside")?,
             hint(&[], "File names in your home and in running groves")?,
         ],
     )?;
@@ -738,10 +741,9 @@ mod tests {
         let mut refreshed = results("cargo", &State::default(), &files, &keys(), None, 0).unwrap();
         refreshed.keep_selection(&found);
         assert_eq!(refreshed.view.selected, found.view.selected);
-        assert!(matches!(
-            found.activate(&ids[4], Open::Beside),
-            Some(Err(_))
-        ));
+        assert!(
+            matches!(found.activate(&ids[4], Open::Beside), Some(Ok(Target::File(file))) if file.path.to_string()=="/home/example/Notes/cargo-cheatsheet.md")
+        );
         for _ in 0..6 {
             found.step(false);
         }

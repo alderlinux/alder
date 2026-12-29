@@ -14,7 +14,7 @@
 use alder_tokens::{Rgba, Tokens};
 
 use crate::choice::{Choice, Mode, palette};
-use crate::colour::composite;
+use crate::colour::{composite, mix};
 
 /// Under a data directory, where GtkSourceView looks for style schemes.
 pub const STYLES_DIR: &str = "gtksourceview-5/styles";
@@ -56,11 +56,12 @@ pub fn style_scheme(tokens: &Tokens, choice: &Choice, mode: Mode) -> Option<Stri
     let p = palette(tokens, mode, choice)?;
     let dark = matches!(mode, Mode::Dark);
     let syntax = |n: &str| tokens.syntax.colour(n, dark);
+    let number_rgb = syntax("number")?;
     let (keyword, ty, string, number, mac, comment, bg) = (
         hex(syntax("keyword")?),
         hex(syntax("type")?),
         hex(syntax("string")?),
-        hex(syntax("number")?),
+        hex(number_rgb),
         hex(syntax("macro")?),
         hex(syntax("comment")?),
         syntax("background")?,
@@ -71,6 +72,9 @@ pub fn style_scheme(tokens: &Tokens, choice: &Choice, mode: Mode) -> Option<Stri
     let ink3 = hex(p.get("ink-3"));
     let accent = hex(p.get("accent"));
     let selection = on_bg("accent-soft");
+    // Ordinary search matches take syntax.number at 22% over the editor paper (17f), keeping
+    // them visually distinct from copper selection and the current-match treatment.
+    let search_match = hex(mix(bg, number_rgb, 220));
     let current_line = on_bg("fill-2");
     let hairline = on_bg("hairline-strong");
     let background = hex(bg);
@@ -115,7 +119,7 @@ pub fn style_scheme(tokens: &Tokens, choice: &Choice, mode: Mode) -> Option<Stri
             "right-margin",
             format!("foreground=\"{ink3}\" background=\"{background}\""),
         ),
-        ("search-match", format!("background=\"{selection}\"")),
+        ("search-match", format!("background=\"{search_match}\"")),
         (
             "def:comment",
             format!("foreground=\"{comment}\" italic=\"true\""),

@@ -6,7 +6,7 @@ use alder_view::{
     Chip, IconName, Label, Lead, Row, RowId, Section, Sidebar, Text, Tone, Trailing, ViewError,
 };
 use groves_core::{fake::FakeGroves, location::Roots, port::Groves};
-use std::num::NonZeroU32;
+use std::{collections::BTreeMap, num::NonZeroU32};
 
 /// The editor with nothing open.
 pub fn empty() -> State {
@@ -24,6 +24,55 @@ pub const RUST_CODE_TEXT: &str = concat!(
 /// Same visible excerpt, but the rest of the example uses `selected` for the active
 /// window. Only the four occurrences drawn in 17f belong to this file.
 pub const FIND_TEXT: &str = concat!(include_str!("rust-code.txt"), include_str!("find-tail.txt"));
+
+/// `17o-editor-split-dark`: left pane (`model.rs`) excerpt.
+pub const SPLIT_MODEL_TEXT: &str = "\
+pub struct BarModel {
+    windows: BTreeMap<WindowId, Window>,
+    focused: Option<WindowId>,
+    pinned: Vec<AppId>,
+}
+
+impl BarModel {
+    pub fn apply(&mut self, event: CompositorEvent) {
+        match event {
+            CompositorEvent::Opened { id, app, .. } => {
+                self.windows.insert(id, Window::new(app));
+            }
+            CompositorEvent::Closed { id } => {
+                self.windows.remove(&id);
+            }
+            CompositorEvent::Focused { id } => {
+                self.focused = id;
+            }
+        }
+    }
+}
+";
+
+/// `17o-editor-split-dark`: right pane (`event.rs`) excerpt.
+pub const SPLIT_EVENT_TEXT: &str = "\
+/// What KWin tells the bar, one fact at a time.
+#[derive(Debug, Clone)]
+pub enum CompositorEvent {
+    Opened { id: WindowId, app: AppId, title: String },
+    Closed { id: WindowId },
+    Focused { id: Option<WindowId> },
+    Snapshot(Snapshot),
+}
+
+pub struct Snapshot {
+    pub windows: Vec<(WindowId, Window)>,
+    pub focused: Option<WindowId>,
+}
+
+impl Snapshot {
+    /// Never trust a snapshot older than the last reset.
+    pub fn is_stale(&self, reset: u64) -> bool {
+        self.epoch < reset
+    }
+}
+";
 
 #[derive(Clone, Copy)]
 pub struct Find {
@@ -150,6 +199,7 @@ fn rust_fixture(text: &'static str, find: Option<Find>) -> Option<(Fixture, Docu
         Fixture {
             state: step(state, Event::Caret(model, pos)).0,
             text,
+            extra_texts: BTreeMap::new(),
             find,
             project: Some(project),
             script: Some(script),
@@ -212,10 +262,11 @@ impl Project {
     }
 }
 
-/// Fixture input for the current buffer and, when supplied, the Folder pane.
+/// Fixture input for the current buffer and, when supplied, additional buffers or the Folder pane.
 pub struct Fixture {
     pub state: State,
     pub text: &'static str,
+    pub extra_texts: BTreeMap<DocumentId, &'static str>,
     pub project: Option<Project>,
     pub script: Option<Script>,
     pub find: Option<Find>,
@@ -223,6 +274,59 @@ pub struct Fixture {
     /// The current document's save failed (`17p`): why, and how many of its last lines are
     /// not in the file.
     pub failed: Option<(Why, usize)>,
+}
+
+/// `17o`: two Rust files side by side in the `rust` grove (`model.rs` focused on the left,
+/// `event.rs` on the right).
+pub fn split_view() -> Option<Fixture> {
+    let script = rust_ports()?;
+    let list = script.groves.list().ok()?;
+    let root = "/home/example/Groves/rust/Projects/alder";
+    let src = format!("{root}/crates/alder-shell-model/src");
+    let add = |state, path: &str, id, text| {
+        let folder = super::GroveFolder::locate(&Path::parse(path).ok()?, &script.roots)?;
+        open(state, path, folder.chip(&list)?, EntryId::new(id), text)
+    };
+    let state = add(empty(), &format!("{src}/model.rs"), 1, SPLIT_MODEL_TEXT)?;
+    let model = state.current()?;
+    let state = add(state, &format!("{src}/event.rs"), 2, SPLIT_EVENT_TEXT)?;
+    let event = state.current()?;
+    let state = step(
+        state,
+        Event::Caret(
+            event,
+            Caret {
+                line: NonZeroU32::new(6)?,
+                column: NonZeroU32::new(1)?,
+            },
+        ),
+    )
+    .0;
+    let state = step(state, Event::Select(model)).0;
+    let state = step(
+        state,
+        Event::Caret(
+            model,
+            Caret {
+                line: NonZeroU32::new(17)?,
+                column: NonZeroU32::new(26)?,
+            },
+        ),
+    )
+    .0;
+    let state = step(state, Event::SplitToggle).0;
+    let mut extra_texts = BTreeMap::new();
+    extra_texts.insert(event, SPLIT_EVENT_TEXT);
+    Some(Fixture {
+        state,
+        text: SPLIT_MODEL_TEXT,
+        extra_texts,
+        project: None,
+        script: Some(script),
+        find: None,
+        quick_open: None,
+        failed: None,
+    })
 }
 
 /// `17p`: the note is on a drive that was pulled out.
@@ -266,6 +370,7 @@ fn save_failed() -> Option<Fixture> {
     Some(Fixture {
         state: step(state, Event::Caret(note, pos)).0,
         text: LISBON_TEXT,
+        extra_texts: BTreeMap::new(),
         project: None,
         script: None,
         find: None,
@@ -280,6 +385,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
         "lisbon" => (lisbon()?.0, LISBON_TEXT),
         "quick-open" => return quick_open(),
         "save-failed" => return save_failed(),
+        "split-view" => return split_view(),
         "rust-code" => return rust_fixture(RUST_CODE_TEXT, None).map(|(fixture, _)| fixture),
         "find-open" => {
             return rust_fixture(
@@ -297,6 +403,7 @@ pub fn fixture(name: &str) -> Option<Fixture> {
     Some(Fixture {
         state,
         text,
+        extra_texts: BTreeMap::new(),
         project: None,
         script: None,
         find: None,

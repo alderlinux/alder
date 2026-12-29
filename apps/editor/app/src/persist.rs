@@ -599,12 +599,26 @@ impl Persist {
 
     /// Opens the file at `path`, with the draft that is kept of it if there is one. Returns the
     /// document and the text its buffer starts with.
+    #[cfg(test)]
     pub fn open<T: Tree>(
         &mut self,
         tree: &mut T,
         state: State,
         file: model::File,
     ) -> (State, Result<(DocumentId, String), FsError>) {
+        self.open_in(tree, state, file, false)
+    }
+
+    /// Opens the file either in the focused pane (`beside = false`) or in the opposite split pane
+    /// (`beside = true`), sharing the exact same draft-recovery and disk-loading path.
+    pub fn open_in<T: Tree>(
+        &mut self,
+        tree: &mut T,
+        state: State,
+        file: model::File,
+        beside: bool,
+    ) -> (State, Result<(DocumentId, String), FsError>) {
+        let prev_current = state.current();
         let kept = self.store.as_ref().and_then(|store| {
             let used: BTreeSet<_> = self.docs.values().filter_map(|m| m.draft).collect();
             store
@@ -616,14 +630,18 @@ impl Persist {
         });
         match kept {
             Some(draft) => {
-                let (state, id, text) = self.restore_draft(tree, state, draft);
+                let (mut state, id, text) = self.restore_draft(tree, state, draft);
                 if let Some(id) = id {
                     // Long due: written at the next tick if it can be.
                     self.timers.changed(id, 0);
+                    if beside && let Some(prev) = prev_current {
+                        state = model::step(state, Event::Select(prev)).0;
+                        state = model::step(state, Event::SelectBeside(id)).0;
+                    }
                 }
                 (state, id.map(|id| (id, text)).ok_or(FsError::Io))
             }
-            None => self.open_disk(tree, state, file),
+            None => self.open_disk(tree, state, file, beside),
         }
     }
 
@@ -632,6 +650,7 @@ impl Persist {
         tree: &T,
         state: State,
         file: model::File,
+        beside: bool,
     ) -> (State, Result<(DocumentId, String), FsError>) {
         let loaded_file = match alder_fileops::save::load(tree, &file.path) {
             Ok(loaded) => loaded,
@@ -642,7 +661,12 @@ impl Persist {
             Decoded::NotUtf8 { lossy } => (lossy, Eol::Verbatim, true),
         };
         let path = file.path.clone();
-        let (state, command) = model::step(state, Event::Open(file, loaded_file.stamp));
+        let event = if beside {
+            Event::OpenBeside(file, loaded_file.stamp)
+        } else {
+            Event::Open(file, loaded_file.stamp)
+        };
+        let (state, command) = model::step(state, event);
         let Some(id) = state.current().filter(|_| command == Command::None) else {
             return (state, Err(FsError::Io));
         };
@@ -717,7 +741,7 @@ impl Persist {
                     if !unchanged && now.bytes == files::encode(&draft.text, eol(draft.line_ending))
                     {
                         // The save landed before the draft could go: the text is in its file.
-                        let (state, opened) = self.open_disk(tree, state, file);
+                        let (state, opened) = self.open_disk(tree, state, file, false);
                         return match opened {
                             Ok((id, text)) => {
                                 if let Some(store) = &self.store
@@ -806,7 +830,7 @@ impl Persist {
                                 location: None,
                             };
                             let (state, opened) =
-                                self.open_disk(tree, std::mem::take(&mut out.state), file);
+                                self.open_disk(tree, std::mem::take(&mut out.state), file, false);
                             out.state = state;
                             match opened {
                                 Ok((id, text)) => {

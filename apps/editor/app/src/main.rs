@@ -19,6 +19,8 @@ use alder_ui::AppScheme;
 use libadwaita as adw;
 use libadwaita::glib::ExitCode;
 use libadwaita::prelude::*;
+#[cfg(feature = "fixture")]
+use std::collections::BTreeMap;
 use std::{cell::RefCell, rc::Rc};
 
 const APP_ID: &str = "dev.alderlinux.Editor";
@@ -30,6 +32,8 @@ struct Options {
     state: model::State,
     #[cfg(feature = "fixture")]
     fixture_text: Option<&'static str>,
+    #[cfg(feature = "fixture")]
+    extra_texts: BTreeMap<model::DocumentId, &'static str>,
     #[cfg(feature = "fixture")]
     project: Option<model::fixtures::Project>,
     #[cfg(feature = "fixture")]
@@ -62,6 +66,8 @@ fn prepare(state: model::State, scheme: AppScheme) -> Result<Options, String> {
         state,
         #[cfg(feature = "fixture")]
         fixture_text: None,
+        #[cfg(feature = "fixture")]
+        extra_texts: BTreeMap::new(),
         #[cfg(feature = "fixture")]
         project: None,
         #[cfg(feature = "fixture")]
@@ -117,6 +123,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         let mut options = prepare(input.state, scheme)
             .map_err(|reason| format!("--fixture {name:?}: {reason}"))?;
         options.fixture_text = Some(input.text);
+        options.extra_texts = input.extra_texts;
         options.project = input.project;
         options.script = input.script;
         options.find = input.find;
@@ -251,6 +258,7 @@ mod tests {
             ("rust-code", model::fixtures::RUST_CODE_TEXT),
             ("find-open", model::fixtures::FIND_TEXT),
             ("save-failed", model::fixtures::LISBON_TEXT),
+            ("split-view", model::fixtures::SPLIT_MODEL_TEXT),
         ] {
             let options = parse(&args(&["--fixture", name])).unwrap();
             assert_eq!(options.state, model::fixtures::named(name).unwrap());

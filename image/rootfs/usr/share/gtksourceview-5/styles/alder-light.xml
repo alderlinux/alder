@@ -15,7 +15,7 @@
   <style name="bracket-match" background="#EDECE7" underline="single" underline-color="#D7D7D2"/>
   <style name="bracket-mismatch" foreground="#B5443A" underline="error"/>
   <style name="right-margin" foreground="#767D75" background="#FDFBF6"/>
-  <style name="search-match" background="#F5E8DD"/>
+  <style name="search-match" background="#EADEC6"/>
   <style name="def:comment" foreground="#8B9189" italic="true"/>
   <style name="def:shebang" foreground="#8B9189" bold="true"/>
   <style name="def:doc-comment-element" foreground="#8B9189" italic="true"/>

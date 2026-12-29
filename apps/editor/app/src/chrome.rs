@@ -1,5 +1,5 @@
 //! Editor-specific contents of the kit frame: sidebar switch, document tabs and strip.
-use alder_editor_model::{Event, SaveState, Strip, Tab};
+use alder_editor_model::{Event, Pane, PaneView, SaveState, Strip, Tab};
 use alder_tokens::Tokens;
 use alder_ui::widgets::{self, WindowAction};
 use alder_view::{
@@ -173,6 +173,7 @@ impl Tabs {
         window: &adw::ApplicationWindow,
         show: &gtk::Button,
         preview: &gtk::ToggleButton,
+        split: &gtk::ToggleButton,
         find: &gtk::ToggleButton,
     ) -> Result<Self, ViewError> {
         let handle = gtk::WindowHandle::new();
@@ -196,6 +197,7 @@ impl Tabs {
         space.set_hexpand(true);
         bar.append(&space);
         bar.append(preview);
+        bar.append(split);
         bar.append(find);
         bar.append(&tools(window, true)?);
         handle.set_child(Some(&bar));
@@ -275,12 +277,109 @@ fn clear(row: &gtk::Box) {
     }
 }
 
+/// Header bar for one pane in two-pane split view (`17o`).
+pub struct PaneHeader {
+    pub root: gtk::Box,
+    name: gtk::Label,
+    position: gtk::Label,
+    unsaved: gtk::Box,
+    pub close: gtk::Button,
+}
+
+impl PaneHeader {
+    pub fn new() -> Self {
+        let root = gtk::Box::builder()
+            .orientation(Horizontal)
+            .visible(false)
+            .build();
+        root.add_css_class("pane-head");
+        root.append(&image("file-text"));
+        let name = gtk::Label::builder()
+            .xalign(0.0)
+            .ellipsize(pango::EllipsizeMode::End)
+            .build();
+        name.add_css_class("pane-name");
+        root.append(&name);
+        let position = gtk::Label::builder().xalign(0.0).build();
+        position.add_css_class("pane-position");
+        root.append(&position);
+        let unsaved = gtk::Box::builder()
+            .valign(Align::Center)
+            .visible(false)
+            .build();
+        unsaved.add_css_class("unsaved");
+        root.append(&unsaved);
+        let spacer = gtk::Box::new(Horizontal, 0);
+        spacer.set_hexpand(true);
+        root.append(&spacer);
+        let close = button("x", "Close pane");
+        close.add_css_class("pane-close");
+        close.set_focus_on_click(false);
+        root.append(&close);
+        Self {
+            root,
+            name,
+            position,
+            unsaved,
+            close,
+        }
+    }
+
+    pub fn connect(&self, pane: Pane, dispatch: SendEvent) {
+        let send_close = dispatch.clone();
+        self.close
+            .connect_clicked(move |_| send_close(Event::ClosePane(pane)));
+        let click = gtk::GestureClick::new();
+        let close_weak = self.close.downgrade();
+        let root_weak = self.root.downgrade();
+        click.connect_pressed(move |_, _, x, y| {
+            if let (Some(close), Some(root)) = (close_weak.upgrade(), root_weak.upgrade())
+                && let Some(bounds) = close.compute_bounds(&root)
+                && bounds.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))
+            {
+                return;
+            }
+            dispatch(Event::FocusPane(pane));
+        });
+        self.root.add_controller(click);
+    }
+
+    pub fn update(&self, pane: &PaneView) {
+        let label = pane.name.as_str();
+        self.name.set_label(label);
+        self.position.set_label(&format!(
+            "Ln {}, Col {}",
+            pane.caret.line, pane.caret.column
+        ));
+        self.unsaved.set_visible(pane.status != SaveState::Saved);
+        let tip = format!("Close {label} pane");
+        self.close.set_tooltip_text(Some(&tip));
+        self.close
+            .update_property(&[gtk::accessible::Property::Label(&tip)]);
+    }
+}
+
+pub fn split_button() -> gtk::ToggleButton {
+    let toggle = gtk::ToggleButton::builder()
+        .has_frame(false)
+        .valign(Align::Center)
+        .focus_on_click(false)
+        .child(&image("panel-right"))
+        .tooltip_text("Split view (Ctrl+\\)")
+        .sensitive(false)
+        .build();
+    toggle.add_css_class("alder-tool");
+    toggle.update_property(&[gtk::accessible::Property::Label("Split view")]);
+    toggle
+}
+
 pub fn strip(
     row: &gtk::Box,
     strip: &Strip,
     position: &gtk::Label,
     folder: Option<&alder_editor_model::GroveFolder>,
     language_label: Option<&str>,
+    split: bool,
 ) {
     clear(row);
     if let Some(chip) = &strip.location {
@@ -303,6 +402,9 @@ pub fn strip(
         .build();
     name.add_css_class("filename");
     row.append(&name);
+    if split {
+        row.append(&gtk::Label::new(Some("Two files side by side")));
+    }
     let fallback = strip.language.label();
     row.append(&gtk::Label::new(Some(
         language_label.unwrap_or(fallback.as_str()),
@@ -451,6 +553,16 @@ pub fn install_style(display: &gtk::gdk::Display, tokens: &Tokens) -> Result<(),
 .editor-strip .saved {{ color: @alder-ok; }}
 .editor-strip .save-state {{ color: @alder-ink-2; }}
 .editor-strip .save-failed {{ color: @alder-danger-text; font-weight: bold; }}
+.editor-paned > separator {{ min-width: {hair}px; background: @alder-hairline-strong; }}
+.editor-pane .pane-head {{ min-height: {height}px; padding: 0 {space}px 0 {inset}px; border-spacing: {space}px; font-size: {small_text}px; color: @alder-ink-3; background: @alder-paper-raised; box-shadow: inset 0 -{hair}px @alder-hairline; }}
+.editor-pane .pane-head .pane-name {{ color: @alder-ink-2; font-weight: 500; }}
+.editor-pane .pane-head .pane-position {{ font-variant-numeric: tabular-nums; color: @alder-ink-3; }}
+.editor-pane .pane-head .unsaved {{ background: @alder-ink-2; min-width: {dot}px; min-height: {dot}px; border-radius: {pill}px; }}
+.editor-pane .pane-head button.pane-close {{ min-width: {switch}px; min-height: {switch}px; }}
+.editor-pane .pane-head button.pane-close image {{ -gtk-icon-size: {small}px; }}
+.editor-pane.on .pane-head {{ box-shadow: inset 0 -{thin}px 0 @alder-accent; }}
+.editor-pane.on .pane-head .pane-name {{ color: @alder-ink; font-weight: bold; }}
+.editor-pane:not(.on) .editor-source {{ opacity: 0.82; }}
 .editor-source, .editor-side, .editor-find, .preview-paper {{ --editor-font-mono: "{mono}", monospace; }}
 .editor-source, .editor-source * {{ font-family: var(--editor-font-mono); font-size: {size}px; }}
 .editor-focus, .editor-focus .alder-header {{ background: {paper}; }}

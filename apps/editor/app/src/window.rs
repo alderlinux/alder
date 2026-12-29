@@ -19,7 +19,7 @@ use alder_apps::{Apps, open::Launcher};
 use alder_apps_gio::{Dirs, GioApps, GioLauncher};
 use alder_config::ConfigStore;
 use alder_editor_model::{
-    self as model, Caret, Command, DocumentId, Event, SaveState, State, Tab, WindowView,
+    self as model, Caret, Command, DocumentId, Event, Pane, SaveState, State, Tab, WindowView,
     drafts::Store, settings,
 };
 use alder_fileops::Path;
@@ -127,10 +127,24 @@ pub(crate) struct Window {
     project: Option<(gtk::Box, model::fixtures::Project)>,
     strip: gtk::Box,
     position: gtk::Label,
-    stack: gtk::Stack,
+    paned: gtk::Paned,
+    left_pane: gtk::Box,
+    right_pane: gtk::Box,
+    left_header: chrome::PaneHeader,
+    right_header: chrome::PaneHeader,
+    left_overlay: gtk::Overlay,
+    right_overlay: gtk::Overlay,
+    left_stack: gtk::Stack,
+    right_stack: gtk::Stack,
+    split_toggle: gtk::ToggleButton,
+    syncing_split: Cell<bool>,
+    split_positioned: Cell<bool>,
+    last_focused: Cell<Option<(Pane, DocumentId, bool)>>,
     empty: gtk::Widget,
     toasts: gtk::Box,
-    pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
+    buffers: RefCell<BTreeMap<DocumentId, Buffer>>,
+    left_pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
+    right_pages: RefCell<BTreeMap<DocumentId, gtk::ScrolledWindow>>,
     tokens: Tokens,
 }
 
@@ -157,14 +171,22 @@ fn build(
     folder.append(&chrome::no_project().map_err(|e| e.to_string())?);
     let (side, show) = chrome::sidebar(&outline.root, &folder);
     let find = Find::new(&tokens);
-    let header = chrome::Tabs::new(&window, &show, &outline.preview.toggle, &find.toggle)
-        .map_err(|e| e.to_string())?;
+    let split_toggle = chrome::split_button();
+    let header = chrome::Tabs::new(
+        &window,
+        &show,
+        &outline.preview.toggle,
+        &split_toggle,
+        &find.toggle,
+    )
+    .map_err(|e| e.to_string())?;
     let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     strip.add_css_class("editor-strip");
     let position = gtk::Label::new(None);
     position.add_css_class("position");
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let stack = gtk::Stack::builder().vexpand(true).build();
+    let left_stack = gtk::Stack::builder().vexpand(true).build();
+    let right_stack = gtk::Stack::builder().vexpand(true).build();
     let WindowView::Empty(mut empty) = model::view(&State::default()).map_err(|e| e.to_string())?
     else {
         return Err("expected empty window".into());
@@ -174,7 +196,7 @@ fn build(
     ));
     let empty = widgets::empty_state(&empty, |_| {});
     empty.set_vexpand(true);
-    stack.add_child(&empty);
+    left_stack.add_child(&empty);
     let focus = Focus::new(&window, &content, &outline.words)?;
     content.append(&focus.top);
     let banner = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -186,12 +208,42 @@ fn build(
     content.append(&strip);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     split.set_homogeneous(true);
-    let source = gtk::Overlay::new();
-    source.set_child(Some(&stack));
-    source.add_overlay(&outline.guides);
-    source.add_overlay(&find.outline);
-    source.add_overlay(&focus.veil);
-    focus.column.set_child(Some(&source));
+    let left_overlay = gtk::Overlay::new();
+    left_overlay.set_vexpand(true);
+    left_overlay.set_child(Some(&left_stack));
+    left_overlay.add_overlay(&outline.guides);
+    left_overlay.add_overlay(&find.outline);
+    left_overlay.add_overlay(&focus.veil);
+    let right_overlay = gtk::Overlay::new();
+    right_overlay.set_vexpand(true);
+    right_overlay.set_child(Some(&right_stack));
+    let left_header = chrome::PaneHeader::new();
+    let right_header = chrome::PaneHeader::new();
+    let left_pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    left_pane.add_css_class("editor-pane");
+    left_pane.add_css_class("on");
+    left_pane.append(&left_header.root);
+    left_pane.append(&left_overlay);
+    let right_pane = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .visible(false)
+        .build();
+    right_pane.add_css_class("editor-pane");
+    right_pane.append(&right_header.root);
+    right_pane.append(&right_overlay);
+    let paned = gtk::Paned::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .hexpand(true)
+        .vexpand(true)
+        .resize_start_child(true)
+        .resize_end_child(true)
+        .shrink_start_child(false)
+        .shrink_end_child(false)
+        .start_child(&left_pane)
+        .end_child(&right_pane)
+        .build();
+    paned.add_css_class("editor-paned");
+    focus.column.set_child(Some(&paned));
     split.append(&focus.column);
     split.append(&outline.preview.root);
     let editing = gtk::Overlay::new();
@@ -251,12 +303,17 @@ fn build(
         newer = restored.newer;
     }
     #[cfg(feature = "fixture")]
-    seeds.extend(
-        state
-            .current()
-            .into_iter()
-            .zip(options.fixture_text.map(str::to_owned)),
-    );
+    {
+        seeds.extend(
+            state
+                .current()
+                .into_iter()
+                .zip(options.fixture_text.map(str::to_owned)),
+        );
+        for (&id, &text) in &options.extra_texts {
+            seeds.insert(id, text.to_owned());
+        }
+    }
     #[cfg(feature = "fixture")]
     if let (Some((why, unsaved)), Some(id), Some(text)) =
         (&options.failed, state.current(), options.fixture_text)
@@ -292,11 +349,49 @@ fn build(
         project: options.project.clone().map(|project| (folder, project)),
         strip,
         position,
-        stack,
+        paned,
+        left_pane,
+        right_pane,
+        left_header,
+        right_header,
+        left_overlay,
+        right_overlay,
+        left_stack,
+        right_stack,
+        split_toggle,
+        syncing_split: Cell::new(false),
+        split_positioned: Cell::new(false),
+        last_focused: Cell::new(None),
         empty,
         toasts,
-        pages: RefCell::default(),
+        buffers: RefCell::default(),
+        left_pages: RefCell::default(),
+        right_pages: RefCell::default(),
         tokens,
+    });
+    let settings = driver.overlay.settings();
+    let ui_scheme = Rc::downgrade(&driver);
+    let scheme_changed =
+        settings.connect_gtk_application_prefer_dark_theme_notify(move |settings| {
+            if let Some(ui) = ui_scheme.upgrade() {
+                for buffer in ui.buffers.borrow().values() {
+                    style(buffer, settings);
+                }
+            }
+        });
+    driver
+        .overlay
+        .add_weak_ref_notify_local(move || settings.disconnect(scheme_changed));
+    driver.left_header.connect(Pane::Left, driver.sender());
+    driver.right_header.connect(Pane::Right, driver.sender());
+    let ui_split = Rc::downgrade(&driver);
+    driver.split_toggle.connect_toggled(move |_| {
+        let Some(ui) = ui_split.upgrade() else {
+            return;
+        };
+        if !ui.syncing_split.get() {
+            ui.sender()(Event::SplitToggle);
+        }
     });
     let weak = Rc::downgrade(&driver);
     glib::timeout_add_local(DISK_POLL, move || {
@@ -682,8 +777,7 @@ impl Window {
     }
 
     fn text_of(&self, id: DocumentId) -> Option<String> {
-        let page = self.pages.borrow().get(&id)?.clone();
-        let buffer = page.child().and_downcast::<View>()?.buffer();
+        let buffer = self.buffers.borrow().get(&id)?.clone();
         Some(
             buffer
                 .text(&buffer.start_iter(), &buffer.end_iter(), true)
@@ -719,12 +813,10 @@ impl Window {
                 "The file is no longer valid UTF-8, so it was not reloaded.".to_owned(),
             ));
         };
-        let page = self.pages.borrow().get(&id).cloned();
-        let view = page.and_then(|p| p.child().and_downcast::<View>());
-        let (Some(view), true) = (view, state.is_reloading(id, request)) else {
+        let buffer = self.buffers.borrow().get(&id).cloned();
+        let (Some(buffer), true) = (buffer, state.is_reloading(id, request)) else {
             return Err(None);
         };
-        let buffer = view.buffer();
         let at = buffer.cursor_position();
         self.installing.set(true);
         buffer.begin_irreversible_action();
@@ -754,8 +846,18 @@ impl Window {
         }
     }
 
-    /// Opens one file: a link is resolved here, then it is read with its stamp.
+    /// Opens one file in the focused pane.
     pub(crate) fn open_file(self: &Rc<Self>, file: model::File) -> Result<(), String> {
+        self.open_file_in(file, false)
+    }
+
+    /// Opens one file in the focused pane (`beside = false`) or the opposite split pane
+    /// (`beside = true`), routing through the single document identity and persistence path.
+    pub(super) fn open_file_in(
+        self: &Rc<Self>,
+        file: model::File,
+        beside: bool,
+    ) -> Result<(), String> {
         let name = file
             .path
             .name()
@@ -765,13 +867,18 @@ impl Window {
         // selecting takes the state (#1480).
         let open = self.state.borrow().id_of(&file.path);
         if let Some(id) = open {
-            self.sender()(Event::Select(id));
+            self.sender()(if beside {
+                Event::SelectBeside(id)
+            } else {
+                Event::Select(id)
+            });
             return Ok(());
         }
-        let (state, opened) = self.persist.borrow_mut().open(
+        let (state, opened) = self.persist.borrow_mut().open_in(
             &mut *self.fs.borrow_mut(),
             self.state.take(),
             file.clone(),
+            beside,
         );
         self.state.replace(state);
         let (id, text) = opened.map_err(|error| match error {
@@ -949,7 +1056,23 @@ impl Window {
     }
 
     fn front(&self) -> Option<View> {
-        self.stack
+        let pane = {
+            let state = self.state.borrow();
+            if state.is_split() {
+                state.focused_pane()
+            } else {
+                Pane::Left
+            }
+        };
+        self.pane_view(pane)
+    }
+
+    fn pane_view(&self, pane: Pane) -> Option<View> {
+        let stack = match pane {
+            Pane::Left => &self.left_stack,
+            Pane::Right => &self.right_stack,
+        };
+        stack
             .visible_child()
             .and_downcast::<gtk::ScrolledWindow>()?
             .child()
@@ -959,6 +1082,10 @@ impl Window {
     fn toggle_focus(&self) {
         let Some(view) = self.front() else { return };
         let active = !self.focus.active();
+        let (is_split, focused_pane) = {
+            let state = self.state.borrow();
+            (state.is_split(), state.focused_pane())
+        };
         // Remember keyboard focus before hiding any children; restore it only
         // once all previously visible children (including Find) are back.
         if active {
@@ -966,7 +1093,15 @@ impl Window {
         }
         self.header.handle.set_visible(!active);
         self.strip.set_visible(!active);
-        self.outline.preview.suspend(active);
+        if is_split {
+            self.left_header.root.set_visible(!active);
+            self.right_header.root.set_visible(!active);
+            self.left_pane
+                .set_visible(!active || focused_pane == Pane::Left);
+            self.right_pane
+                .set_visible(!active || focused_pane == Pane::Right);
+        }
+        self.outline.preview.suspend(active || is_split);
         self.outline.guides.set_visible(!active);
         self.find.suspend(active);
         self.focus.toggle(&view, &self.side, &self.tokens);
@@ -988,7 +1123,15 @@ impl Window {
             };
             let focus = matches!(
                 event,
-                Event::Select(_) | Event::Close(_) | Event::Discard(_) | Event::NewUntitled
+                Event::Select(_)
+                    | Event::SelectBeside(_)
+                    | Event::OpenBeside(..)
+                    | Event::SplitToggle
+                    | Event::FocusPane(_)
+                    | Event::ClosePane(_)
+                    | Event::Close(_)
+                    | Event::Discard(_)
+                    | Event::NewUntitled
             );
             // A position selected from an old outline must not jump into another revision.
             if focus || matches!(event, Event::TextChanged(_)) {
@@ -1014,10 +1157,76 @@ impl Window {
         })
     }
 
+    fn ensure_buffer(self: &Rc<Self>, id: DocumentId, strip: &model::Strip) -> Buffer {
+        if let Some(buffer) = self.buffers.borrow().get(&id).cloned() {
+            return buffer;
+        }
+        let text = self.seeds.borrow_mut().remove(&id).unwrap_or_default();
+        let buffer = create_buffer(id, &text, strip, self.sender());
+        style(&buffer, &self.overlay.settings());
+        self.buffers.borrow_mut().insert(id, buffer.clone());
+        buffer
+    }
+
+    fn ensure_page(
+        self: &Rc<Self>,
+        pane: Pane,
+        id: DocumentId,
+        strip: &model::Strip,
+    ) -> gtk::ScrolledWindow {
+        let existing = match pane {
+            Pane::Left => self.left_pages.borrow().get(&id).cloned(),
+            Pane::Right => self.right_pages.borrow().get(&id).cloned(),
+        };
+        if let Some(page) = existing {
+            return page;
+        }
+        let buffer = self.ensure_buffer(id, strip);
+        let view = view_for_buffer(&self.tokens, &buffer, strip, self.read_only(id));
+        let focus_ctrl = gtk::EventControllerFocus::new();
+        let weak = Rc::downgrade(self);
+        focus_ctrl.connect_enter(move |_| {
+            let Some(ui) = weak.upgrade() else { return };
+            let needs_focus = {
+                let state = ui.state.borrow();
+                state.is_split() && state.focused_pane() != pane
+            };
+            if needs_focus {
+                ui.sender()(Event::FocusPane(pane));
+            }
+        });
+        view.add_controller(focus_ctrl);
+        let page = gtk::ScrolledWindow::builder().child(&view).build();
+        guides::watch_scroll(&page, &self.outline.guides);
+        guides::watch_scroll(&page, &self.focus.veil);
+        self.find.watch(&view, &page);
+        match pane {
+            Pane::Left => {
+                self.left_stack.add_child(&page);
+                self.left_pages.borrow_mut().insert(id, page.clone());
+            }
+            Pane::Right => {
+                self.right_stack.add_child(&page);
+                self.right_pages.borrow_mut().insert(id, page.clone());
+            }
+        }
+        page
+    }
+
+    fn attach_overlays(&self, focused: Pane) {
+        let (target, other) = match focused {
+            Pane::Left => (&self.left_overlay, &self.right_overlay),
+            Pane::Right => (&self.right_overlay, &self.left_overlay),
+        };
+        attach_overlay(&self.outline.guides, target, other);
+        attach_overlay(&self.find.outline, target, other);
+        attach_overlay(&self.focus.veil, target, other);
+    }
+
     fn render(self: &Rc<Self>, focus: bool) {
-        let (tabs, strip) = match model::view(&self.state.borrow()) {
-            Ok(WindowView::Documents { tabs, strip }) => (tabs, Some(strip)),
-            Ok(WindowView::Empty(_)) => (Vec::new(), None),
+        let (tabs, strip, split) = match model::view(&self.state.borrow()) {
+            Ok(WindowView::Documents { tabs, strip, split }) => (tabs, Some(strip), split),
+            Ok(WindowView::Empty(_)) => (Vec::new(), None, None),
             Err(error) => {
                 tracing::error!(%error, "cannot display Editor");
                 return;
@@ -1033,6 +1242,17 @@ impl Window {
                 strip.caret.line, strip.caret.column
             ));
         }
+        let is_split = split.is_some();
+        self.split_toggle.set_sensitive(strip.is_some());
+        self.syncing_split.set(true);
+        self.split_toggle.set_active(is_split);
+        if is_split {
+            self.split_toggle.add_css_class("on");
+        } else {
+            self.split_toggle.remove_css_class("on");
+        }
+        self.syncing_split.set(false);
+
         let changed = *self.shown.borrow() != tabs;
         if changed {
             self.header.show(&tabs, &self.sender());
@@ -1042,14 +1262,22 @@ impl Window {
             {
                 tracing::error!(%error, "cannot display example project");
             }
-            self.pages.borrow_mut().retain(|id, page| {
-                if tabs.iter().any(|t| t.id == *id) {
+            let open = |id: DocumentId| tabs.iter().any(|t| t.id == id);
+            self.left_pages.borrow_mut().retain(|id, page| {
+                if open(*id) {
                     return true;
                 }
-                self.stack.remove(page);
+                self.left_stack.remove(page);
                 false
             });
-            let open = |id: DocumentId| tabs.iter().any(|t| t.id == id);
+            self.right_pages.borrow_mut().retain(|id, page| {
+                if open(*id) {
+                    return true;
+                }
+                self.right_stack.remove(page);
+                false
+            });
+            self.buffers.borrow_mut().retain(|id, _| open(*id));
             self.persist.borrow_mut().retain(open);
             self.watches.borrow_mut().retain(open);
             self.seeds.borrow_mut().retain(|id, _| open(*id));
@@ -1057,15 +1285,29 @@ impl Window {
         }
         self.strip
             .set_visible(strip.is_some() && !self.focus.active());
-        let Some((id, strip)) = self.state.borrow().current().zip(strip) else {
+        let current = self.state.borrow().current();
+        let Some((id, strip)) = current.zip(strip) else {
+            self.last_focused.set(None);
+            self.split_positioned.set(false);
+            self.left_header.root.set_visible(false);
+            self.right_header.root.set_visible(false);
+            self.left_pane.set_visible(true);
+            self.left_pane.add_css_class("on");
+            self.right_pane.set_visible(false);
+            self.right_pane.remove_css_class("on");
+            self.outline.preview.suspend(self.focus.active());
             self.find.front(None);
             self.outline.clear();
             self.show_banner(None);
-            self.stack.set_visible_child(&self.empty);
+            self.left_stack.set_visible_child(&self.empty);
             return;
         };
+        let focused_pane = split.as_ref().map_or(Pane::Left, |s| s.focused().pane);
+        let target_key = Some((focused_pane, id, is_split));
+        let target_changed = self.last_focused.replace(target_key) != target_key;
+
         self.show_banner(Some((id, &strip)));
-        if changed {
+        if changed || target_changed {
             let folder = self.handoff.roots.as_ref().and_then(|roots| {
                 let list = self.handoff.groves.list().ok()?;
                 self.state.borrow().current_folder(roots, &list)
@@ -1080,6 +1322,7 @@ impl Window {
                 &self.position,
                 folder.as_ref(),
                 detected.as_deref(),
+                is_split,
             );
             if let Some(folder) = folder {
                 let button = chrome::code_button();
@@ -1112,35 +1355,68 @@ impl Window {
                 self.strip.append(&button);
             }
         }
-        if !focus {
-            self.outline.follow(strip.caret);
-            return;
+
+        let focus_active = self.focus.active();
+        self.outline.preview.suspend(focus_active || is_split);
+        if let Some(split_view) = &split {
+            self.left_header.update(&split_view.left);
+            self.right_header.update(&split_view.right);
+            self.left_header.root.set_visible(!focus_active);
+            self.right_header.root.set_visible(!focus_active);
+            let left_on = split_view.left.focused;
+            self.left_pane.set_visible(!focus_active || left_on);
+            self.right_pane.set_visible(!focus_active || !left_on);
+            if left_on || focus_active {
+                self.left_pane.add_css_class("on");
+            } else {
+                self.left_pane.remove_css_class("on");
+            }
+            if !left_on || focus_active {
+                self.right_pane.add_css_class("on");
+            } else {
+                self.right_pane.remove_css_class("on");
+            }
+            let left_strip = self.state.borrow().strip_of(split_view.left.id);
+            if let Some(left_strip) = left_strip {
+                let page = self.ensure_page(Pane::Left, split_view.left.id, &left_strip);
+                self.left_stack.set_visible_child(&page);
+            }
+            let right_strip = self.state.borrow().strip_of(split_view.right.id);
+            if let Some(right_strip) = right_strip {
+                let page = self.ensure_page(Pane::Right, split_view.right.id, &right_strip);
+                self.right_stack.set_visible_child(&page);
+            }
+            if !self.split_positioned.get() && !focus_active {
+                self.split_positioned.set(true);
+                let paned = self.paned.downgrade();
+                self.paned.add_tick_callback(move |_, _| {
+                    let Some(paned) = paned.upgrade() else {
+                        return glib::ControlFlow::Break;
+                    };
+                    let width = paned.width();
+                    if width <= 0 {
+                        return glib::ControlFlow::Continue;
+                    }
+                    paned.set_position(width / 2);
+                    glib::ControlFlow::Break
+                });
+            }
+        } else {
+            self.split_positioned.set(false);
+            self.left_header.root.set_visible(false);
+            self.right_header.root.set_visible(false);
+            self.left_pane.set_visible(true);
+            self.left_pane.add_css_class("on");
+            self.right_pane.set_visible(false);
+            self.right_pane.remove_css_class("on");
+            if focus || target_changed {
+                let page = self.ensure_page(Pane::Left, id, &strip);
+                self.left_stack.set_visible_child(&page);
+            }
         }
-        let page = self
-            .pages
-            .borrow_mut()
-            .entry(id)
-            .or_insert_with(|| {
-                let text = self.seeds.borrow_mut().remove(&id).unwrap_or_default();
-                let view = source(&self.tokens, id, &text, &strip, self.sender());
-                if self.read_only(id) {
-                    view.set_editable(false);
-                }
-                let page = gtk::ScrolledWindow::builder().child(&view).build();
-                guides::watch_scroll(&page, &self.outline.guides);
-                guides::watch_scroll(&page, &self.focus.veil);
-                self.find.watch(&view, &page);
-                self.stack.add_child(&page);
-                page
-            })
-            .clone();
-        self.stack.set_visible_child(&page);
-        let Some(view) = page.child().and_downcast::<View>() else {
-            return;
-        };
-        self.find.front(Some(&view));
+
         // A Save As can change the extension: the language follows the confirmed name.
-        if let Some(buffer) = view.buffer().downcast_ref::<Buffer>() {
+        if let Some(buffer) = self.buffers.borrow().get(&id).cloned() {
             let wanted = definition_for(&strip);
             if buffer.language().map(|l| l.id()) != wanted.as_ref().map(|l| l.id()) {
                 buffer.set_language(wanted.as_ref());
@@ -1150,12 +1426,33 @@ impl Window {
                 );
             }
         }
+
+        if !focus && !target_changed {
+            self.outline.follow(strip.caret);
+            return;
+        }
+        self.attach_overlays(focused_pane);
+        let Some(view) = self.front() else {
+            return;
+        };
+        self.find.front(Some(&view));
         if strip.language.supports_outline() {
             self.outline.show(id, &view, &strip);
         } else {
             self.outline.clear();
         }
-        view.grab_focus();
+        if focus && !view.has_focus() {
+            view.grab_focus();
+        }
+    }
+}
+
+fn attach_overlay(widget: &impl IsA<gtk::Widget>, target: &gtk::Overlay, other: &gtk::Overlay) {
+    if widget.parent().as_ref() == Some(other.upcast_ref()) {
+        other.remove_overlay(widget);
+    }
+    if widget.parent().as_ref() != Some(target.upcast_ref()) {
+        target.add_overlay(widget);
     }
 }
 
@@ -1248,13 +1545,7 @@ fn definition_for(strip: &model::Strip) -> Option<sourceview5::Language> {
         .or_else(|| model::sourceview_hint(filename).and_then(|id| manager.language(id)))
 }
 
-pub(super) fn source(
-    tokens: &Tokens,
-    id: DocumentId,
-    text: &str,
-    strip: &model::Strip,
-    send: SendEvent,
-) -> View {
+fn create_buffer(id: DocumentId, text: &str, strip: &model::Strip, send: SendEvent) -> Buffer {
     let buffer = Buffer::new(None);
     let language = definition_for(strip);
     buffer.set_language(language.as_ref());
@@ -1269,28 +1560,9 @@ pub(super) fn source(
     {
         buffer.place_cursor(&iter);
     }
-    let view = View::with_buffer(&buffer);
-    view.add_css_class("editor-source");
-    focus::layout(&view, tokens, false);
-    if matches!(
-        strip.language,
-        model::Language::Rust | model::Language::Toml
-    ) {
-        view.set_tab_width(guides::WIDTH);
-        view.set_insert_spaces_instead_of_tabs(true);
-    }
     if language.is_some() && strip.language != model::Language::Markdown {
         buffer.set_highlight_matching_brackets(true);
     }
-    let settings = view.settings();
-    style(&buffer, &settings);
-    let weak = buffer.downgrade();
-    let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |settings| {
-        if let Some(buffer) = weak.upgrade() {
-            style(&buffer, settings);
-        }
-    });
-    view.add_weak_ref_notify_local(move || settings.disconnect(changed));
     let edits = send.clone();
     buffer.connect_changed(move |_| edits(Event::TextChanged(id)));
     buffer.connect_cursor_position_notify(move |buffer| {
@@ -1305,6 +1577,50 @@ pub(super) fn source(
             },
         ));
     });
+    buffer
+}
+
+fn view_for_buffer(
+    tokens: &Tokens,
+    buffer: &Buffer,
+    strip: &model::Strip,
+    read_only: bool,
+) -> View {
+    let view = View::with_buffer(buffer);
+    view.add_css_class("editor-source");
+    focus::layout(&view, tokens, false);
+    if matches!(
+        strip.language,
+        model::Language::Rust | model::Language::Toml
+    ) {
+        view.set_tab_width(guides::WIDTH);
+        view.set_insert_spaces_instead_of_tabs(true);
+    }
+    if read_only {
+        view.set_editable(false);
+    }
+    view
+}
+
+#[cfg(test)]
+pub(super) fn source(
+    tokens: &Tokens,
+    id: DocumentId,
+    text: &str,
+    strip: &model::Strip,
+    send: SendEvent,
+) -> View {
+    let buffer = create_buffer(id, text, strip, send);
+    let view = view_for_buffer(tokens, &buffer, strip, false);
+    let settings = view.settings();
+    style(&buffer, &settings);
+    let weak = buffer.downgrade();
+    let changed = settings.connect_gtk_application_prefer_dark_theme_notify(move |settings| {
+        if let Some(buffer) = weak.upgrade() {
+            style(&buffer, settings);
+        }
+    });
+    view.add_weak_ref_notify_local(move || settings.disconnect(changed));
     view
 }
 
@@ -1590,6 +1906,137 @@ mod tests {
                     .unwrap_or_else(|| panic!("expected GtkSourceView language for {file}"));
                 assert_eq!(resolved.id(), expected, "{file}");
             }
+        });
+    }
+
+    #[cfg(feature = "fixture")]
+    #[test]
+    #[ignore = "requires a disposable GTK display"]
+    fn split_view_supports_focus_switching_shared_buffers_undo_close_and_unsaved_safety() {
+        gtk::test_synced(|| {
+            let app = adw::Application::new(
+                Some("dev.alderlinux.Editor.SplitViewTest"),
+                adw::gio::ApplicationFlags::NON_UNIQUE,
+            );
+            app.register(adw::gio::Cancellable::NONE).unwrap();
+            sourceview5::init();
+            let options = crate::parse(&["--fixture".into(), "split-view".into()]).unwrap();
+            let (window, ui) = build(&app, &options).unwrap();
+            window.present();
+
+            // Initial 17o split state: Left=model.rs (focused), Right=event.rs (dimmed).
+            assert!(ui.state.borrow().is_split());
+            let (model_id, event_id, focused) = ui.state.borrow().split_panes().unwrap();
+            assert_eq!(focused, Pane::Left);
+            assert!(ui.left_pane.has_css_class("on"));
+            assert!(!ui.right_pane.has_css_class("on"));
+            assert!(ui.left_header.root.is_visible());
+            assert!(ui.right_header.root.is_visible());
+            assert!(ui.right_pane.is_visible());
+
+            let left_view = ui.pane_view(Pane::Left).unwrap();
+            let right_view = ui.pane_view(Pane::Right).unwrap();
+            assert_ne!(left_view.buffer(), right_view.buffer());
+
+            // Editing in Left pane updates only model.rs.
+            left_view.buffer().insert_at_cursor("// left edit\n");
+            assert!(ui.text_of(model_id).unwrap().contains("// left edit"));
+            assert!(!ui.text_of(event_id).unwrap().contains("// left edit"));
+            left_view.buffer().undo();
+            assert!(!ui.text_of(model_id).unwrap().contains("// left edit"));
+
+            // Switch focus to Right pane: copper header class + strip + active tab move right.
+            ui.sender()(Event::FocusPane(Pane::Right));
+            assert_eq!(ui.state.borrow().focused_pane(), Pane::Right);
+            assert_eq!(ui.state.borrow().current(), Some(event_id));
+            assert!(!ui.left_pane.has_css_class("on"));
+            assert!(ui.right_pane.has_css_class("on"));
+            assert_eq!(ui.front().unwrap(), right_view);
+
+            // Editing in Right pane updates only event.rs; undo/redo work cleanly.
+            right_view.buffer().insert_at_cursor("// right edit\n");
+            assert!(ui.text_of(event_id).unwrap().contains("// right edit"));
+            assert!(!ui.text_of(model_id).unwrap().contains("// right edit"));
+            right_view.buffer().undo();
+            assert!(!ui.text_of(event_id).unwrap().contains("// right edit"));
+            right_view.buffer().redo();
+            assert!(ui.text_of(event_id).unwrap().contains("// right edit"));
+            right_view.buffer().undo();
+
+            // Opening the SAME file in both panes shares one Buffer so edits & undo stay in step.
+            ui.sender()(Event::SelectBeside(event_id));
+            assert_eq!(
+                ui.state.borrow().split_panes(),
+                Some((event_id, event_id, Pane::Left))
+            );
+            let shared_left = ui.pane_view(Pane::Left).unwrap();
+            let shared_right = ui.pane_view(Pane::Right).unwrap();
+            assert_ne!(shared_left, shared_right);
+            assert_eq!(shared_left.buffer(), shared_right.buffer());
+            shared_left.buffer().insert_at_cursor("// synced\n");
+            let right_text = shared_right.buffer().text(
+                &shared_right.buffer().start_iter(),
+                &shared_right.buffer().end_iter(),
+                true,
+            );
+            assert!(right_text.contains("// synced"));
+            shared_right.buffer().undo();
+            let left_text = shared_left.buffer().text(
+                &shared_left.buffer().start_iter(),
+                &shared_left.buffer().end_iter(),
+                true,
+            );
+            assert!(!left_text.contains("// synced"));
+            shared_left.buffer().redo();
+            assert!(ui.text_of(event_id).unwrap().contains("// synced"));
+            shared_right.buffer().undo();
+
+            // Unsaved-close safety in BOTH panes (untitled doc with text prompts to discard).
+            ui.sender()(Event::NewUntitled);
+            let untitled = ui.state.borrow().current().unwrap();
+            ui.front()
+                .unwrap()
+                .buffer()
+                .insert_at_cursor("unsaved note");
+            assert_eq!(
+                ui.state.borrow().split_panes(),
+                Some((untitled, event_id, Pane::Left))
+            );
+            // Closing untitled in Left pane opens discard confirm dialog instead of dropping it.
+            ui.sender()(Event::Close(untitled));
+            assert!(window.visible_dialog().is_some());
+            assert!(ui.state.borrow().is_split());
+            assert_eq!(ui.text_of(untitled).as_deref(), Some("unsaved note"));
+            // Cancel the dialog -> split view and text remain intact.
+            window.visible_dialog().unwrap().force_close();
+            while glib::MainContext::default().iteration(false) {}
+            assert!(window.visible_dialog().is_none());
+            assert!(ui.state.borrow().is_split());
+            assert_eq!(ui.text_of(untitled).as_deref(), Some("unsaved note"));
+
+            // Put untitled in Right pane too and verify unsaved-close safety there as well.
+            ui.sender()(Event::FocusPane(Pane::Right));
+            ui.sender()(Event::Select(untitled));
+            assert_eq!(ui.state.borrow().focused_pane(), Pane::Right);
+            ui.sender()(Event::Close(untitled));
+            assert!(window.visible_dialog().is_some());
+            window.visible_dialog().unwrap().force_close();
+            while glib::MainContext::default().iteration(false) {}
+            assert_eq!(ui.text_of(untitled).as_deref(), Some("unsaved note"));
+
+            // Closing a pane via its header button exits split view and keeps all tabs intact.
+            ui.sender()(Event::Select(event_id));
+            ui.sender()(Event::FocusPane(Pane::Left));
+            ui.sender()(Event::Select(model_id));
+            ui.right_header.close.emit_clicked();
+            assert!(!ui.state.borrow().is_split());
+            assert_eq!(ui.state.borrow().current(), Some(model_id));
+            assert!(!ui.right_pane.is_visible());
+            assert!(!ui.left_header.root.is_visible());
+            assert!(ui.text_of(untitled).as_deref() == Some("unsaved note"));
+            assert!(ui.shown.borrow().len() == 3);
+
+            window.destroy();
         });
     }
 }

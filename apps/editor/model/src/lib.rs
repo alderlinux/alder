@@ -20,7 +20,26 @@ pub use outline::{Heading, HeadingLevel, Outline, current_heading, outline};
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 pub use symbols::{Symbol, symbols};
-pub use view::{Language, Strip, Tab, WindowView, language, sourceview_hint, view};
+pub use view::{
+    Language, PaneView, SplitView, Strip, Tab, WindowView, language, sourceview_hint, view,
+};
+
+/// Which side of a split window is focused or targeted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    Left,
+    Right,
+}
+
+impl Pane {
+    /// The opposite pane in a two-pane split.
+    pub fn other(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+}
 
 /// A buffer in one window; not reused after a close.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -173,11 +192,20 @@ impl Document {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Split {
+    /// Which pane currently has focus; its document is `State::current`.
+    focused: Pane,
+    /// The document shown in `focused.other()`.
+    beside: DocumentId,
+}
+
 /// Ordered tabs and the one current document, or none in an empty window.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     docs: BTreeMap<DocumentId, Document>,
     current: Option<DocumentId>,
+    split: Option<Split>,
     sequence: u64,
     last_untitled: Option<UntitledNumber>,
     settings: settings::Settings,
@@ -189,8 +217,18 @@ pub enum Event {
     Started,
     NewUntitled,
     Open(File, Stamp),
+    /// Open a file into the other pane (deduplicating against already-open documents) and focus it.
+    OpenBeside(File, Stamp),
     Close(DocumentId),
     Select(DocumentId),
+    /// Show an already-open document in the other pane and focus that pane.
+    SelectBeside(DocumentId),
+    /// Enter or leave two-pane split view.
+    SplitToggle,
+    /// Move focus to the named pane when split view is active.
+    FocusPane(Pane),
+    /// Close the named pane and return to single-pane view without closing any tab.
+    ClosePane(Pane),
     TextChanged(DocumentId),
     Caret(DocumentId, Caret),
     SaveRequested(DocumentId),
@@ -268,9 +306,31 @@ impl State {
             .find(|(_, d)| matches!(&d.origin, Origin::File(f, _) if &f.path == path))
             .map(|(&id, _)| id)
     }
-    /// The current buffer's stable identity.
+    /// The current buffer's stable identity (the focused pane when split).
     pub fn current(&self) -> Option<DocumentId> {
         self.current
+    }
+    /// Whether two-pane split view is active.
+    pub fn is_split(&self) -> bool {
+        self.split.is_some()
+    }
+    /// Which pane currently has focus (`Pane::Left` when not split).
+    pub fn focused_pane(&self) -> Pane {
+        self.split.map_or(Pane::Left, |s| s.focused)
+    }
+    /// `(left, right, focused)` when split view is active.
+    pub fn split_panes(&self) -> Option<(DocumentId, DocumentId, Pane)> {
+        let cur = self.current?;
+        let split = self.split?;
+        Some(match split.focused {
+            Pane::Left => (cur, split.beside, Pane::Left),
+            Pane::Right => (split.beside, cur, Pane::Right),
+        })
+    }
+    /// Strip metadata for any open document, independent of which pane has focus.
+    pub fn strip_of(&self, id: DocumentId) -> Option<Strip> {
+        let d = self.docs.get(&id)?;
+        Some(view::strip_for(d, self.settings.save_as_you_type))
     }
     /// The driver must check this and install the text and deliver `Reloaded`
     /// in one turn, without interleaved edits or a synthetic `TextChanged`.
@@ -283,10 +343,8 @@ impl State {
         self.sequence = self.sequence.checked_add(1)?;
         Some(self.sequence)
     }
-    fn open(&mut self, origin: Origin) -> Command {
-        let Some(raw) = self.next() else {
-            return Command::IdExhausted;
-        };
+    fn insert_doc(&mut self, origin: Origin) -> Option<DocumentId> {
+        let raw = self.next()?;
         let id = DocumentId(raw);
         self.docs.insert(
             id,
@@ -305,11 +363,52 @@ impl State {
                 failed: false,
             },
         );
+        Some(id)
+    }
+    fn open(&mut self, origin: Origin) -> Command {
+        let Some(id) = self.insert_doc(origin) else {
+            return Command::IdExhausted;
+        };
         self.current = Some(id);
         Command::None
     }
+    fn place_beside(&mut self, id: DocumentId) {
+        if !self.docs.contains_key(&id) {
+            return;
+        }
+        match (self.current, self.split) {
+            (None, _) => {
+                self.current = Some(id);
+                self.split = None;
+            }
+            (Some(cur), None) => {
+                self.current = Some(id);
+                self.split = Some(Split {
+                    focused: Pane::Right,
+                    beside: cur,
+                });
+            }
+            (Some(cur), Some(split)) => {
+                self.current = Some(id);
+                self.split = Some(Split {
+                    focused: split.focused.other(),
+                    beside: cur,
+                });
+            }
+        }
+    }
     fn remove(&mut self, id: DocumentId) {
         self.docs.remove(&id);
+        if let Some(split) = self.split {
+            if self.current == Some(id) && split.beside != id {
+                self.split = None;
+                self.current = Some(split.beside);
+                return;
+            }
+            if self.current == Some(id) || split.beside == id {
+                self.split = None;
+            }
+        }
         if self.current == Some(id) {
             self.current = self
                 .docs
@@ -477,14 +576,20 @@ impl State {
                 return self.open(Origin::Untitled(number));
             }
             Event::Open(file, stamp) => {
-                if let Some((&id, _)) = self
-                    .docs
-                    .iter()
-                    .find(|(_, d)| matches!(&d.origin, Origin::File(f,_) if f.path == file.path))
-                {
+                if let Some(id) = self.id_of(&file.path) {
                     self.current = Some(id);
                 } else {
                     return self.open(Origin::File(file, stamp));
+                }
+            }
+            Event::OpenBeside(file, stamp) => {
+                if let Some(id) = self.id_of(&file.path) {
+                    self.place_beside(id);
+                } else {
+                    let Some(id) = self.insert_doc(Origin::File(file, stamp)) else {
+                        return Command::IdExhausted;
+                    };
+                    self.place_beside(id);
                 }
             }
             Event::Close(id) => {
@@ -529,6 +634,43 @@ impl State {
             Event::Select(id) => {
                 if self.docs.contains_key(&id) {
                     self.current = Some(id);
+                }
+            }
+            Event::SelectBeside(id) => {
+                self.place_beside(id);
+            }
+            Event::SplitToggle => {
+                if self.split.take().is_some() {
+                    return Command::None;
+                }
+                if let Some(cur) = self.current {
+                    let beside = self
+                        .docs
+                        .range(cur..)
+                        .nth(1)
+                        .or_else(|| self.docs.iter().find(|&(&id, _)| id != cur))
+                        .map_or(cur, |(&id, _)| id);
+                    self.split = Some(Split {
+                        focused: Pane::Left,
+                        beside,
+                    });
+                }
+            }
+            Event::FocusPane(pane) => {
+                if let Some(split) = &mut self.split
+                    && split.focused != pane
+                    && let Some(cur) = self.current
+                {
+                    self.current = Some(split.beside);
+                    split.beside = cur;
+                    split.focused = pane;
+                }
+            }
+            Event::ClosePane(pane) => {
+                if let Some(split) = self.split.take()
+                    && split.focused == pane
+                {
+                    self.current = Some(split.beside);
                 }
             }
             Event::TextChanged(id) => {

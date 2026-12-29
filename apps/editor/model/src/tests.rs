@@ -18,7 +18,7 @@ fn the_empty_model_says_no_file_is_open() {
 #[test]
 fn lisbon_tabs_note_and_strip_match_the_source() {
     let (s, id) = fixtures::lisbon().unwrap();
-    let WindowView::Documents { tabs, strip } = view(&s).unwrap() else {
+    let WindowView::Documents { tabs, strip, .. } = view(&s).unwrap() else {
         panic!("expected tabs")
     };
     assert_eq!(s.current(), Some(id));
@@ -51,7 +51,7 @@ fn lisbon_tabs_note_and_strip_match_the_source() {
 fn rust_code_tabs_source_and_caret_match_the_mockup() {
     let (state, id) = fixtures::rust_code().unwrap();
     assert_eq!(fixtures::named("rust-code"), Some(state.clone()));
-    let WindowView::Documents { tabs, strip } = view(&state).unwrap() else {
+    let WindowView::Documents { tabs, strip, .. } = view(&state).unwrap() else {
         panic!("expected Rust tabs")
     };
     assert_eq!(state.current(), Some(id));
@@ -392,7 +392,7 @@ fn overwrite_targets_the_last_report_even_after_a_divergent_save() {
         document(&state, id).origin,
         Origin::File(file.clone(), base)
     );
-    let Ok(WindowView::Documents { tabs, strip }) = view(&state) else {
+    let Ok(WindowView::Documents { tabs, strip, .. }) = view(&state) else {
         panic!("expected tabs")
     };
     assert_eq!(strip.status, SaveState::Conflicted);
@@ -536,7 +536,7 @@ fn untitled_numbers_start_at_one_survive_close_and_do_not_wrap() {
     let state = step(state, Event::NewUntitled).0;
     let state = step(state, Event::Close(first)).0;
     let state = step(state, Event::NewUntitled).0;
-    let WindowView::Documents { tabs, strip } = view(&state).unwrap() else {
+    let WindowView::Documents { tabs, strip, .. } = view(&state).unwrap() else {
         panic!("expected tabs")
     };
     assert_eq!(
@@ -634,6 +634,10 @@ impl TapeHistory {
             Event::Started
             | Event::NewUntitled
             | Event::Open(..)
+            | Event::OpenBeside(..)
+            | Event::SplitToggle
+            | Event::FocusPane(_)
+            | Event::ClosePane(_)
             | Event::Configured(_)
             | Event::Restore(_) => false,
             Event::Saved(id, r, _) | Event::SaveFailed(id, r) => self.writes.get(&id) != Some(&r),
@@ -648,6 +652,7 @@ impl TapeHistory {
             Event::Reloaded(id, r, _) | Event::ReloadFailed(id, r) => !before.is_reloading(id, r),
             Event::Close(id)
             | Event::Select(id)
+            | Event::SelectBeside(id)
             | Event::TextChanged(id)
             | Event::Caret(id, _)
             | Event::SaveRequested(id)
@@ -1094,4 +1099,167 @@ fn a_failed_save_warns_until_one_lands_and_a_returned_place_takes_the_write() {
     )
     .0;
     assert!(state.save_failed(state.current().unwrap()));
+}
+
+#[test]
+fn split_view_fixture_matches_17o_mock_state() {
+    let fixture = fixtures::fixture("split-view").unwrap();
+    let WindowView::Documents { tabs, strip, split } = view(&fixture.state).unwrap() else {
+        panic!("expected split documents");
+    };
+    assert_eq!(tabs.len(), 2);
+    assert_eq!(tabs[0].name.as_str(), "model.rs");
+    assert!(tabs[0].current);
+    assert_eq!(tabs[1].name.as_str(), "event.rs");
+    assert!(!tabs[1].current);
+    assert_eq!(strip.name.as_str(), "model.rs");
+    assert_eq!((strip.caret.line.get(), strip.caret.column.get()), (17, 26));
+    let split = split.expect("expected split view");
+    assert_eq!(split.left.pane, Pane::Left);
+    assert_eq!(split.left.name.as_str(), "model.rs");
+    assert!(split.left.focused);
+    assert_eq!(
+        (split.left.caret.line.get(), split.left.caret.column.get()),
+        (17, 26)
+    );
+    assert_eq!(split.right.pane, Pane::Right);
+    assert_eq!(split.right.name.as_str(), "event.rs");
+    assert!(!split.right.focused);
+    assert_eq!(
+        (split.right.caret.line.get(), split.right.caret.column.get()),
+        (6, 1)
+    );
+    assert!(fixture.extra_texts.contains_key(&split.right.id));
+}
+
+#[test]
+fn split_focus_open_beside_close_pane_and_unsaved_close_safety() {
+    let empty = fixtures::empty();
+    assert_eq!(step(empty.clone(), Event::SplitToggle).0, empty);
+
+    let (state, note) = fixtures::lisbon().unwrap();
+    let WindowView::Documents { tabs, .. } = view(&state).unwrap() else {
+        panic!("expected tabs");
+    };
+    let groceries = tabs[1].id;
+    let untitled = tabs[2].id;
+
+    // SplitToggle opens the next tab beside the focused document.
+    let (state, cmd) = step(state, Event::SplitToggle);
+    assert_eq!(cmd, Command::None);
+    assert_eq!(state.split_panes(), Some((note, groceries, Pane::Left)));
+    assert_eq!(state.current(), Some(note));
+
+    // FocusPane moves focus and updates current() + strip without swapping pane positions.
+    let (state, _) = step(state, Event::FocusPane(Pane::Right));
+    assert_eq!(state.split_panes(), Some((note, groceries, Pane::Right)));
+    assert_eq!(state.current(), Some(groceries));
+    let WindowView::Documents { strip, split, .. } = view(&state).unwrap() else {
+        panic!("expected docs");
+    };
+    assert_eq!(strip.name.as_str(), "Groceries.md");
+    assert!(!split.as_ref().unwrap().left.focused);
+    assert!(split.as_ref().unwrap().right.focused);
+
+    // SelectBeside on the same file puts that file in both panes (sharing one DocumentId).
+    let (state, _) = step(state, Event::SelectBeside(groceries));
+    assert_eq!(
+        state.split_panes(),
+        Some((groceries, groceries, Pane::Left))
+    );
+    let (state, _) = step(state, Event::TextChanged(groceries));
+    let WindowView::Documents { split, .. } = view(&state).unwrap() else {
+        panic!("expected docs");
+    };
+    let split = split.unwrap();
+    assert_eq!(split.left.status, SaveState::Edited);
+    assert_eq!(split.right.status, SaveState::Edited);
+
+    // OpenBeside deduplicates an already-open file by path instead of creating a duplicate tab.
+    let before_count = state.docs.len();
+    let existing = File {
+        path: Path::parse("/home/example/Notes/Lisbon in March.md").unwrap(),
+        location: None,
+    };
+    let (state, cmd) = step(state, Event::OpenBeside(existing, stamp(99)));
+    assert_eq!(cmd, Command::None);
+    assert_eq!(state.docs.len(), before_count);
+    assert_eq!(state.split_panes(), Some((groceries, note, Pane::Right)));
+
+    // OpenBeside for a new file creates one tab, puts it in the other pane, and focuses it.
+    let extra = tape_file(7);
+    let (state, cmd) = step(state, Event::OpenBeside(extra.clone(), stamp(7)));
+    assert_eq!(cmd, Command::None);
+    let extra_id = state.id_of(&extra.path).unwrap();
+    assert_eq!(state.split_panes(), Some((extra_id, note, Pane::Left)));
+
+    // ClosePane exits split view, preserves all tabs, and focuses the surviving pane.
+    let (closed_left, _) = step(state.clone(), Event::ClosePane(Pane::Left));
+    assert!(!closed_left.is_split());
+    assert_eq!(closed_left.current(), Some(note));
+    assert!(closed_left.docs.contains_key(&extra_id));
+
+    let (closed_right, _) = step(state.clone(), Event::ClosePane(Pane::Right));
+    assert!(!closed_right.is_split());
+    assert_eq!(closed_right.current(), Some(extra_id));
+    assert!(closed_right.docs.contains_key(&note));
+
+    // Closing an edited untitled document in either pane respects keep/discard safety.
+    let (state, _) = step(state, Event::SelectBeside(untitled));
+    assert_eq!(state.split_panes(), Some((extra_id, untitled, Pane::Right)));
+    let (state, cmd) = step(state, Event::Close(untitled));
+    assert!(matches!(cmd, Command::Keep(id, _) if id == untitled));
+    assert!(state.is_split());
+    assert!(state.docs.contains_key(&untitled));
+    let (state, cmd) = step(state, Event::Discard(untitled));
+    assert_eq!(cmd, Command::DropDraft(untitled));
+    assert!(!state.is_split());
+    assert_eq!(state.current(), Some(extra_id));
+}
+
+proptest! {
+    #[test]
+    fn split_invariants_hold_under_arbitrary_pane_and_tab_actions(
+        ops in prop::collection::vec(0u8..10, 1..40)
+    ) {
+        let mut state = State::default();
+        let mut next_file = 1u8;
+        for op in ops {
+            let ids: Vec<_> = state.docs.keys().copied().collect();
+            let event = match op {
+                0 => Event::NewUntitled,
+                1 => {
+                    next_file = next_file.wrapping_add(1);
+                    Event::Open(tape_file(next_file), stamp(u64::from(next_file)))
+                }
+                2 => {
+                    next_file = next_file.wrapping_add(1);
+                    Event::OpenBeside(tape_file(next_file), stamp(u64::from(next_file)))
+                }
+                3 => Event::SplitToggle,
+                4 => Event::FocusPane(Pane::Left),
+                5 => Event::FocusPane(Pane::Right),
+                6 => Event::ClosePane(Pane::Left),
+                7 => Event::ClosePane(Pane::Right),
+                8 if !ids.is_empty() => Event::SelectBeside(ids[usize::from(op) % ids.len()]),
+                _ if !ids.is_empty() => Event::Discard(ids[0]),
+                _ => Event::SplitToggle,
+            };
+            let (next, _) = step(state, event);
+            state = next;
+            if let Some((left, right, focused)) = state.split_panes() {
+                prop_assert!(state.docs.contains_key(&left));
+                prop_assert!(state.docs.contains_key(&right));
+                let expected_cur = match focused {
+                    Pane::Left => left,
+                    Pane::Right => right,
+                };
+                prop_assert_eq!(state.current(), Some(expected_cur));
+            }
+            if state.docs.is_empty() {
+                prop_assert!(!state.is_split());
+                prop_assert_eq!(state.current(), None);
+            }
+        }
+    }
 }
