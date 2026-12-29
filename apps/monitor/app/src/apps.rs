@@ -6,11 +6,11 @@ use crate::{
     search::Results,
 };
 use alder_monitor_model::{
-    OverviewView,
-    apps::{Apps, Choices, Event, Footer, View},
+    OverviewView, ProcessGroup,
+    apps::{Apps, Choices, Event, Footer, StopTarget, View},
     ending::{self, RowAction, RowKey, Target},
 };
-use alder_proc::{GroupKey, GroveKey};
+use alder_proc::GroveKey;
 use alder_ui::widgets;
 use alder_view::{RowId, TableRow, ViewError};
 use libadwaita::{gtk, prelude::*};
@@ -22,14 +22,15 @@ pub struct Page {
     data: RefCell<Option<Apps>>,
     choices: Rc<RefCell<Choices>>,
     search: gtk::SearchEntry,
+    banner: gtk::Box,
     headings: Vec<gtk::Button>,
     rows: gtk::Box,
     head: gtk::Box,
     results: Results,
     summary: gtk::Label,
     empty: gtk::Label,
-    groups: RefCell<BTreeMap<GroupKey, Group>>,
-    stop: Rc<dyn Fn(GroveKey)>,
+    groups: RefCell<BTreeMap<ProcessGroup, Group>>,
+    stop: Rc<dyn Fn(StopTarget)>,
     ender: Rc<Ender>,
 }
 
@@ -124,7 +125,7 @@ impl Page {
         choices: Rc<RefCell<Choices>>,
         fixture: bool,
         ender: Rc<Ender>,
-        stop: impl Fn(GroveKey) + 'static,
+        stop: impl Fn(StopTarget) + 'static,
     ) -> Result<Rc<Self>, ViewError> {
         let tools = line("apps-tools");
         tools.set_valign(gtk::Align::Center);
@@ -145,6 +146,9 @@ impl Page {
         }
         tools.append(&modes);
         let root = column("apps-page");
+        let banner = column("apps-banner");
+        banner.set_visible(false);
+        root.append(&banner);
         let head = line("alder-th");
         let mut headings = Vec::new();
         for i in 0..5 {
@@ -192,6 +196,7 @@ impl Page {
         let page = Rc::new(Self {
             root,
             tools,
+            banner,
             headings,
             rows,
             head,
@@ -281,7 +286,7 @@ impl Page {
     }
 
     /// A result's group, at its place in the tree.
-    fn show(self: &Rc<Self>, key: GroupKey) {
+    fn show(self: &Rc<Self>, key: ProcessGroup) {
         self.choices.borrow_mut().show(key.clone());
         self.search.set_text("");
         self.redraw();
@@ -340,6 +345,22 @@ impl Page {
             .as_ref()
             .map(|a| a.view(&self.choices.borrow()))
             .transpose()?;
+        if let Some(banner) = view.as_ref().and_then(|v| v.banner.as_ref()) {
+            // Keep the kit's banner widget alive across 1s ticks so button focus survives.
+            if self.banner.first_child().is_none() {
+                self.banner.append(&widgets::banner(banner, |id| {
+                    if id.as_str() == "open-groves" {
+                        crate::groves::open(None);
+                    }
+                }));
+            }
+            self.banner.set_visible(true);
+        } else {
+            while let Some(child) = self.banner.first_child() {
+                self.banner.remove(&child);
+            }
+            self.banner.set_visible(false);
+        }
         self.summary
             .set_text(data.as_ref().map_or("", |a| a.summary.as_str()));
         let found = view
@@ -403,7 +424,7 @@ impl Page {
 }
 
 impl Group {
-    fn new(page: &Rc<Page>, key: GroupKey) -> Self {
+    fn new(page: &Rc<Page>, key: ProcessGroup) -> Self {
         let root = column("app-group");
         let toggle = gtk::Button::new();
         toggle.add_css_class("flat");
@@ -439,7 +460,7 @@ impl Group {
         group: &TableRow,
         selected: bool,
         footer: Option<&Footer>,
-        stop: &Rc<dyn Fn(GroveKey)>,
+        stop: &Rc<dyn Fn(StopTarget)>,
         ends: &BTreeMap<RowId, Target>,
         ender: &Rc<Ender>,
     ) -> Result<(), ViewError> {
@@ -520,6 +541,7 @@ impl Group {
                         )
                     },
                 ));
+                actions.target.replace(f.stop.clone());
                 actions.stop.set_sensitive(f.can_stop);
             }
         } else if let Some(actions) = self.footer.take() {
@@ -533,6 +555,7 @@ struct Actions {
     root: gtk::Box,
     name: gtk::Label,
     stop: gtk::Button,
+    target: Rc<RefCell<Option<StopTarget>>>,
 }
 
 fn action(glyph: &str, title: &str, key: &GroveKey) -> Result<gtk::Button, ViewError> {
@@ -548,7 +571,7 @@ fn action(glyph: &str, title: &str, key: &GroveKey) -> Result<gtk::Button, ViewE
     Ok(button)
 }
 
-fn actions(f: &Footer, stop: Rc<dyn Fn(GroveKey)>) -> Result<Actions, ViewError> {
+fn actions(f: &Footer, stop: Rc<dyn Fn(StopTarget)>) -> Result<Actions, ViewError> {
     let foot = line("grove-actions");
     foot.append(&icon("container")?);
     let name = label("", "secondary");
@@ -560,12 +583,18 @@ fn actions(f: &Footer, stop: Rc<dyn Fn(GroveKey)>) -> Result<Actions, ViewError>
     open.connect_clicked(move |_| crate::groves::open(Some(target.clone())));
     foot.append(&open);
     let button = action("circle-stop", "Stop grove…", &f.key)?;
-    let target = f.key.clone();
-    button.connect_clicked(move |_| stop(target.clone()));
+    let stop_target = Rc::new(RefCell::new(f.stop.clone()));
+    let current = stop_target.clone();
+    button.connect_clicked(move |_| {
+        if let Some(target) = current.borrow().clone() {
+            stop(target);
+        }
+    });
     foot.append(&button);
     Ok(Actions {
         root: foot,
         name,
         stop: button,
+        target: stop_target,
     })
 }

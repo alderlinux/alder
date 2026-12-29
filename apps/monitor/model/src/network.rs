@@ -6,13 +6,13 @@ mod tests;
 
 use std::collections::BTreeMap;
 
-use alder_proc::{BytesPerSec, GroupKey, Millis, rates_between};
+use alder_proc::{BytesPerSec, Millis, rates_between};
 use alder_view::{
     Chart, Chip, Figure, IconName, Label, Lead, Level, Line, Permille, RowId, Series, SeriesSlot,
-    Text, UsageRow, ViewError,
+    Text, Tone, UsageRow, ViewError,
 };
 
-use crate::{Readings, groups::Accounts, overview::rate};
+use crate::{ProcessGroup, Readings, groups::Accounts, overview::rate};
 
 /// One interface's transfers over the window's last minute.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -157,12 +157,12 @@ fn link(t: &Traffic) -> Result<LinkView, ViewError> {
 /// without privilege measures this on a live machine, so only a sample has
 /// the counters.
 fn users(r: &Readings, accounts: &Accounts) -> Result<Vec<UsageRow>, ViewError> {
-    let (Some(before), Ok(groups)) = (&r.previous_processes, &accounts.groups) else {
+    let (Some(before), Ok(partition)) = (&r.previous_processes, &accounts.partition) else {
         return Ok(Vec::new());
     };
     let elapsed = Millis::new(r.processes.at().get().saturating_sub(before.at().get()));
-    let mut found: BTreeMap<&GroupKey, (u64, u64)> = BTreeMap::new();
-    for group in &groups.groups {
+    let mut found: BTreeMap<&ProcessGroup, (u64, u64)> = BTreeMap::new();
+    for group in &partition.groups {
         for p in &group.members {
             let Some(old) = before.lookup(p.process) else {
                 continue;
@@ -187,7 +187,7 @@ fn users(r: &Readings, accounts: &Accounts) -> Result<Vec<UsageRow>, ViewError> 
         .enumerate()
         .map(|(i, (key, (down, up)))| {
             let (title, lead, chip, detail) = match key {
-                GroupKey::App(key) => {
+                ProcessGroup::App(key) => {
                     let app = r.apps.get(key);
                     let title =
                         app.map_or_else(|| key.as_str().to_owned(), |a| a.name.as_str().to_owned());
@@ -197,7 +197,7 @@ fn users(r: &Readings, accounts: &Accounts) -> Result<Vec<UsageRow>, ViewError> 
                     let tabs = app.and_then(|a| a.tabs).map(|n| format!("{n} tabs"));
                     (title, lead, None, tabs)
                 }
-                GroupKey::Grove(key) => {
+                ProcessGroup::Grove(key) => {
                     let lead = r
                         .groves
                         .running
@@ -209,7 +209,16 @@ fn users(r: &Readings, accounts: &Accounts) -> Result<Vec<UsageRow>, ViewError> 
                     };
                     (key.as_str().to_owned(), lead, Some(chip), None)
                 }
-                GroupKey::System => (
+                ProcessGroup::Other => (
+                    "Other".to_owned(),
+                    Lead::Icon(IconName::new("container")?),
+                    Some(Chip::Pill {
+                        tone: Tone::Warn,
+                        text: Text::new("Not named"),
+                    }),
+                    None,
+                ),
+                ProcessGroup::System => (
                     "System".to_owned(),
                     Lead::Icon(IconName::new("settings")?),
                     None,

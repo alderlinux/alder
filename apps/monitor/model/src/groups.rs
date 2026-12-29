@@ -1,19 +1,115 @@
 //! Two distinct accounts: PS1 partitions /proc, whereas the figures on a
 //! group's line (and the limits it can hit) belong to its cgroup.
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use alder_domain::quantity::{Percent, SizeOfText, SizeText};
 use alder_proc::{
-    AppScope, Bytes, BytesPerSec, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups,
-    GroveCgroup, GroveKey, ProcError, ProcessRef, Rates, Usage, attribute, process_rates,
-    rates_between,
+    AppKey, AppScope, Bytes, BytesPerSec, CgroupPath, Command, CpuLoad, Group, GroupKey, Groups,
+    GroveCgroup, GroveKey, ProcError, ProcRecord, ProcessRef, Rates, Usage, attribute,
+    process_rates, rates_between,
 };
 use alder_view::{
     Chip, Figure, IconName, Label, Lead, Level, Meter, Permille, SeriesSlot, Text, Tint, Tone,
 };
 
 use crate::{Activity, MilliCores, Readings, size, size_of};
+
+fn is_hex_64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// If `path` lies inside an unambiguously identified Podman container cgroup,
+/// return the container's own cgroup prefix (stripping children such as `/container`).
+///
+/// Recognises:
+/// - systemd manager: `libpod-<64 hex digits>.scope` (`libpod-conmon-*` does not match)
+/// - cgroupfs manager: `<64 hex digits>`
+///
+/// Never guesses a container or grove from a human name or unknown cgroup shape.
+#[must_use]
+pub fn container_cgroup(path: &CgroupPath) -> Option<CgroupPath> {
+    let segments = path.segments();
+    let index = segments.iter().position(|segment| {
+        is_hex_64(segment)
+            || segment
+                .strip_prefix("libpod-")
+                .and_then(|rest| rest.strip_suffix(".scope"))
+                .is_some_and(is_hex_64)
+    })?;
+    let prefix = segments.get(..=index)?;
+    CgroupPath::parse(&format!("/{}", prefix.join("/"))).ok()
+}
+
+/// Identity of one process group in Monitor's view (PS1 + MN4).
+/// Keeps unnamed containers (`Other`) distinct from named groves, host apps and System.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ProcessGroup {
+    /// A host application by desktop identity.
+    App(AppKey),
+    /// A running grove identified by Groves.
+    Grove(GroveKey),
+    /// Unambiguously identified containers whose grove name and limits are unknown.
+    Other,
+    /// Everything else on the host.
+    System,
+}
+
+/// One group in [`Partition`], with its exact process members and summed usage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartitionGroup {
+    /// Group identity.
+    pub key: ProcessGroup,
+    /// Processes attributed to this group.
+    pub members: Vec<ProcRecord>,
+    /// Exact checked sum of `members`' usages.
+    pub usage: Usage,
+    /// For [`ProcessGroup::Other`], per-container process counts in descending order.
+    pub container_counts: Vec<usize>,
+}
+
+/// Complete process partition across apps, named groves, unnamed containers (`Other`) and System.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Partition {
+    /// All groups present in this partition.
+    pub groups: Vec<PartitionGroup>,
+}
+
+impl Partition {
+    /// Look up one group by identity.
+    #[must_use]
+    pub fn get(&self, key: &ProcessGroup) -> Option<&PartitionGroup> {
+        self.groups.iter().find(|g| &g.key == key)
+    }
+
+    /// Checked sum of every group's usage; `None` on overflow.
+    #[must_use]
+    pub fn total(&self) -> Option<Usage> {
+        self.groups
+            .iter()
+            .try_fold(Usage::ZERO, |acc, g| acc.checked_add(&g.usage))
+    }
+
+    /// Total number of process memberships across all groups.
+    #[must_use]
+    pub fn process_count(&self) -> usize {
+        self.groups.iter().map(|g| g.members.len()).sum()
+    }
+
+    /// Every group containing `process` (invariant MN4/PS1: always length 1 for any snapshot member).
+    #[must_use]
+    pub fn owners_of(&self, process: ProcessRef) -> Vec<&ProcessGroup> {
+        self.groups
+            .iter()
+            .flat_map(|g| {
+                g.members
+                    .iter()
+                    .filter(move |p| p.process == process)
+                    .map(move |_| &g.key)
+            })
+            .collect()
+    }
+}
 
 /// The process partition after ranking the apps and groves.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -183,10 +279,21 @@ impl Totals {
 
 pub(crate) struct Accounts {
     pub groups: Result<Groups, ProcError>,
+    pub partition: Result<Partition, ProcError>,
     pub totals: BTreeMap<GroupKey, Totals>,
+    pub other_totals: Totals,
 }
 
 impl Readings {
+    /// Complete process partition through apps, named groves, unnamed containers (`Other`)
+    /// and System (PS1 + MN4).
+    ///
+    /// # Errors
+    /// Propagates [`ProcError`] on snapshot usage overflow.
+    pub fn partition(&self) -> Result<Partition, ProcError> {
+        self.accounts().partition
+    }
+
     fn counters(&self, path: &CgroupPath) -> Totals {
         let Some(after) = self.cgroups.lookup(path) else {
             return Totals::default();
@@ -228,12 +335,27 @@ impl Readings {
         totals.unwrap_or_default()
     }
 
+    fn other_container_totals(&self, container_scopes: &BTreeSet<CgroupPath>) -> Totals {
+        let mut totals = None;
+        for path in container_scopes {
+            if container_scopes
+                .iter()
+                .any(|outer| outer != path && path.starts_with(outer))
+            {
+                continue;
+            }
+            let current = self.counters(path);
+            totals = Some(totals.map_or(current, |old| current.plus(old)));
+        }
+        totals.unwrap_or_default()
+    }
+
     pub(crate) fn accounts(&self) -> Accounts {
         let mut scopes = BTreeMap::new();
         let mut apps = Vec::new();
         let mut groves = Vec::new();
         // Match attribute's first-owner tie break. An app launched inside
-        // a grove belongs to that grove, including in the process partition.
+        // a grove or container belongs to that grove/container, including in the partition.
         for (key, grove) in &self.groves.running {
             scopes
                 .entry(&grove.cgroup)
@@ -250,6 +372,7 @@ impl Readings {
                     .running
                     .values()
                     .any(|g| path.starts_with(&g.cgroup))
+                    || container_cgroup(path).is_some()
                 {
                     continue;
                 }
@@ -273,9 +396,18 @@ impl Readings {
                 (owner, totals)
             })
             .collect();
+        let groups = attribute(&self.processes, &apps, &groves);
+        let mut other_scopes = BTreeSet::new();
+        let partition = match &groups {
+            Ok(attributed) => build_partition(attributed, &mut other_scopes),
+            Err(error) => Err(error.clone()),
+        };
+        let other_totals = self.other_container_totals(&other_scopes);
         Accounts {
-            groups: attribute(&self.processes, &apps, &groves),
+            groups,
+            partition,
             totals,
+            other_totals,
         }
     }
 
@@ -471,6 +603,69 @@ impl Readings {
             process_total: group.usage,
         })
     }
+}
+
+fn build_partition(
+    attributed: &Groups,
+    other_scopes: &mut BTreeSet<CgroupPath>,
+) -> Result<Partition, ProcError> {
+    let mut groups = Vec::new();
+    for group in &attributed.groups {
+        match &group.key {
+            GroupKey::App(key) => groups.push(PartitionGroup {
+                key: ProcessGroup::App(key.clone()),
+                members: group.members.clone(),
+                usage: group.usage,
+                container_counts: Vec::new(),
+            }),
+            GroupKey::Grove(key) => groups.push(PartitionGroup {
+                key: ProcessGroup::Grove(key.clone()),
+                members: group.members.clone(),
+                usage: group.usage,
+                container_counts: Vec::new(),
+            }),
+            GroupKey::System => {
+                let mut other_members = Vec::new();
+                let mut other_usage = Usage::ZERO;
+                let mut by_scope: BTreeMap<CgroupPath, usize> = BTreeMap::new();
+                let mut system_members = Vec::new();
+                let mut system_usage = Usage::ZERO;
+                for member in &group.members {
+                    if let Some(scope) = container_cgroup(&member.cgroup) {
+                        other_usage = other_usage
+                            .checked_add(&member.usage)
+                            .ok_or(ProcError::Overflow)?;
+                        let count = by_scope.entry(scope.clone()).or_default();
+                        *count = count.saturating_add(1);
+                        other_scopes.insert(scope);
+                        other_members.push(member.clone());
+                    } else {
+                        system_usage = system_usage
+                            .checked_add(&member.usage)
+                            .ok_or(ProcError::Overflow)?;
+                        system_members.push(member.clone());
+                    }
+                }
+                if !other_members.is_empty() {
+                    let mut container_counts: Vec<usize> = by_scope.into_values().collect();
+                    container_counts.sort_by_key(|&n| Reverse(n));
+                    groups.push(PartitionGroup {
+                        key: ProcessGroup::Other,
+                        members: other_members,
+                        usage: other_usage,
+                        container_counts,
+                    });
+                }
+                groups.push(PartitionGroup {
+                    key: ProcessGroup::System,
+                    members: system_members,
+                    usage: system_usage,
+                    container_counts: Vec::new(),
+                });
+            }
+        }
+    }
+    Ok(Partition { groups })
 }
 
 impl MilliCores {

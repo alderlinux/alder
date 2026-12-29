@@ -1,8 +1,10 @@
 //! 14c is a different observation from 14: keep its counters independent.
 use super::*;
+use crate::ProcessGroup;
+use crate::apps::StopTarget;
 use crate::ending::{self, Ending, Event, Outcome, RowKey, Target};
 use alder_proc::machine::{ProcessDetail, Uid};
-use alder_proc::{Delivery, GroupKey, Millis};
+use alder_proc::{Delivery, Millis};
 use groves_core::{fake::FakeGroves, kernel::GroveName};
 
 fn transfers(usage: &mut Usage, disk: Option<u64>, network: Option<u64>) {
@@ -142,6 +144,80 @@ pub(super) fn tree(processor: bool) -> Option<Readings> {
     Some(r)
 }
 
+/// `14q`: Apps & groves with Groves unavailable — unambiguously identified container
+/// processes appear under "Other" with "Not named", no stale grove names or limits,
+/// and normal host apps remain visible.
+pub fn apps_groves_down() -> Option<Readings> {
+    let mut r = apps_rust_open()?;
+    let old_rust = r.groves.running.get(&GroveKey::new("rust"))?.cgroup.clone();
+    let old_work = r.groves.running.get(&GroveKey::new("work"))?.cgroup.clone();
+    let new_rust = CgroupPath::parse(
+        "/user.slice/user-1000.slice/user@1000.service/user.slice/\
+         libpod-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.scope",
+    )
+    .ok()?;
+    let new_work = CgroupPath::parse(
+        "/user.slice/user-1000.slice/user@1000.service/user.slice/\
+         libpod-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.scope",
+    )
+    .ok()?;
+    let remap = |path: &CgroupPath| {
+        if path == &old_rust {
+            new_rust.clone()
+        } else if path == &old_work {
+            new_work.clone()
+        } else {
+            path.clone()
+        }
+    };
+    let remap_procs = |snap: &ProcSnapshot| {
+        let records = snap
+            .records()
+            .iter()
+            .map(|p| ProcRecord {
+                cgroup: remap(&p.cgroup),
+                ..p.clone()
+            })
+            .collect();
+        ProcSnapshot::new(snap.at(), records).ok()
+    };
+    let remap_cgroups = |snap: &CgroupSnapshot, zero_work_disk: bool| {
+        let cgroups = snap
+            .cgroups
+            .iter()
+            .map(|c| {
+                let mut usage = c.usage;
+                if zero_work_disk && c.path == old_work {
+                    usage.read = Some(Bytes::default());
+                    usage.written = Some(Bytes::default());
+                }
+                CgroupRecord {
+                    path: remap(&c.path),
+                    usage,
+                    processes: c.processes,
+                }
+            })
+            .collect();
+        CgroupSnapshot {
+            at: snap.at,
+            cgroups,
+        }
+    };
+    r.processes = remap_procs(&r.processes)?;
+    if let Some(prev) = &r.previous_processes {
+        r.previous_processes = Some(remap_procs(prev)?);
+    }
+    r.cgroups = remap_cgroups(&r.cgroups, true);
+    if let Some(prev) = &r.previous_cgroups {
+        r.previous_cgroups = Some(remap_cgroups(prev, true));
+    }
+    // Never carry stale grove names or task notes from a prior directory.
+    r.tasks.clear();
+    r.groves = Directory::from_port(&FakeGroves::unavailable());
+    r.processor.minute = Default::default();
+    Some(r)
+}
+
 /// `14e`: the tree of `14c`, Chrome asked to close ten seconds ago and still
 /// running. Every process is the viewer's own.
 pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
@@ -160,7 +236,7 @@ pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
             (p.process, detail)
         })
         .collect();
-    let key = GroupKey::App(AppKey::new("chrome"));
+    let key = ProcessGroup::App(AppKey::new("chrome"));
     let app = r.apps.get(&AppKey::new("chrome"))?;
     let processes = r
         .processes
@@ -211,12 +287,12 @@ pub(super) fn end_waiting() -> Option<(Readings, Ending)> {
     Some((r, ending))
 }
 
-/// Simulate the next sample after a lifecycle request. Never contact the session
-/// service for a fixture, even if the user has a real grove of the same name.
-pub fn after_stop(r: &mut Readings, key: &GroveKey) -> Option<()> {
+/// Simulate the next sample after an identity-bound stop request (#1402). Never contact
+/// the session service for a fixture, even if the user has a real grove of the same name.
+pub fn after_stop_target(r: &mut Readings, target: &StopTarget) -> Option<()> {
     let has = |name: &str| r.groves.inactive.iter().any(|g| g.key.as_str() == name);
     let service: FakeGroves = port::service(has("docs"), has("sandbox"))?;
-    let path = &r.groves.running.get(key)?.cgroup;
+    let path = r.groves.running.get(&target.key)?.cgroup.clone();
     for row in &r.groves.inactive {
         service.set_state(
             &GroveName::parse(row.key.as_str()).ok()?,
@@ -224,17 +300,17 @@ pub fn after_stop(r: &mut Readings, key: &GroveKey) -> Option<()> {
             None,
         );
     }
-    crate::apps::stop(&service, key).ok()?;
+    crate::apps::stop_bound(&service, &r.groves, target).ok()?;
     let remaining = r
         .processes
         .records()
         .iter()
-        .filter(|p| !p.cgroup.starts_with(path))
+        .filter(|p| !p.cgroup.starts_with(&path))
         .cloned()
         .collect();
     r.processes = ProcSnapshot::new(r.processes.at(), remaining).ok()?;
     r.tasks.retain(|id, _| r.processes.lookup(*id).is_some());
-    r.cgroups.cgroups.retain(|g| !g.path.starts_with(path));
+    r.cgroups.cgroups.retain(|g| !g.path.starts_with(&path));
     let mut next = Directory::from_port(&service);
     for (key, grove) in &mut next.running {
         grove.activity = r.groves.running.get(key)?.activity.clone();
@@ -243,4 +319,10 @@ pub fn after_stop(r: &mut Readings, key: &GroveKey) -> Option<()> {
     r.processor.minute = Default::default();
     r.quiet = false;
     Some(())
+}
+
+/// Simulate the next sample after a lifecycle request for the grove currently shown under `key`.
+pub fn after_stop(r: &mut Readings, key: &GroveKey) -> Option<()> {
+    let target = r.groves.stop_target(key)?;
+    after_stop_target(r, &target)
 }

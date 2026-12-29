@@ -1,7 +1,7 @@
 //! The two Overview readings from `design/mockups/src/monitor.js`. Both go
 //! through the same attribution, rates and view functions as other readings.
 mod apps;
-pub use apps::{after_stop, apps_rust_open};
+pub use apps::{after_stop, after_stop_target, apps_groves_down, apps_rust_open};
 mod charts;
 mod processor;
 pub use processor::processor_building;
@@ -20,8 +20,8 @@ use alder_proc::{
 use alder_view::{AppIconName, IconName, Permille, Text};
 
 use crate::{
-    Activity, App, Battery, Directory, Draw, Graphics, Network, Processor, Readings, RowScale,
-    State, Storage,
+    Activity, App, Battery, Directory, Draw, Graphics, InitialScreen, Network, Processor, Readings,
+    RowScale, State, Storage,
 };
 
 /// Monitor without any readings.
@@ -186,10 +186,23 @@ pub fn named(name: &str) -> Option<State> {
         });
     }
     let readings = match name {
+        "loading" => {
+            return Some(State {
+                screen: InitialScreen::Loading,
+                ..State::default()
+            });
+        }
+        "reading-failed" => {
+            return Some(State {
+                screen: InitialScreen::ReadingFailed,
+                ..State::default()
+            });
+        }
         "network-connected" | "network-several" => network(name)?,
         "storage-drives" => storage_drives()?,
         "empty" => return Some(empty()),
         "apps-rust-open" => apps_rust_open()?,
+        "apps-groves-down" => apps_groves_down()?,
         "processor-building" => processor_building()?,
         "overview-building" => overview_building()?,
         "overview-quiet" => overview_quiet()?,

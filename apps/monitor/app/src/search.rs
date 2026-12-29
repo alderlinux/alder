@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use alder_proc::GroupKey;
+use alder_monitor_model::ProcessGroup;
 use alder_ui::widgets;
 use alder_view::{RowId, ViewError};
 use libadwaita::{gtk, prelude::*};
@@ -21,7 +21,7 @@ use crate::{
     overview::{column, icon, label, line},
 };
 
-type Open = Rc<dyn Fn(GroupKey)>;
+type Open = Rc<dyn Fn(ProcessGroup)>;
 
 pub struct Results {
     root: gtk::Box,
@@ -126,7 +126,7 @@ impl Section {
 }
 
 impl Row {
-    fn new(ender: &Rc<Ender>, open: Option<(Open, GroupKey)>) -> Self {
+    fn new(ender: &Rc<Ender>, open: Option<(Open, ProcessGroup)>) -> Self {
         let root = line("app-line");
         let content = line("app-usage");
         content.set_hexpand(true);
@@ -215,7 +215,7 @@ impl Results {
     }
 
     /// What a grove or app result does when pressed.
-    pub fn on_open(&self, open: impl Fn(GroupKey) + 'static) {
+    pub fn on_open(&self, open: impl Fn(ProcessGroup) + 'static) {
         self.open.replace(Some(Rc::new(open)));
     }
 

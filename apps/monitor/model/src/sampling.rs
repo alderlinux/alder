@@ -110,6 +110,7 @@ impl Sampler {
                 .running
                 .values()
                 .any(|g| process.cgroup.starts_with(&g.cgroup))
+                || crate::container_cgroup(&process.cgroup).is_some()
             {
                 continue;
             }
