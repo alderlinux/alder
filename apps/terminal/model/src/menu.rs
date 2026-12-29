@@ -48,8 +48,19 @@ impl MenuGrove {
 
     /// A stopped grove starts when chosen; do not say so for any other state.
     pub fn status(&self) -> (Tone, Text) {
+        self.status_for(crate::settings::WhenStopped::Start)
+    }
+
+    /// Status pill text accounting for `tabs.when-stopped`.
+    pub fn status_for(&self, when_stopped: crate::settings::WhenStopped) -> (Tone, Text) {
         match &self.info.state {
-            GroveState::Stopped => (Tone::Neutral, Text::new("stopped, starts on open")),
+            GroveState::Stopped => (
+                Tone::Neutral,
+                Text::new(match when_stopped {
+                    crate::settings::WhenStopped::Start => "stopped, starts on open",
+                    crate::settings::WhenStopped::Ask => "stopped",
+                }),
+            ),
             GroveState::Running => (Tone::Ok, Text::new("running")),
             GroveState::Creating | GroveState::Updating => {
                 (Tone::Info, Text::new(self.info.state.word()))

@@ -4,7 +4,7 @@ use crate::backend::{Backend, vte::Grid};
 use crate::header::SendEvent;
 use alder_terminal_model::{Axis, Divider, Event, PaneId, PaneView, Share, TabView, Tree};
 use alder_tokens::Tokens;
-use alder_view::{Chip, Dye};
+use alder_view::Dye;
 use libadwaita::gtk::{
     self, Align,
     Orientation::{Horizontal, Vertical},
@@ -67,6 +67,7 @@ struct Leaf {
     layer: gtk::Overlay,
     detail: gtk::Label,
     label: gtk::Overlay,
+    marker: gtk::Box,
 }
 
 impl Leaf {
@@ -77,6 +78,10 @@ impl Leaf {
         frame.set_vexpand(true);
         let label = gtk::Overlay::new();
         label.add_css_class("pane-label");
+        let marker = gtk::Box::new(Horizontal, 0);
+        marker.add_css_class("marker");
+        marker.set_halign(Align::Start);
+        marker.set_valign(Align::End);
         let detail = gtk::Label::builder()
             .single_line_mode(true)
             .ellipsize(pango::EllipsizeMode::Start)
@@ -99,6 +104,7 @@ impl Leaf {
             grid,
             detail,
             label,
+            marker,
         })
     }
 
@@ -113,14 +119,13 @@ impl Leaf {
             row.append(&alder_ui::widgets::chip(&view.target));
             row.append(&self.detail);
             self.label.set_child(Some(&row));
-            let line = gtk::Box::new(Horizontal, 0);
-            line.add_css_class("marker");
-            line.set_halign(Align::Start);
-            line.set_valign(Align::End);
-            if let Chip::Grove { dye, .. } = &view.target {
-                line.add_css_class(dye.token());
-            }
-            self.label.add_overlay(&line);
+            self.label.add_overlay(&self.marker);
+        }
+        for dye in Dye::ALL {
+            self.marker.remove_css_class(dye.token());
+        }
+        if let Some(dye) = view.accent {
+            self.marker.add_css_class(dye.token());
         }
         if self.detail.text().as_str() != view.detail.as_str() {
             self.detail.set_text(view.detail.as_str());

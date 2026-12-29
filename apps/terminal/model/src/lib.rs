@@ -12,6 +12,7 @@ use command::Run;
 pub use command::{CommandError, Exit, HostCommand};
 pub mod fixtures;
 mod grove;
+pub use grove::StartId;
 mod menu;
 pub mod paths;
 pub use menu::{MenuGrove, MenuKey};
@@ -116,6 +117,25 @@ impl Tab {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Prefs {
+    when_stopped: settings::WhenStopped,
+    without_grove: settings::WithoutGrove,
+    colour_by_grove: bool,
+    marks: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            when_stopped: settings::WhenStopped::Start,
+            without_grove: settings::WithoutGrove::Host,
+            colour_by_grove: true,
+            marks: true,
+        }
+    }
+}
+
 /// Tabs in insertion order. Each remembers its selected leaf; only the active tab has focus.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -124,8 +144,11 @@ pub struct State {
     sequence: u64,
     close_sequence: u64,
     question: Option<close::Question>,
+    start_sequence: u64,
+    start_question: Option<grove::StartQuestion>,
     groves: Vec<MenuGrove>,
     notify_after: Option<std::time::Duration>,
+    prefs: Prefs,
     /// The folder a door asked for in a grove, until Groves has answered for that grove.
     asked: Option<(GroveName, PathBuf)>,
     /// Something to tell the person that no command of the same step carries.
@@ -133,6 +156,48 @@ pub struct State {
 }
 
 impl State {
+    /// Apply every model-relevant setting from `apps/terminal.toml` live.
+    pub fn apply_settings(&mut self, settings: &settings::Settings) {
+        self.prefs.when_stopped = settings.when_stopped;
+        self.prefs.without_grove = settings.without_grove;
+        self.prefs.colour_by_grove = settings.colour_by_grove;
+        self.prefs.marks = settings.marks;
+        self.notify_after = Some(std::time::Duration::from_secs(u64::from(
+            settings.notify_after,
+        )));
+    }
+    /// What a tab does when its grove is stopped (`tabs.when-stopped`).
+    pub fn set_when_stopped(&mut self, when_stopped: settings::WhenStopped) {
+        self.prefs.when_stopped = when_stopped;
+    }
+    /// Current `tabs.when-stopped` preference.
+    pub const fn when_stopped(&self) -> settings::WhenStopped {
+        self.prefs.when_stopped
+    }
+    /// What an untargeted tab does when no grove exists (`tabs.without-grove`).
+    pub fn set_without_grove(&mut self, without_grove: settings::WithoutGrove) {
+        self.prefs.without_grove = without_grove;
+    }
+    /// Current `tabs.without-grove` preference.
+    pub const fn without_grove(&self) -> settings::WithoutGrove {
+        self.prefs.without_grove
+    }
+    /// Whether the tab underline and split markers use the grove's dye (`tabs.colour-by-grove`).
+    pub fn set_colour_by_grove(&mut self, colour_by_grove: bool) {
+        self.prefs.colour_by_grove = colour_by_grove;
+    }
+    /// Current `tabs.colour-by-grove` preference.
+    pub const fn colour_by_grove(&self) -> bool {
+        self.prefs.colour_by_grove
+    }
+    /// Whether command marks are shown in the gutter (`commands.marks`).
+    pub fn set_marks(&mut self, marks: bool) {
+        self.prefs.marks = marks;
+    }
+    /// Current `commands.marks` preference.
+    pub const fn marks(&self) -> bool {
+        self.prefs.marks
+    }
     /// How long a command must have run before a hidden tab's finish is worth a notification
     /// (`commands.notify-after`). Takes effect for the next command that ends.
     pub fn set_notify_after(&mut self, after: std::time::Duration) {
@@ -249,6 +314,7 @@ impl State {
         let before = self.focused();
         let command = self.reduce(event, jobs);
         self.invalidate_close(before);
+        self.invalidate_start(before);
         command
     }
     fn reduce(&mut self, event: Event, jobs: &BTreeMap<PaneId, Foreground>) -> Command {
@@ -353,6 +419,7 @@ impl State {
             Event::ClosePane(id) => return self.request_close(Scope::Pane(id), jobs),
             Event::CloseWindow => return self.request_close(Scope::Window, jobs),
             Event::CloseAnswered(id, action) => return self.answer_close(id, action, jobs),
+            Event::StartAnswered(id, action) => return self.answer_start(id, action),
             Event::SessionExited(id) => return self.remove_pane(id),
             Event::RunCommand(command) => {
                 let Some(id) = self.fresh() else {
@@ -513,6 +580,8 @@ pub enum Event {
     CloseWindow,
     /// The action returned by one particular close dialog.
     CloseAnswered(CloseId, alder_view::ActionId),
+    /// The action returned by one particular start-stopped-grove dialog (`tabs.when-stopped = "ask"`).
+    StartAnswered(StartId, alder_view::ActionId),
     /// Remove the tab that owns focus.
     CloseCurrent,
     /// Remove a tab and every session it owns.

@@ -140,4 +140,64 @@ mod tests {
         let (settings, _followed) = follow(&store(dir.path()), |_| ());
         assert_eq!(settings, Settings::default());
     }
+
+    #[test]
+    fn live_file_edits_deliver_tabs_marks_colour_and_ligatures_toggles() {
+        glib::MainContext::new()
+            .with_thread_default(|| {
+                use alder_terminal_model::settings::{WhenStopped, WithoutGrove};
+                let dir = tempfile::tempdir().unwrap();
+                let seen: Rc<RefCell<Vec<Settings>>> = Rc::default();
+                let sink = seen.clone();
+                let (initial, _followed) =
+                    follow(&store(dir.path()), move |s| sink.borrow_mut().push(s));
+                assert_eq!(initial, Settings::default());
+
+                write(
+                    dir.path(),
+                    "[tabs]\nwhen-stopped = \"ask\"\nwithout-grove = \"groves\"\n\
+                     colour-by-grove = false\n[text]\nligatures = false\n\
+                     [commands]\nmarks = false\n",
+                );
+                pump(&seen, |s| {
+                    s.last().is_some_and(|v| {
+                        v.when_stopped == WhenStopped::Ask
+                            && v.without_grove == WithoutGrove::Groves
+                            && !v.colour_by_grove
+                            && !v.ligatures
+                            && !v.marks
+                    })
+                });
+                let toggled = seen.borrow().last().cloned().unwrap();
+                assert_eq!(toggled.when_stopped, WhenStopped::Ask);
+                assert_eq!(toggled.without_grove, WithoutGrove::Groves);
+                assert!(!toggled.colour_by_grove);
+                assert!(!toggled.ligatures);
+                assert!(!toggled.marks);
+
+                // Flip everything back live without restarting.
+                write(
+                    dir.path(),
+                    "[tabs]\nwhen-stopped = \"start\"\nwithout-grove = \"host\"\n\
+                     colour-by-grove = true\n[text]\nligatures = true\n\
+                     [commands]\nmarks = true\n",
+                );
+                pump(&seen, |s| {
+                    s.last().is_some_and(|v| {
+                        v.when_stopped == WhenStopped::Start
+                            && v.without_grove == WithoutGrove::Host
+                            && v.colour_by_grove
+                            && v.ligatures
+                            && v.marks
+                    })
+                });
+                let restored = seen.borrow().last().cloned().unwrap();
+                assert_eq!(restored.when_stopped, WhenStopped::Start);
+                assert_eq!(restored.without_grove, WithoutGrove::Host);
+                assert!(restored.colour_by_grove);
+                assert!(restored.ligatures);
+                assert!(restored.marks);
+            })
+            .unwrap();
+    }
 }

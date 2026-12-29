@@ -37,11 +37,26 @@ impl Read {
         end: Instant,
     ) -> (Event, Option<Vec<GroveInfo>>) {
         match self {
-            Self::Default => {
-                let list = rows(lookup, None, end).await;
-                let default = list.iter().find(|row| row.is_default).cloned();
-                (Event::DefaultRead(Ok(default)), Some(list))
-            }
+            Self::Default => match lookup {
+                Some(lookup) => match lookup.rows(None, end).await {
+                    Some(list) => {
+                        let default = list.iter().find(|row| row.is_default).cloned();
+                        (Event::DefaultRead(Ok(default)), Some(list))
+                    }
+                    None => (
+                        Event::DefaultRead(Err(groves_core::port::PortError::Unavailable(
+                            "Groves is unavailable".into(),
+                        ))),
+                        Some(Vec::new()),
+                    ),
+                },
+                None => (
+                    Event::DefaultRead(Err(groves_core::port::PortError::Unavailable(
+                        "Groves is unavailable".into(),
+                    ))),
+                    Some(Vec::new()),
+                ),
+            },
             Self::Named(name, place) => {
                 let list = rows(lookup, Some(&name), end).await;
                 (Event::GroveRead(name, place, list), None)

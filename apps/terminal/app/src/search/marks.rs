@@ -3,73 +3,150 @@
 use super::Search;
 use alder_tokens::{Rgba, Tokens};
 use libadwaita::gtk::{cairo::Context, glib, prelude::*};
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
+
+/// Coalesces event-driven layout/scroll/output changes into a single one-shot frame callback
+/// so an open, idle search bar never runs a continuous frame clock (#1459).
+#[derive(Default)]
+struct SyncGate {
+    scheduled: Cell<bool>,
+}
+
+impl SyncGate {
+    /// Returns `true` when the caller should arm a one-shot frame callback.
+    fn request(&self) -> bool {
+        !self.scheduled.replace(true)
+    }
+
+    /// Marks the pending one-shot frame callback as completed.
+    fn finish(&self) {
+        self.scheduled.set(false);
+    }
+}
+
+type FrameKey = (
+    (u64, f32, f32, f64),
+    i32,
+    i32,
+    f64,
+    bool,
+    i32,
+    i32,
+    i32,
+    i32,
+);
+
+fn sync_frame(
+    search: &Search,
+    area: &libadwaita::gtk::DrawingArea,
+    inset: i32,
+    previous: &Cell<Option<FrameKey>>,
+) {
+    let Some(bounds) = search.grid.compute_bounds(area) else {
+        return;
+    };
+    let right = (bounds.x() + bounds.width()).round() as i32;
+    let bottom = (bounds.y() + bounds.height()).round() as i32;
+    let layout = (
+        search.source.revision(),
+        bounds.width(),
+        bounds.height(),
+        search.adjustment.upper(),
+    );
+    let position = search.adjustment.value();
+    // Keep a result on the last screenful clear of the floating bar.
+    let matches = search.matches.borrow();
+    let lift = matches.selected_row().is_some_and(|row| {
+        let line = row.saturating_sub(matches.rows.start) as f64 - position;
+        let room =
+            (search.adjustment.page_size() - line - 1.0) * search.source.cell_size().1 as f64;
+        room < f64::from(search.bar.height().saturating_add(inset))
+    });
+    drop(matches);
+    let frame = (
+        layout,
+        right,
+        bottom,
+        position,
+        lift,
+        area.width(),
+        area.height(),
+        search.bar.width(),
+        search.bar.height(),
+    );
+    let old = previous.replace(Some(frame));
+    if old != Some(frame) {
+        search.bar.set_margin_end(
+            area.width()
+                .saturating_sub(right)
+                .saturating_add(inset)
+                .clamp(0, area.width().saturating_sub(search.bar.width()).max(0)),
+        );
+        let distance = if lift {
+            area.height()
+                .saturating_sub(bounds.y().round() as i32)
+                .saturating_sub(search.bar.height())
+                .saturating_sub(inset)
+        } else {
+            area.height().saturating_sub(bottom).saturating_add(inset)
+        };
+        search.bar.set_margin_bottom(
+            distance.clamp(0, area.height().saturating_sub(search.bar.height()).max(0)),
+        );
+        area.queue_draw();
+    }
+}
 
 pub fn install(search: &Rc<Search>, tokens: &Tokens) -> Option<()> {
     let inset = tokens.app("pal-field-pad")? as i32;
-    let previous = std::cell::Cell::new(None);
+    let previous = Rc::new(Cell::new(None::<FrameKey>));
+    let gate = Rc::new(SyncGate::default());
     let weak = Rc::downgrade(search);
-    search.marks.add_tick_callback(move |area, _| {
-        let Some(search) = weak.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        if let Some(bounds) = search.grid.compute_bounds(area) {
-            let right = (bounds.x() + bounds.width()).round() as i32;
-            let bottom = (bounds.y() + bounds.height()).round() as i32;
-            let layout = (
-                search.source.revision(),
-                bounds.width(),
-                bounds.height(),
-                search.adjustment.upper(),
-            );
-            let position = search.adjustment.value();
-            // Keep a result on the last screenful clear of the floating bar.
-            let matches = search.matches.borrow();
-            let lift = matches.selected_row().is_some_and(|row| {
-                let line = row.saturating_sub(matches.rows.start) as f64 - position;
-                let room = (search.adjustment.page_size() - line - 1.0)
-                    * search.source.cell_size().1 as f64;
-                room < f64::from(search.bar.height().saturating_add(inset))
-            });
-            drop(matches);
-            let frame = (
-                layout,
-                right,
-                bottom,
-                position,
-                lift,
-                area.width(),
-                area.height(),
-                search.bar.width(),
-                search.bar.height(),
-            );
-            let old = previous.replace(Some(frame));
-            if old != Some(frame) {
-                search.bar.set_margin_end(
-                    area.width()
-                        .saturating_sub(right)
-                        .saturating_add(inset)
-                        .clamp(0, area.width().saturating_sub(search.bar.width()).max(0)),
-                );
-                let distance = if lift {
-                    area.height()
-                        .saturating_sub(bounds.y().round() as i32)
-                        .saturating_sub(search.bar.height())
-                        .saturating_sub(inset)
-                } else {
-                    area.height().saturating_sub(bottom).saturating_add(inset)
-                };
-                search.bar.set_margin_bottom(
-                    distance.clamp(0, area.height().saturating_sub(search.bar.height()).max(0)),
-                );
-                if old.is_some_and(|(last, ..)| last != layout) {
+    let queue: Rc<dyn Fn()> = Rc::new(move || {
+        let Some(search) = weak.upgrade() else { return };
+        if !gate.request() {
+            return;
+        }
+        let gate = gate.clone();
+        let weak_search = Rc::downgrade(&search);
+        let previous = previous.clone();
+        search.marks.add_tick_callback(move |area, _| {
+            gate.finish();
+            if let Some(search) = weak_search.upgrade() {
+                let before_layout = previous.get().map(|(layout, ..)| layout);
+                sync_frame(&search, area, inset, &previous);
+                let after_layout = previous.get().map(|(layout, ..)| layout);
+                if before_layout.is_some() && before_layout != after_layout {
                     search.refresh(false);
                 }
-                area.queue_draw();
             }
-        }
-        glib::ControlFlow::Continue
+            glib::ControlFlow::Break
+        });
     });
+    search.sync_marks.replace(Some(queue.clone()));
+
+    let q = queue.clone();
+    search.marks.connect_resize(move |_, _, _| q());
+    let q = queue.clone();
+    search.marks.connect_map(move |_| q());
+    let q = queue.clone();
+    let val_id = search.adjustment.connect_value_changed(move |_| q());
+    let q = queue.clone();
+    let chg_id = search.adjustment.connect_changed(move |_| q());
+    search
+        .adjustment_signals
+        .borrow_mut()
+        .extend([val_id, chg_id]);
+    if search.grid.type_().is_a(vte4::Terminal::static_type()) {
+        let q = queue;
+        let id = search
+            .grid
+            .connect_local("contents-changed", false, move |_| {
+                q();
+                None
+            });
+        search.grid_signal.replace(Some(id));
+    }
     let weak = Rc::downgrade(search);
     let tokens = tokens.clone();
     let side = f64::from(tokens.space("6")?);
@@ -190,4 +267,21 @@ fn paint(context: &Context) {
 fn colour(context: &Context, c: Rgba) {
     let [r, g, b, a] = [c.r, c.g, c.b, c.a].map(|v| f64::from(v) / f64::from(u8::MAX));
     context.set_source_rgba(r, g, b, a);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SyncGate;
+
+    #[test]
+    fn sync_gate_coalesces_bursts_into_a_single_one_shot_frame() {
+        let gate = SyncGate::default();
+        assert!(gate.request());
+        assert!(!gate.request());
+        assert!(!gate.request());
+        gate.finish();
+        assert!(gate.request());
+        assert!(!gate.request());
+        gate.finish();
+    }
 }

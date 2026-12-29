@@ -24,6 +24,7 @@ pub(crate) struct Window {
     window: glib::WeakRef<adw::ApplicationWindow>,
     header: Header,
     dialog: Option<(model::CloseId, adw::Dialog)>,
+    start_dialog: Option<(model::StartId, adw::Dialog)>,
     stack: gtk::Stack,
     search: Option<Rc<Search>>,
     overlay: gtk::Overlay,
@@ -125,6 +126,7 @@ fn build(
             window: window.downgrade(),
             header,
             dialog: None,
+            start_dialog: None,
             stack,
             search: None,
             overlay,
@@ -372,7 +374,7 @@ pub(crate) fn present(
 /// keyboard they are left to it, so its own text is what they copy and paste.
 fn clipboard_action(driver: &Rc<RefCell<Window>>, clip: Clip) -> bool {
     let mut ui = driver.borrow_mut();
-    if ui.dialog.is_some() {
+    if ui.has_dialog() {
         return false;
     }
     let Some(id) = ui.state.focused() else {
@@ -402,7 +404,7 @@ fn clipboard_action(driver: &Rc<RefCell<Window>>, clip: Clip) -> bool {
 
 fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
     use crate::backend::Direction;
-    if driver.borrow().dialog.is_some() {
+    if driver.borrow().has_dialog() {
         return false;
     }
     if action == Action::Open {
@@ -443,7 +445,7 @@ fn search_action(driver: &Rc<RefCell<Window>>, action: Action) -> bool {
 }
 
 fn shortcut(driver: &Rc<RefCell<Window>>, event: Event) -> bool {
-    if driver.borrow().dialog.is_some() {
+    if driver.borrow().has_dialog() {
         return false;
     }
     if matches!(event, Event::MoveFocus(_)) && !driver.borrow().state.is_split() {
@@ -548,7 +550,10 @@ fn deliver(
     let resolved = close
         || matches!(
             event,
-            Event::ChooseHost | Event::GroveRead(..) | Event::DefaultRead(_)
+            Event::ChooseHost
+                | Event::GroveRead(..)
+                | Event::DefaultRead(_)
+                | Event::StartAnswered(..)
         );
     let split = matches!(event, Event::SplitCurrent(_) | Event::Split { .. });
     let jobs = if close || matches!(event, Event::CloseAnswered(..)) {
@@ -580,12 +585,13 @@ fn deliver(
     // If this request canceled an unresolved lookup, Cancel should restore
     // the original grid, not the no-longer-focusable lookup sink.
     if restore
-        && ui.state.close_question().is_some()
+        && (ui.state.close_question().is_some() || ui.state.start_question().is_some())
         && let Some(target) = ui.focus_target()
     {
         target.grab_focus();
     }
     ui.sync_question();
+    ui.sync_start_question();
     match command {
         Command::ShowMenu => {
             let button = ui.header.menu.button.clone();
@@ -656,7 +662,11 @@ fn deliver(
                 );
                 return;
             }
-            let Some((lookup, end)) = lookup else {
+            let Some((lookup, end)) = lookup.or_else(|| {
+                let now = std::time::Instant::now();
+                let end = now.checked_add(groves::WAIT).unwrap_or(now);
+                ui.begin().map(|lookup| (lookup, end))
+            }) else {
                 drop(ui);
                 dispatch(driver, Event::GroveStatus(id, None));
                 return;
@@ -753,6 +763,10 @@ fn deliver(
 }
 
 impl Window {
+    fn has_dialog(&self) -> bool {
+        self.dialog.is_some() || self.start_dialog.is_some()
+    }
+
     fn cancel_reads(&mut self) {
         self.menu_task = None;
         self.popup = None;
@@ -792,13 +806,10 @@ impl Window {
         )
     }
 
-    /// A new reading of `apps/terminal.toml`: every open grid takes it now.
+    /// A new reading of `apps/terminal.toml`: every open grid, tab and split takes it now.
     fn configure(&mut self, settings: model::settings::Settings) {
         self.settings = settings;
-        self.state
-            .set_notify_after(std::time::Duration::from_secs(u64::from(
-                self.settings.notify_after,
-            )));
+        self.state.apply_settings(&self.settings);
         match self.style() {
             Ok(style) => {
                 for grid in self.sessions.values_mut() {
@@ -806,6 +817,11 @@ impl Window {
                 }
             }
             Err(error) => tracing::error!(%error, "cannot apply the configuration"),
+        }
+        if !self.pages.is_empty()
+            && let Err(error) = self.render(false)
+        {
+            tracing::error!(%error, "cannot apply the configuration to open tabs");
         }
     }
 

@@ -12,7 +12,7 @@ use std::{
 };
 
 impl Window {
-    fn begin(&self) -> Option<Rc<groves::Lookup>> {
+    pub(super) fn begin(&self) -> Option<Rc<groves::Lookup>> {
         let app = self.window.upgrade()?.application()?;
         self.groves.begin(app.dbus_connection()?)
     }
@@ -24,7 +24,7 @@ impl Window {
     pub(super) fn load_menu(&mut self, driver: Weak<RefCell<Self>>, fill: crate::menu::Fill) {
         #[cfg(feature = "fixture")]
         if self.fixture {
-            fill(self.state.menu().to_vec());
+            fill(self.state.menu().to_vec(), self.settings.when_stopped);
             return;
         }
         if self.state.focused().is_some() {
@@ -41,7 +41,7 @@ impl Window {
                 ui.menu_task = None;
                 if ui.header.menu.popover.is_visible() {
                     ui.targets(rows);
-                    fill(ui.state.menu().to_vec());
+                    fill(ui.state.menu().to_vec(), ui.settings.when_stopped);
                 }
             }
         }));

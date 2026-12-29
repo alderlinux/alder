@@ -45,6 +45,22 @@ fn font_size_pango(px: f64) -> i32 {
     (px * (72.0 / 96.0) * f64::from(pango::SCALE)).round() as i32
 }
 
+/// Build the VTE `PangoFontDescription` for `family`, `size_px` and `text.ligatures`.
+///
+/// Pango 1.56+ parses `#features` in `FontDescription::from_string`, so disabling OpenType
+/// ligatures (`liga`, `calt`, `dlig`) works without extra FFI bindings and propagates through
+/// VTE's `pango_font_description_copy` / `merge` into HarfBuzz shaping.
+fn font_description(family: &str, size_px: f64, ligatures: bool) -> pango::FontDescription {
+    let mut font = if ligatures {
+        pango::FontDescription::new()
+    } else {
+        pango::FontDescription::from_string("#liga=0,calt=0,dlig=0")
+    };
+    font.set_family(family);
+    font.set_size(font_size_pango(size_px));
+    font
+}
+
 impl Grid {
     pub fn new(style: Style) -> Self {
         let terminal = Terminal::new();
@@ -217,12 +233,16 @@ impl Backend for Grid {
     }
 
     fn apply(&mut self, style: Style) {
-        let mut font = pango::FontDescription::new();
-        font.set_family(&style.family);
         // `text.size` is authored in logical pixels (13.5px by default); convert to points
         // (10.125pt at 96 DPI) so Terminal renders at 13.5px instead of 18px and follows `fonts.scale`.
-        font.set_size(font_size_pango(style.size));
+        let font = font_description(&style.family, style.size, style.ligatures);
         self.terminal.set_font(Some(&font));
+        if style.ligatures {
+            self.terminal.remove_css_class("no-ligatures");
+        } else {
+            self.terminal.add_css_class("no-ligatures");
+        }
+        self.ledger.set_marks(style.marks);
         self.terminal.set_cell_height_scale(CELL_HEIGHT_SCALE);
         self.terminal.set_cursor_shape(match style.cursor {
             CursorShape::Block => vte4::CursorShape::Block,
@@ -290,5 +310,51 @@ mod size_tests {
         let pango_units = font_size_pango(13.5);
         let pt = f64::from(pango_units) / f64::from(pango::SCALE);
         assert!((pt - 10.125).abs() < 0.01, "expected ~10.125pt, got {pt}");
+    }
+
+    #[test]
+    fn ligatures_toggle_updates_pango_font_features() {
+        let enabled = font_description("monospace", 13.5, true);
+        assert_eq!(enabled.family().as_deref(), Some("monospace"));
+        assert_eq!(enabled.size(), font_size_pango(13.5));
+        assert!(
+            !enabled.to_str().contains("liga=0"),
+            "enabled ligatures should not disable liga: {}",
+            enabled.to_str()
+        );
+
+        let disabled = font_description("monospace", 13.5, false);
+        assert_eq!(disabled.family().as_deref(), Some("monospace"));
+        assert_eq!(disabled.size(), font_size_pango(13.5));
+        let rendered = disabled.to_str();
+        assert!(
+            rendered.contains("liga=0")
+                && rendered.contains("calt=0")
+                && rendered.contains("dlig=0"),
+            "disabled ligatures must carry OpenType feature overrides: {rendered}"
+        );
+    }
+
+    #[test]
+    fn style_with_settings_propagates_ligatures_and_marks() {
+        let tokens = alder_tokens::Tokens::load().unwrap();
+        let mut settings = alder_terminal_model::settings::Settings {
+            ligatures: false,
+            marks: false,
+            ..alder_terminal_model::settings::Settings::default()
+        };
+        let style = Style::from_tokens(&tokens, false)
+            .unwrap()
+            .with_settings(&settings);
+        assert!(!style.ligatures);
+        assert!(!style.marks);
+
+        settings.ligatures = true;
+        settings.marks = true;
+        let style = Style::from_tokens(&tokens, false)
+            .unwrap()
+            .with_settings(&settings);
+        assert!(style.ligatures);
+        assert!(style.marks);
     }
 }

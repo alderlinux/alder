@@ -406,3 +406,101 @@ fn live_paths_on_disposable_display() {
     });
     window.close();
 }
+
+/// Real-VTE key check against `dev.alderlinux.Terminal.commands.json`: mounts a real
+/// `vte4::Terminal` with the capture-phase `Commands::controller` and verifies every
+/// command chord and shell control key through GTK's key-pressed signal.
+#[test]
+fn live_command_table_keys_on_disposable_display() {
+    if std::env::var("ALDER_TEST_VTE").as_deref() != Ok("1") {
+        return;
+    }
+    use crate::commands::{Commands, gdk_presses_for_chord};
+    use crate::search::Action;
+    use alder_command::CommandTable;
+    use alder_terminal_model::{Event, MenuKey};
+    use std::cell::Cell;
+
+    gtk::init().unwrap();
+    let tokens = Tokens::load().unwrap();
+    let grid = Grid::new(Style::from_tokens(&tokens, false).unwrap());
+    let window = gtk::Window::new();
+    window.set_default_size(720, 400);
+    window.set_child(grid.widget().as_ref());
+
+    let search_open = Rc::new(Cell::new(false));
+    let dispatched = Rc::new(RefCell::new(Vec::<String>::new()));
+    let commands = Commands::new().unwrap();
+    let search_flag = search_open.clone();
+    let hit_search = dispatched.clone();
+    let hit_event = dispatched.clone();
+    let hit_clip = dispatched.clone();
+    let controller = commands.controller(
+        |key| match key {
+            MenuKey::Number(n) => Some(Event::ChooseGrove(
+                groves_core::kernel::GroveName::parse(&format!("grove-{n}")).unwrap(),
+            )),
+            _ => None,
+        },
+        move |action| {
+            if action == Action::Open || search_flag.get() {
+                hit_search.borrow_mut().push(format!("search:{action:?}"));
+                true
+            } else {
+                false
+            }
+        },
+        move |event| {
+            hit_event.borrow_mut().push(format!("event:{event:?}"));
+            true
+        },
+        move |clip| {
+            hit_clip.borrow_mut().push(format!("clip:{clip:?}"));
+            true
+        },
+    );
+    window.add_controller(controller.clone());
+    window.present();
+    grid.terminal.grab_focus();
+    until("mapped", || grid.terminal.is_mapped());
+
+    let shipped = CommandTable::from_json(include_str!(
+        "../../../../data/dev.alderlinux.Terminal.commands.json"
+    ))
+    .unwrap();
+    for cmd in shipped.commands() {
+        let Some(chord) = cmd.chord() else { continue };
+        let is_search = cmd.context().as_str() == alder_terminal_model::commands::SEARCH;
+        for (key, mods) in gdk_presses_for_chord(&chord.to_string()) {
+            dispatched.borrow_mut().clear();
+            search_open.set(false);
+            let stopped = controller.emit_by_name::<bool>("key-pressed", &[&key, &0u32, &mods]);
+            if is_search {
+                assert!(!stopped, "search chord {chord} intercepted while closed");
+                assert!(dispatched.borrow().is_empty());
+                search_open.set(true);
+                let stopped = controller.emit_by_name::<bool>("key-pressed", &[&key, &0u32, &mods]);
+                assert!(stopped, "search chord {chord} missed while open");
+                assert_eq!(dispatched.borrow().len(), 1);
+            } else {
+                assert!(stopped, "app chord {chord} not intercepted on real VTE");
+                assert_eq!(dispatched.borrow().len(), 1);
+            }
+        }
+    }
+    search_open.set(false);
+    for (key, mods) in [
+        (gdk::Key::c, gdk::ModifierType::CONTROL_MASK),
+        (gdk::Key::d, gdk::ModifierType::CONTROL_MASK),
+        (gdk::Key::z, gdk::ModifierType::CONTROL_MASK),
+        (gdk::Key::r, gdk::ModifierType::CONTROL_MASK),
+        (gdk::Key::t, gdk::ModifierType::CONTROL_MASK),
+        (gdk::Key::f, gdk::ModifierType::ALT_MASK),
+    ] {
+        dispatched.borrow_mut().clear();
+        let stopped = controller.emit_by_name::<bool>("key-pressed", &[&key, &0u32, &mods]);
+        assert!(!stopped, "shell key {key:?} ({mods:?}) stolen from VTE");
+        assert!(dispatched.borrow().is_empty());
+    }
+    window.close();
+}

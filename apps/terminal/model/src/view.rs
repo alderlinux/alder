@@ -1,5 +1,5 @@
 use crate::{Activity, PaneId, State, TabId, Target, Tree};
-use alder_view::{Chip, EmptyState, IconName, Text, ViewError};
+use alder_view::{Chip, Dye, EmptyState, IconName, Text, ViewError};
 
 /// A tab button, from the session last selected in that tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +14,8 @@ pub struct TabView {
     pub current: bool,
     /// Grove chip or the locked system tag.
     pub target: Chip,
+    /// Dye for the current tab's underline when `tabs.colour-by-grove` is enabled.
+    pub accent: Option<Dye>,
     /// Last title reported by the remembered session.
     pub title: Text,
     /// Mark shown after the title.
@@ -35,6 +37,8 @@ pub struct PaneView {
     pub id: PaneId,
     /// Grove or locked system chip.
     pub target: Chip,
+    /// Dye for the split label marker when `tabs.colour-by-grove` is enabled.
+    pub accent: Option<Dye>,
     /// A reported directory, or the waiting status before the child starts.
     pub detail: Text,
     /// Session title, independent of the currently selected leaf.
@@ -42,6 +46,17 @@ pub struct PaneView {
 }
 
 impl Target {
+    /// The grove's dye when `colour_by_grove` is enabled; `None` for the host or when disabled.
+    pub const fn accent(&self, colour_by_grove: bool) -> Option<Dye> {
+        if !colour_by_grove {
+            return None;
+        }
+        match self {
+            Target::Host => None,
+            Target::Grove { dye, .. } => Some(*dye),
+        }
+    }
+
     /// The same identity in a pane label and its tab.
     pub fn chip(&self) -> Result<Chip, ViewError> {
         Ok(match self {
@@ -63,11 +78,16 @@ impl Target {
 }
 
 impl Tree {
-    fn pane_views(&self, panes: &mut Vec<PaneView>) -> Result<(), ViewError> {
+    fn pane_views(
+        &self,
+        colour_by_grove: bool,
+        panes: &mut Vec<PaneView>,
+    ) -> Result<(), ViewError> {
         match self {
             Self::Pane(session) => panes.push(PaneView {
                 id: session.id,
                 target: session.target.chip()?,
+                accent: session.target.accent(colour_by_grove),
                 detail: if session.waiting.is_some() {
                     Text::new("Starting…")
                 } else {
@@ -82,8 +102,8 @@ impl Tree {
                 title: session.shown_title(),
             }),
             Self::Split(_, a, b) => {
-                a.pane_views(panes)?;
-                b.pane_views(panes)?;
+                a.pane_views(colour_by_grove, panes)?;
+                b.pane_views(colour_by_grove, panes)?;
             }
         }
         Ok(())
@@ -100,6 +120,7 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
             actions: Vec::new(),
         }));
     }
+    let colour_by_grove = state.colour_by_grove();
     let tabs = state
         .tabs
         .iter()
@@ -110,12 +131,13 @@ pub fn view(state: &State) -> Result<WindowView, ViewError> {
                 .unwrap_or_else(|| tab.root.first());
             let current = state.active == Some(id);
             let mut panes = Vec::new();
-            tab.root.pane_views(&mut panes)?;
+            tab.root.pane_views(colour_by_grove, &mut panes)?;
             Ok(TabView {
                 id,
                 pane: session.id,
                 current,
                 target: session.target.chip()?,
+                accent: session.target.accent(colour_by_grove),
                 panes,
                 title: if session.waiting.is_some() {
                     Text::new("Starting…")
