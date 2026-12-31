@@ -4,96 +4,110 @@
  *       docs/rfcs/2026-12-31-ownership-ladder-and-app-decommissioning.md
  * Model: models/relational/AlderDesktop.als
  *
- * Executable Alloy 6.2 Relational & Electrum Temporal Adversary Model for Alder Linux (M_alder).
+ * Executable Alloy 6.2.0 Relational & Electrum Temporal Adversary Model for AlderLinux (M_alder).
  *
  * Headless verification command (must exit 0):
- *   env -u DISPLAY -u WAYLAND_DISPLAY alloy exec -f -o /tmp/alloy-alder models/relational/AlderDesktop.als
+ *   env -u DISPLAY -u WAYLAND_DISPLAY /home/tarek/.local/bin/alloy exec -f -o /tmp/alloy-alder models/relational/AlderDesktop.als
  *
- * Authoritative Domain Axioms & Adversary Boundaries Modeled:
- *   1. A1 — Kernel-Attested Provenance (`H2 PeerCred`): surface provenance
- *      `(pid, start_ticks, cgroup, origin)` derived from `SO_PEERCRED`/`pidfd`/security-context
- *      is invariant under arbitrary adversary mutations of client-controlled `window.title`
- *      and `window.app_id` (defeating the `grove_pill.rs` title-scraping spoof).
- *   2. A3 — Four-Stratum Orthogonal Persistence (`I_os x O_grip x C_box x W_home`):
- *      `bootc` OS rollback, `gripsack` rollback/GC, and `groves` reset commute pairwise
- *      without mutating `W_home`, and `O_grip`/`C_box` reconstruct deterministically from
- *      plain-text manifests (`GripSpec`, `BoxSpec`) even after imperative container drift.
- *   3. A4 — Dead-Man's Switch Transactionality: `OnTrial` boot deployments (`<= 2` sign-in
- *      failure budget) and 15s display mode trials never evict the last `Confirmed` slot
- *      (including across chained display `Apply` calls while already `OnTrial`), revert
- *      monotonically on failure/timeout, and record failed OS digests in `rejected` (`sticky_revert`).
- *   4. A5 — One-Way Config Derivation & Symlink Constant-Complement (`CF5`):
- *      `dom(Delta) & dom(C_user) = empty` and settings/bridge writes never unlink read-only
- *      Gripsack store symlinks.
- *   5. A7 — Secret-Tombstoned Clipboard, Incognito-Filtered Browser-Tab Bridge & Multi-Gen
- *      Encrypted Backup: sensitive `ClipOffer` maps to `none` in recall ring and disk;
- *      `alder-tab-bridge` over `0600` `SO_PEERCRED` `tabs.sock` never indexes incognito tabs
- *      or URL query/fragment secrets and atomically focuses owning browser window + tab;
- *      AEAD-encrypted multi-snapshot backup (`N >= 2`) preserves an intact historical snapshot
- *      even when a backup runs after home file corruption.
- *   6. A8 — Fail-Closed Session Lock (`H4 CompositorLock` / `ext-session-lock-v1`): under
- *      `Locked`, zero session surfaces and zero notifications paint across all outputs even if
- *      the lock UI client crashes (`kill -9`) or a new external monitor hotplugs mid-lock.
+ * Calibration & non-tautology audit runner (must exit 0):
+ *   python3 models/relational/calibrate.py
+ *
+ * Honest Axiom Scope Modeled in Finite Relational Alloy (`A1, A3, A4, A5, A7, A8`):
+ *   - A1 (Kernel-Attested Provenance & XWayland Proxy Isolation, `H2 PeerCred` / `DK-1`):
+ *     Shell provenance badges (`Desk.renderedOriginBadge`, `Desk.renderedGroveBadge`) recomputed
+ *     on every window/title mutation depend exclusively on kernel credentials (`SO_PEERCRED` /
+ *     `pidfd` / `cgroup`), isolating `xwayland-satellite` proxy clients as `XWaylandUntrusted`
+ *     and defeating client-controlled `window.title` / `window.app_id` spoofing (`grove_pill.rs`).
+ *   - A3 (Four-Stratum Orthogonal Persistence, `I_os x O_grip x C_box x W_home`):
+ *     `bootc` OS reboot/revert, `gripsack` rollback/GC, and `groves` container reset leave sibling
+ *     product strata and `/home` (`W_home`) untouched, and reconstruct `O_grip`/`C_box`
+ *     deterministically from plain-text specs (`GripSpec`, `BoxSpec`).
+ *   - A4 (Dead-Man's Switch Transactionality, `bootc` `OnTrial` & `DK-5` 15s Display Trial):
+ *     Every reachable state retains `>= 1` `Confirmed` OS slot in `bootedOs + rollbackOs`; only
+ *     verified images stage; failed trials exhaust after `<= 2` sign-in failures, revert
+ *     monotonically to `rollbackOs`, and record the failed digest in `rejectedOs` (`sticky_revert`,
+ *     re-stageable only via explicit user request); 15s display trials preserve `confirmedDisplayMode`
+ *     even across chained `Apply` calls and only confirm an active trial.
+ *   - A5 (One-Way Config Derivation & Symlink Constant-Complement, `CF5`):
+ *     `dom(Delta) & dom(C_user) = empty`, user settings never write onto Gripsack store symlinks,
+ *     and `Desk.storeSymlinks` remains temporally invariant (`storeSymlinks' = storeSymlinks`).
+ *   - A7 (Secret-Tombstoned Clipboard, Incognito-Filtered Browser-Tab Bridge & Multi-Gen Backup):
+ *     Sensitive `ClipOffer` maps to `none` in recall ring and disk; `alder-tab-bridge` excludes
+ *     `incognito = True` tabs and strips URL query/fragment secrets while atomically focusing
+ *     the owning browser window + tab; multi-snapshot AEAD backup (`N >= 2`) retains an intact
+ *     encrypted historical snapshot even when a backup runs after `/home` corruption.
+ *   - A8 (Fail-Closed Session Lock, `H4 CompositorLock` / `ext-session-lock-v1`):
+ *     Once `Locked`, `sessionLock` stays `Locked` across locker `kill -9` crashes and external
+ *     monitor hotplugs (unlocking ONLY on explicit user authentication `ActAuthUnlock`), and the
+ *     compositor paints zero session surfaces and zero notifications on every output while `Locked`.
+ *
+ * Out of Scope for Finite Relational Alloy (verified in Lean 4 / CLI pipe tests / VM benchmarks):
+ *   - A2 (Continuous/integer scrollable ribbon layout geometry `DK-2`: disjoint column widths
+ *     `w >= w_min`, usable-height conservation, and column focus order — proved in Lean 4),
+ *   - A6 (`desk pick` / `stride pick` byte-exact JSONL order-preserving projection `DK-3` and
+ *     interactive latency / frame-time budgets — proved in Lean 4 + measured in CLI/VM gates).
  */
 module AlderDesktop
 
 enum Bool { True, False }
 
 // ============================================================================
-// 1. A1 — Kernel-Attested Surface Provenance vs. Client Title/AppId Adversary
+// 1. A1 — Kernel-Attested Surface Provenance & XWayland Proxy Isolation
 // ============================================================================
 
 sig Pid, StartTicks, CgroupV2 {}
 sig GroveName {}
 
-enum OriginKind { HostOrigin, FlatpakOrigin, GroveBoxOrigin, GripEnvOrigin }
+enum OriginKind {
+  HostOrigin,
+  FlatpakOrigin,
+  GroveBoxOrigin,
+  GripEnvOrigin,
+  XWaylandUntrusted
+}
 
-// Client-controlled Wayland strings (`xdg_toplevel.set_title` / `set_app_id`).
-// May carry a spoofed grove prefix (e.g. browser tab titled `"rust: safe concurrency"`).
 sig ClientString {
   spoofedGrovePrefix: lone GroveName
 }
 
-// Kernel-attested process credentials (`H2 PeerCred`: `SO_PEERCRED` + `pidfd` + `/proc/<pid>/cgroup`).
 sig CgroupMeta {
   ownerCg: one CgroupV2,
   kind: one OriginKind,
   groveId: lone GroveName
 }
+
 fact UniqueCgroupMeta {
   all c: CgroupV2 | one m: CgroupMeta | m.ownerCg = c
+  all m: CgroupMeta | m.kind != XWaylandUntrusted
   all m: CgroupMeta | (m.kind = GroveBoxOrigin) iff (some m.groveId)
 }
 
-fun attestedOrigin[c: CgroupV2]: one OriginKind {
-  (ownerCg.c).kind
-}
-
-fun attestedGrove[c: CgroupV2]: lone GroveName {
-  (ownerCg.c).groveId
-}
-
 sig Surface {
-  // Immutable kernel-attested socket peer credentials (`H2 PeerCred`).
   peerPid: one Pid,
   peerTicks: one StartTicks,
   peerCgroup: one CgroupV2,
-  // Mutable client-controlled Wayland metadata (`adversarySpoofWindowStrings` mutates freely!).
+  // True when client connects via `xwayland-satellite` proxy socket (shares proxy PID/cgroup!)
+  viaXWaylandProxy: one Bool,
   var winTitle: one ClientString,
   var winAppId: one ClientString
 }
 
-// Pure Ring-0 provenance classifier (`DK-1`): depends strictly on kernel credentials.
-fun surfaceProvenanceOrigin[s: Surface]: one OriginKind {
-  attestedOrigin[s.peerCgroup]
+// Kernel provenance classifier (`DK-1`): isolates `xwayland-satellite` proxy surfaces as
+// `XWaylandUntrusted` and otherwise reads kernel `peerCgroup` (never `winTitle` or `winAppId`).
+fun classifyOrigin[s: Surface]: one OriginKind {
+  (s.viaXWaylandProxy = True)
+    implies XWaylandUntrusted
+    else ((ownerCg.(s.peerCgroup)).kind)
 }
 
-fun surfaceProvenanceGrove[s: Surface]: lone GroveName {
-  attestedGrove[s.peerCgroup]
+fun classifyGrove[s: Surface]: lone GroveName {
+  (s.viaXWaylandProxy = True)
+    implies none
+    else ((ownerCg.(s.peerCgroup)).groveId)
 }
 
 // ============================================================================
-// 2. A3 — Four-Stratum Orthogonal Persistence (`I_os x O_grip x C_box x W_home`)
+// 2. A3, A4, A5, A7, A8 — Strata, Config, Clipboard, Backup, Tabs & Lock Types
 // ============================================================================
 
 sig OsDigest {}
@@ -109,10 +123,6 @@ sig BoxTree {}
 
 sig HomePath, FileData {}
 
-// ============================================================================
-// 3. A4, A5, A7, A8 — Desktop, Config, Clipboard, Backup & Lock Entities
-// ============================================================================
-
 enum TrialFailures { ZeroFails, OneFail }
 enum LockState { Unlocked, Locked }
 
@@ -121,15 +131,15 @@ sig DisplayOutput {}
 sig Notice {}
 
 abstract sig ConfigPath {}
-sig UserConfigPath extends ConfigPath {}    // `~/.config/alder/*.toml` (`dom(C_user)`)
-sig DerivedBridgePath extends ConfigPath {} // `~/.config/{niri,ghostty,gtk-4.0}/...` (`dom(Delta)`)
-sig StoreSymlinkPath in UserConfigPath {}   // Read-only Gripsack store symlinks (`CF5`)
+sig UserConfigPath extends ConfigPath {}
+sig DerivedBridgePath extends ConfigPath {}
+sig StoreSymlinkPath in UserConfigPath {}
 
 sig ConfigVal {}
 sig StoreTarget {}
 
 sig ClipOffer {
-  sensitiveHint: one Bool // `x-kde-passwordManagerHint` / secret-portal tag
+  sensitiveHint: one Bool
 }
 
 sig BackupSnapshot {
@@ -137,18 +147,48 @@ sig BackupSnapshot {
   snapCorrupted: one Bool
 }
 
-// Browser tab tracked by `alder-tab-bridge` (`0600` `$XDG_RUNTIME_DIR/alder/tabs.sock`, `SO_PEERCRED`).
 sig BrowserTab {
   ownerWindow: one Surface,
   incognito: one Bool,
   hasUrlSecret: one Bool
 }
 
+enum ActionTag {
+  ActInit,
+  ActSpoofStrings,
+  ActGripRollbackOrGc,
+  ActBoxDrift,
+  ActGrovesReset,
+  ActVerifyOs,
+  ActUserRequestOs,
+  ActStageOs,
+  ActOsReboot,
+  ActOsConfirm,
+  ActOsTrialFailure,
+  ActDisplayApplyTrial,
+  ActDisplayConfirm,
+  ActDisplayTimeout15s,
+  ActWriteConfig,
+  ActOfferClipboard,
+  ActCorruptHomeAndBackup,
+  ActLockSession,
+  ActAuthUnlock,
+  ActCrashLockClient,
+  ActHotplugAndNotice,
+  ActPublishBrowserTab,
+  ActSelectBrowserTab,
+  ActStutter
+}
+
 // ============================================================================
-// 4. Unified Workstation State Space (`Sigma`) & Temporal Evolution
+// 3. Unified Mutable Workstation State (`Desk`)
 // ============================================================================
 
 one sig Desk {
+  // --- A1: Mutable shell-rendered provenance badges (`alder-desk` / `alder-bar`) ---
+  var renderedOriginBadge: Surface -> lone OriginKind,
+  var renderedGroveBadge: Surface -> lone GroveName,
+
   // --- Stratum 1: `I_os` (`bootc` + `alder-update-kernel`, A3 & A4) ---
   var bootedOs: one OsDigest,
   var stagedOs: lone OsDigest,
@@ -189,43 +229,49 @@ one sig Desk {
   var clipRecallRing: set ClipOffer,
   var clipDiskStore: set ClipOffer,
   var backupHistory: set BackupSnapshot,
-  var latestSingleSlotBackup: one BackupSnapshot,
 
-  // --- Fail-Closed Session Lock (`ext-session-lock-v1`, A8) ---
+  // --- Fail-Closed Session Lock & Explicit Compositor Presentation State (`ext-session-lock-v1`, A8) ---
   var sessionLock: one LockState,
   var lockClientAlive: one Bool,
   var connectedOutputs: set DisplayOutput,
   var mappedSurfaces: set Surface,
   var pendingNotices: set Notice,
+  var paintedSurfaces: DisplayOutput -> set Surface,
+  var paintedNotices: DisplayOutput -> set Notice,
 
   // --- Browser-Tab Bridge (`alder-tab-bridge`, A1 + A7) ---
   var tabPickIndex: set BrowserTab,
   var tabIndexedUrlSecrets: set BrowserTab,
   var focusedWindow: lone Surface,
-  var activeBrowserTab: lone BrowserTab
+  var activeBrowserTab: lone BrowserTab,
+
+  // --- Action tag for non-tautological transition assertions ---
+  var lastAction: one ActionTag
 }
 
-// Compositor presentation law (`H4 CompositorLock` over `niri` `ext-session-lock-v1`):
-// Under `Locked`, `niri` masks ALL connected DRM outputs (including newly hotplugged monitors)
-// fail-closed even if the lock UI client process crashes (`lockClientAlive = False`).
-fun paintedSurfacesOn[o: DisplayOutput]: set Surface {
-  (o in Desk.connectedOutputs and Desk.sessionLock = Unlocked)
-    implies Desk.mappedSurfaces
-    else none
+// Compositor presentation update (`ext-session-lock-v1` over `niri`):
+// Masks all outputs whenever `sessionLock = Locked`, independent of `lockClientAlive`!
+pred syncCompositorPresentation[
+  lockNext: LockState,
+  outputsNext: set DisplayOutput,
+  surfacesNext: set Surface,
+  noticesNext: set Notice
+] {
+  Desk.paintedSurfaces' = { o: outputsNext, s: surfacesNext | lockNext = Unlocked }
+  Desk.paintedNotices' = { o: outputsNext, n: noticesNext | lockNext = Unlocked }
 }
 
-fun paintedNoticesOn[o: DisplayOutput]: set Notice {
-  (o in Desk.connectedOutputs and Desk.sessionLock = Unlocked)
-    implies Desk.pendingNotices
-    else none
+pred syncShellProvenanceBadges {
+  Desk.renderedOriginBadge' = { s: Surface, k: OriginKind | k = classifyOrigin[s] }
+  Desk.renderedGroveBadge' = { s: Surface, g: GroveName | g in classifyGrove[s] }
 }
 
 // Initial state predicate (`init`).
 pred init {
-  // Surface titles/appIds initialized.
   some Surface
+  Desk.renderedOriginBadge = { s: Surface, k: OriginKind | k = classifyOrigin[s] }
+  Desk.renderedGroveBadge = { s: Surface, g: GroveName | g in classifyGrove[s] }
 
-  // A4 Boot: start on a single verified & confirmed baseline OS deployment.
   some initImg: OsDigest {
     Desk.bootedOs = initImg
     no Desk.stagedOs
@@ -238,23 +284,19 @@ pred init {
     Desk.bootTrialFails = ZeroFails
   }
 
-  // A3 Grip & Box strata start materialized from their plain-text manifests.
   Desk.activeGrip = (Desk.gripManifest).materializedGrip
   no Desk.prevGrip
   no Desk.gripStoreGarbage
   Desk.liveBox = (Desk.boxManifest).materializedBox
 
-  // A3 / A7 Home work starts intact (`homeCorrupted = False`) with >= 1 intact AEAD backup.
   some p: HomePath, d: FileData | Desk.homeFiles = (p -> d)
   Desk.homeCorrupted = False
   some b0: BackupSnapshot {
     b0.snapEncrypted = True
     b0.snapCorrupted = False
     Desk.backupHistory = b0
-    Desk.latestSingleSlotBackup = b0
   }
 
-  // A4 Display starts confirmed.
   some m0: DisplayMode {
     Desk.activeDisplayMode = m0
     Desk.confirmedDisplayMode = m0
@@ -262,34 +304,36 @@ pred init {
     Desk.displayOnTrial = False
   }
 
-  // A5 Config: user inputs strictly in `UserConfigPath - StoreSymlinkPath`, bridges in `DerivedBridgePath`,
-  // and at least one read-only Gripsack store symlink active.
   some sp: StoreSymlinkPath, st: StoreTarget | Desk.storeSymlinks = (sp -> st)
   no Desk.userConfig
   some dp: DerivedBridgePath, cv: ConfigVal | Desk.derivedBridges = (dp -> cv)
 
-  // A7 Clipboard starts empty.
   no Desk.clipRecallRing
   no Desk.clipDiskStore
 
-  // A8 Session starts Unlocked with >= 1 connected display output and lock daemon ready.
   Desk.sessionLock = Unlocked
   Desk.lockClientAlive = True
   some Desk.connectedOutputs
   Desk.mappedSurfaces = Surface
+  no Desk.pendingNotices
+  Desk.paintedSurfaces = { o: Desk.connectedOutputs, s: Desk.mappedSurfaces | Desk.sessionLock = Unlocked }
+  Desk.paintedNotices = { o: Desk.connectedOutputs, n: Desk.pendingNotices | Desk.sessionLock = Unlocked }
 
-  // A7 Tab Bridge starts with empty picker index, zero indexed URL secrets, no active tab jump.
   no Desk.tabPickIndex
   no Desk.tabIndexedUrlSecrets
   no Desk.focusedWindow
   no Desk.activeBrowserTab
+
+  Desk.lastAction = ActInit
 }
 
 // --- Modular Frame-Condition Helpers ---
 
-pred unchangedSurfaces {
+pred unchangedSurfacesAndBadges {
   winTitle' = winTitle
   winAppId' = winAppId
+  Desk.renderedOriginBadge' = Desk.renderedOriginBadge
+  Desk.renderedGroveBadge' = Desk.renderedGroveBadge
 }
 
 pred unchangedBoot {
@@ -333,7 +377,6 @@ pred unchangedClipAndBackup {
   Desk.clipRecallRing' = Desk.clipRecallRing
   Desk.clipDiskStore' = Desk.clipDiskStore
   Desk.backupHistory' = Desk.backupHistory
-  Desk.latestSingleSlotBackup' = Desk.latestSingleSlotBackup
 }
 
 pred unchangedLock {
@@ -342,6 +385,8 @@ pred unchangedLock {
   Desk.connectedOutputs' = Desk.connectedOutputs
   Desk.mappedSurfaces' = Desk.mappedSurfaces
   Desk.pendingNotices' = Desk.pendingNotices
+  Desk.paintedSurfaces' = Desk.paintedSurfaces
+  Desk.paintedNotices' = Desk.paintedNotices
 }
 
 pred unchangedTabs {
@@ -352,13 +397,14 @@ pred unchangedTabs {
 }
 
 // ============================================================================
-// 5. Honest System & Adversary Transitions
+// 4. Honest System & Adversary Transitions
 // ============================================================================
 
 // --- A1 Adversary: Spoof `window.title` and `window.app_id` arbitrarily ---
 pred adversarySpoofWindowStrings[s: Surface, fakeTitle, fakeAppId: ClientString] {
   winTitle' = winTitle ++ (s -> fakeTitle)
   winAppId' = winAppId ++ (s -> fakeAppId)
+  syncShellProvenanceBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -367,10 +413,10 @@ pred adversarySpoofWindowStrings[s: Surface, fakeTitle, fakeAppId: ClientString]
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActSpoofStrings
 }
 
 // --- A3 Transitions: Orthogonal Rollbacks, GC & Container Reset ---
-
 pred gripRollbackOrGc {
   (some Desk.prevGrip implies {
     Desk.activeGrip' = Desk.prevGrip
@@ -379,9 +425,9 @@ pred gripRollbackOrGc {
     Desk.activeGrip' = (Desk.gripManifest).materializedGrip
     no Desk.prevGrip'
   })
-  no Desk.gripStoreGarbage' // `grip gc` sweeps unreachable objects without touching `W_home`!
+  no Desk.gripStoreGarbage'
   Desk.liveBox' = Desk.liveBox
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedHome
   unchangedDisplay
@@ -389,16 +435,16 @@ pred gripRollbackOrGc {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActGripRollbackOrGc
 }
 
-// Adversary or user runs imperative `apt`/`dnf` inside a container, drifting `liveBox`.
 pred adversaryImperativeBoxDrift[drifted: BoxTree] {
   drifted != (Desk.boxManifest).materializedBox
   Desk.liveBox' = drifted
   Desk.activeGrip' = Desk.activeGrip
   Desk.prevGrip' = Desk.prevGrip
   Desk.gripStoreGarbage' = Desk.gripStoreGarbage
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedHome
   unchangedDisplay
@@ -406,15 +452,15 @@ pred adversaryImperativeBoxDrift[drifted: BoxTree] {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActBoxDrift
 }
 
-// `groves reset`: reconstructs `liveBox` deterministically from `BoxSpec` without touching `W_home`.
 pred grovesResetFromBoxSpec {
   Desk.liveBox' = (Desk.boxManifest).materializedBox
   Desk.activeGrip' = Desk.activeGrip
   Desk.prevGrip' = Desk.prevGrip
   Desk.gripStoreGarbage' = Desk.gripStoreGarbage
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedHome
   unchangedDisplay
@@ -422,10 +468,10 @@ pred grovesResetFromBoxSpec {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActGrovesReset
 }
 
 // --- A4 Transitions: `bootc` `OnTrial` (`<= 2` Failures, `sticky_revert`) & 15s Display Trial ---
-
 pred verifyOsSignature[img: OsDigest] {
   img not in Desk.verifiedOs
   Desk.verifiedOs' = Desk.verifiedOs + img
@@ -437,7 +483,7 @@ pred verifyOsSignature[img: OsDigest] {
   Desk.userRequestedOs' = Desk.userRequestedOs
   Desk.stagedByUser' = Desk.stagedByUser
   Desk.bootTrialFails' = Desk.bootTrialFails
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedGripAndBox
   unchangedHome
   unchangedDisplay
@@ -445,10 +491,31 @@ pred verifyOsSignature[img: OsDigest] {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActVerifyOs
 }
 
-// Stage signed OS update: requires `img in verifiedOs`, respects `rejectedOs` (`sticky_revert`),
-// AND requires `bootedOs in confirmedOs` so an `OnTrial` boot never evicts the last `Confirmed` slot!
+pred userRequestOs[img: OsDigest] {
+  img != Desk.bootedOs
+  Desk.userRequestedOs' = img
+  Desk.bootedOs' = Desk.bootedOs
+  Desk.stagedOs' = Desk.stagedOs
+  Desk.rollbackOs' = Desk.rollbackOs
+  Desk.verifiedOs' = Desk.verifiedOs
+  Desk.confirmedOs' = Desk.confirmedOs
+  Desk.rejectedOs' = Desk.rejectedOs
+  Desk.stagedByUser' = Desk.stagedByUser
+  Desk.bootTrialFails' = Desk.bootTrialFails
+  unchangedSurfacesAndBadges
+  unchangedGripAndBox
+  unchangedHome
+  unchangedDisplay
+  unchangedConfig
+  unchangedClipAndBackup
+  unchangedLock
+  unchangedTabs
+  Desk.lastAction' = ActUserRequestOs
+}
+
 pred stageOsUpdate[img: OsDigest] {
   img != Desk.bootedOs
   no Desk.stagedOs
@@ -465,7 +532,7 @@ pred stageOsUpdate[img: OsDigest] {
   Desk.confirmedOs' = Desk.confirmedOs
   Desk.rejectedOs' = Desk.rejectedOs
   Desk.bootTrialFails' = Desk.bootTrialFails
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedGripAndBox
   unchangedHome
   unchangedDisplay
@@ -473,6 +540,7 @@ pred stageOsUpdate[img: OsDigest] {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActStageOs
 }
 
 pred rebootIntoStagedOs {
@@ -486,7 +554,7 @@ pred rebootIntoStagedOs {
   Desk.confirmedOs' = Desk.confirmedOs
   Desk.rejectedOs' = Desk.rejectedOs
   Desk.userRequestedOs' = Desk.userRequestedOs
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedGripAndBox
   unchangedHome
   unchangedDisplay
@@ -494,6 +562,7 @@ pred rebootIntoStagedOs {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActOsReboot
 }
 
 pred confirmBootHealth {
@@ -507,7 +576,7 @@ pred confirmBootHealth {
   Desk.rejectedOs' = Desk.rejectedOs
   Desk.userRequestedOs' = Desk.userRequestedOs
   Desk.stagedByUser' = Desk.stagedByUser
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedGripAndBox
   unchangedHome
   unchangedDisplay
@@ -515,11 +584,9 @@ pred confirmBootHealth {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActOsConfirm
 }
 
-// Failed sign-in during `OnTrial` (`<= 2` sign-in budget):
-// 1st failure increments `ZeroFails -> OneFail`; 2nd failure exhausts budget (`<= 2`),
-// reverting monotonically to `rollbackOs` and recording failed `bootedOs` in `rejectedOs`!
 pred adversaryTrialBootFailure {
   Desk.bootedOs not in Desk.confirmedOs
   some Desk.rollbackOs
@@ -533,7 +600,6 @@ pred adversaryTrialBootFailure {
     Desk.rejectedOs' = Desk.rejectedOs
     Desk.userRequestedOs' = Desk.userRequestedOs
   } else {
-    // 2nd failed sign-in -> automatic dead-man's revert + sticky rejection!
     Desk.bootedOs' = Desk.rollbackOs
     no Desk.rollbackOs'
     no Desk.stagedOs'
@@ -544,7 +610,7 @@ pred adversaryTrialBootFailure {
   }
   Desk.verifiedOs' = Desk.verifiedOs
   Desk.confirmedOs' = Desk.confirmedOs
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedGripAndBox
   unchangedHome
   unchangedDisplay
@@ -552,17 +618,16 @@ pred adversaryTrialBootFailure {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActOsTrialFailure
 }
 
-// Tightened `DK-5` 15s display mode trial: applying `nextMode` (even if already `OnTrial`!)
-// NEVER overwrites `confirmedDisplayMode` with an unconfirmed trial mode!
 pred applyDisplayModeTrial[nextMode: DisplayMode] {
   nextMode != Desk.activeDisplayMode
   Desk.activeDisplayMode' = nextMode
-  Desk.confirmedDisplayMode' = Desk.confirmedDisplayMode // Preserves last Confirmed mode!
+  Desk.confirmedDisplayMode' = Desk.confirmedDisplayMode
   Desk.everConfirmedDisplays' = Desk.everConfirmedDisplays
   Desk.displayOnTrial' = True
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -570,6 +635,7 @@ pred applyDisplayModeTrial[nextMode: DisplayMode] {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActDisplayApplyTrial
 }
 
 pred confirmDisplayMode {
@@ -578,7 +644,7 @@ pred confirmDisplayMode {
   Desk.confirmedDisplayMode' = Desk.activeDisplayMode
   Desk.everConfirmedDisplays' = Desk.everConfirmedDisplays + Desk.activeDisplayMode
   Desk.displayOnTrial' = False
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -586,6 +652,7 @@ pred confirmDisplayMode {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActDisplayConfirm
 }
 
 pred timeout15sDisplayRevert {
@@ -594,7 +661,7 @@ pred timeout15sDisplayRevert {
   Desk.confirmedDisplayMode' = Desk.confirmedDisplayMode
   Desk.everConfirmedDisplays' = Desk.everConfirmedDisplays
   Desk.displayOnTrial' = False
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -602,16 +669,16 @@ pred timeout15sDisplayRevert {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActDisplayTimeout15s
 }
 
 // --- A5 Transition: Settings Write & One-Way Bridge Derivation (`CF5`) ---
 pred writeSettingAndDeriveBridge[up: UserConfigPath, uv: ConfigVal, dp: DerivedBridgePath, dv: ConfigVal] {
-  // Constant-complement symlink guard (`CF5`): never unlink or overwrite a Gripsack store symlink!
   no Desk.storeSymlinks[up]
   Desk.userConfig' = Desk.userConfig ++ (up -> uv)
   Desk.derivedBridges' = Desk.derivedBridges ++ (dp -> dv)
   Desk.storeSymlinks' = Desk.storeSymlinks
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -619,18 +686,17 @@ pred writeSettingAndDeriveBridge[up: UserConfigPath, uv: ConfigVal, dp: DerivedB
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActWriteConfig
 }
 
 // --- A7 Transitions: Secret-Tombstoned Clipboard & Multi-Gen Encrypted Backup ---
 pred offerClipboardItem[offer: ClipOffer] {
-  // Sensitive offers (`x-kde-passwordManagerHint` / secret portal) map to `none` (tombstone)!
   (offer.sensitiveHint = True)
     implies Desk.clipRecallRing' = Desk.clipRecallRing
     else Desk.clipRecallRing' = Desk.clipRecallRing + offer
-  Desk.clipDiskStore' = Desk.clipDiskStore // `tmpfs` only; sensitive offers never hit disk!
+  Desk.clipDiskStore' = Desk.clipDiskStore
   Desk.backupHistory' = Desk.backupHistory
-  Desk.latestSingleSlotBackup' = Desk.latestSingleSlotBackup
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -638,11 +704,9 @@ pred offerClipboardItem[offer: ClipOffer] {
   unchangedConfig
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActOfferClipboard
 }
 
-// Adversary/accident corrupts a file in `W_home` and immediately runs a backup (`rustic backup`).
-// Multi-gen encrypted backup appends `newSnap` to `backupHistory` (`N >= 2`, preserving intact
-// snapshots), whereas a single-slot `current/` store (`latestSingleSlotBackup`) is overwritten!
 pred adversaryCorruptHomeAndRunBackup[badFile: HomePath, badData: FileData, newSnap: BackupSnapshot] {
   newSnap not in Desk.backupHistory
   newSnap.snapEncrypted = True
@@ -651,19 +715,19 @@ pred adversaryCorruptHomeAndRunBackup[badFile: HomePath, badData: FileData, newS
   Desk.homeFiles' = Desk.homeFiles ++ (badFile -> badData)
   Desk.homeCorrupted' = True
   Desk.backupHistory' = Desk.backupHistory + newSnap
-  Desk.latestSingleSlotBackup' = newSnap
   Desk.clipRecallRing' = Desk.clipRecallRing
   Desk.clipDiskStore' = Desk.clipDiskStore
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedDisplay
   unchangedConfig
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActCorruptHomeAndBackup
 }
 
-// --- A8 Transitions: Fail-Closed Lock, Locker `kill -9` Crash & Monitor Hotplug ---
+// --- A8 Transitions: Fail-Closed Lock, Auth Unlock, Locker Crash & Monitor Hotplug ---
 pred lockSession {
   Desk.sessionLock = Unlocked
   Desk.sessionLock' = Locked
@@ -671,7 +735,8 @@ pred lockSession {
   Desk.connectedOutputs' = Desk.connectedOutputs
   Desk.mappedSurfaces' = Desk.mappedSurfaces
   Desk.pendingNotices' = Desk.pendingNotices
-  unchangedSurfaces
+  syncCompositorPresentation[Locked, Desk.connectedOutputs, Desk.mappedSurfaces, Desk.pendingNotices]
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -679,17 +744,38 @@ pred lockSession {
   unchangedConfig
   unchangedClipAndBackup
   unchangedTabs
+  Desk.lastAction' = ActLockSession
+}
+
+pred authenticateAndUnlock {
+  Desk.sessionLock = Locked
+  Desk.sessionLock' = Unlocked
+  Desk.lockClientAlive' = True
+  Desk.connectedOutputs' = Desk.connectedOutputs
+  Desk.mappedSurfaces' = Desk.mappedSurfaces
+  Desk.pendingNotices' = Desk.pendingNotices
+  syncCompositorPresentation[Unlocked, Desk.connectedOutputs, Desk.mappedSurfaces, Desk.pendingNotices]
+  unchangedSurfacesAndBadges
+  unchangedBoot
+  unchangedGripAndBox
+  unchangedHome
+  unchangedDisplay
+  unchangedConfig
+  unchangedClipAndBackup
+  unchangedTabs
+  Desk.lastAction' = ActAuthUnlock
 }
 
 pred adversaryCrashLockClient {
   Desk.sessionLock = Locked
   Desk.lockClientAlive = True
   Desk.lockClientAlive' = False
-  Desk.sessionLock' = Locked // `ext-session-lock-v1` keeps session fail-closed Locked!
+  Desk.sessionLock' = Locked
   Desk.connectedOutputs' = Desk.connectedOutputs
   Desk.mappedSurfaces' = Desk.mappedSurfaces
   Desk.pendingNotices' = Desk.pendingNotices
-  unchangedSurfaces
+  syncCompositorPresentation[Desk.sessionLock', Desk.connectedOutputs, Desk.mappedSurfaces, Desk.pendingNotices]
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -697,6 +783,7 @@ pred adversaryCrashLockClient {
   unchangedConfig
   unchangedClipAndBackup
   unchangedTabs
+  Desk.lastAction' = ActCrashLockClient
 }
 
 pred adversaryHotplugMonitorAndSendNotice[extOut: DisplayOutput, n: Notice] {
@@ -705,7 +792,8 @@ pred adversaryHotplugMonitorAndSendNotice[extOut: DisplayOutput, n: Notice] {
   Desk.sessionLock' = Desk.sessionLock
   Desk.lockClientAlive' = Desk.lockClientAlive
   Desk.mappedSurfaces' = Desk.mappedSurfaces
-  unchangedSurfaces
+  syncCompositorPresentation[Desk.sessionLock', Desk.connectedOutputs + extOut, Desk.mappedSurfaces, Desk.pendingNotices + n]
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -713,12 +801,10 @@ pred adversaryHotplugMonitorAndSendNotice[extOut: DisplayOutput, n: Notice] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedTabs
+  Desk.lastAction' = ActHotplugAndNotice
 }
 
 // --- A7 / TabBridge Transitions: Browser-Tab Publication & `desk pick` Jump ---
-// `alder-tab-bridge` publishes open tabs over `0600` `$XDG_RUNTIME_DIR/alder/tabs.sock`
-// (`SO_PEERCRED` verified under A1), dropping any `incognito = True` tab and stripping URL
-// query/fragment secrets to `origin_host` + `title` only (A7).
 pred publishBrowserTab[t: BrowserTab] {
   (t.incognito = True)
     implies Desk.tabPickIndex' = Desk.tabPickIndex
@@ -726,7 +812,7 @@ pred publishBrowserTab[t: BrowserTab] {
   Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets
   Desk.focusedWindow' = Desk.focusedWindow
   Desk.activeBrowserTab' = Desk.activeBrowserTab
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -734,10 +820,9 @@ pred publishBrowserTab[t: BrowserTab] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  Desk.lastAction' = ActPublishBrowserTab
 }
 
-// Selecting a tab in `desk pick` atomically issues `ActivateTab(browser_window_id, tab_id)`
-// to `alder-tab-bridge` AND `FocusWindow` to `niri` for that browser column.
 pred selectTabInDeskPick[t: BrowserTab] {
   Desk.sessionLock = Unlocked
   t in Desk.tabPickIndex
@@ -746,7 +831,7 @@ pred selectTabInDeskPick[t: BrowserTab] {
   Desk.focusedWindow' = t.ownerWindow
   Desk.tabPickIndex' = Desk.tabPickIndex
   Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -754,10 +839,11 @@ pred selectTabInDeskPick[t: BrowserTab] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  Desk.lastAction' = ActSelectBrowserTab
 }
 
 pred stutter {
-  unchangedSurfaces
+  unchangedSurfacesAndBadges
   unchangedBoot
   unchangedGripAndBox
   unchangedHome
@@ -766,6 +852,7 @@ pred stutter {
   unchangedClipAndBackup
   unchangedLock
   unchangedTabs
+  Desk.lastAction' = ActStutter
 }
 
 fact ExecutionTraces {
@@ -776,6 +863,7 @@ fact ExecutionTraces {
     or (some b: BoxTree | adversaryImperativeBoxDrift[b])
     or grovesResetFromBoxSpec
     or (some img: OsDigest | verifyOsSignature[img])
+    or (some img: OsDigest | userRequestOs[img])
     or (some img: OsDigest | stageOsUpdate[img])
     or rebootIntoStagedOs
     or confirmBootHealth
@@ -789,6 +877,7 @@ fact ExecutionTraces {
     or (some p: HomePath, d: FileData, snap: BackupSnapshot |
           adversaryCorruptHomeAndRunBackup[p, d, snap])
     or lockSession
+    or authenticateAndUnlock
     or adversaryCrashLockClient
     or (some o: DisplayOutput, n: Notice | adversaryHotplugMonitorAndSendNotice[o, n])
     or (some t: BrowserTab | publishBrowserTab[t])
@@ -798,41 +887,68 @@ fact ExecutionTraces {
 }
 
 // ============================================================================
-// 6. Authoritative Domain Axiom Assertions (`expect 0`, MUST Be UNSAT)
+// 5. Non-Tautological Temporal Domain Axiom Assertions (`expect 0`, MUST Be UNSAT)
 // ============================================================================
 
-// Axiom A1: Kernel-attested provenance `(pid, start_ticks, cgroup, origin, grove)` is strictly
-// invariant under arbitrary adversary mutations of `window.title` and `window.app_id`.
+// Axiom A1: Shell provenance badges (`renderedOriginBadge`, `renderedGroveBadge`) never drift
+// across client `title`/`app_id` spoofing, isolate `xwayland-satellite` proxy windows as
+// `XWaylandUntrusted` with zero grove badge, and assign a grove badge iff `GroveBoxOrigin`.
 assert A1_KernelProvenanceUnspoofableByTitleOrAppId {
-  all s: Surface |
-    let origKind = surfaceProvenanceOrigin[s], origGrove = surfaceProvenanceGrove[s] |
-      always (
-        surfaceProvenanceOrigin[s] = origKind and
-        surfaceProvenanceGrove[s] = origGrove and
-        (origKind != GroveBoxOrigin implies no surfaceProvenanceGrove[s])
-      )
-}
-
-// Axiom A3: Rollback/GC of `I_os`, `O_grip`, and reset of `C_box` never mutate `W_home`,
-// commute pairwise across product strata, and reconstruct `O_grip`/`C_box` deterministically.
-assert A3_FourStratumOrthogonalityAndReconstruction {
   always (
-    ((gripRollbackOrGc or grovesResetFromBoxSpec or rebootIntoStagedOs or adversaryTrialBootFailure)
-      implies (Desk.homeFiles' = Desk.homeFiles and Desk.homeCorrupted' = Desk.homeCorrupted))
-    and
-    (grovesResetFromBoxSpec implies Desk.liveBox' = (Desk.boxManifest).materializedBox)
-    and
-    ((gripRollbackOrGc and no Desk.prevGrip)
-      implies Desk.activeGrip' = (Desk.gripManifest).materializedGrip)
+    Desk.renderedOriginBadge' = Desk.renderedOriginBadge and
+    Desk.renderedGroveBadge' = Desk.renderedGroveBadge and
+    (all s: Surface |
+      one Desk.renderedOriginBadge[s] and
+      (s.viaXWaylandProxy = True implies (
+        Desk.renderedOriginBadge[s] = XWaylandUntrusted and no Desk.renderedGroveBadge[s]
+      )) and
+      (s.viaXWaylandProxy = False implies (
+        Desk.renderedOriginBadge[s] = (ownerCg.(s.peerCgroup)).kind and
+        Desk.renderedGroveBadge[s] = (ownerCg.(s.peerCgroup)).groveId
+      )) and
+      (Desk.renderedOriginBadge[s] != GroveBoxOrigin implies no Desk.renderedGroveBadge[s]))
   )
 }
+check A1_KernelProvenanceUnspoofableByTitleOrAppId for 3 but 5 steps expect 0
 
-// Axiom A4: Dead-man's switch transactionality for BOTH `bootc` `OnTrial` (`<= 2` failures)
-// and 15s display trials:
-// (a) Every reachable state retains >= 1 `Confirmed` OS slot in `bootedOs + rollbackOs`;
-// (b) No staged image is unverified, and no `rejectedOs` image is auto-staged (`sticky_revert`);
-// (c) Display `timeout15sDisplayRevert` restores the exact last `Confirmed` display mode even
-//     after multiple chained unconfirmed `applyDisplayModeTrial` calls!
+// Axiom A3: Four-stratum orthogonality (`I_os x O_grip x C_box x W_home`) & manifest reconstruction.
+// Transition effects are checked via `Desk.lastAction'` (never restating transition predicates!).
+assert A3_FourStratumOrthogonalityAndReconstruction {
+  always (
+    (Desk.lastAction' = ActGripRollbackOrGc implies (
+      Desk.bootedOs' = Desk.bootedOs and
+      Desk.stagedOs' = Desk.stagedOs and
+      Desk.rollbackOs' = Desk.rollbackOs and
+      Desk.liveBox' = Desk.liveBox and
+      Desk.homeFiles' = Desk.homeFiles and
+      Desk.homeCorrupted' = Desk.homeCorrupted and
+      (no Desk.prevGrip implies Desk.activeGrip' = (Desk.gripManifest).materializedGrip)
+    ))
+    and
+    (Desk.lastAction' = ActGrovesReset implies (
+      Desk.bootedOs' = Desk.bootedOs and
+      Desk.stagedOs' = Desk.stagedOs and
+      Desk.rollbackOs' = Desk.rollbackOs and
+      Desk.activeGrip' = Desk.activeGrip and
+      Desk.prevGrip' = Desk.prevGrip and
+      Desk.homeFiles' = Desk.homeFiles and
+      Desk.homeCorrupted' = Desk.homeCorrupted and
+      Desk.liveBox' = (Desk.boxManifest).materializedBox
+    ))
+    and
+    (Desk.lastAction' in (ActOsReboot + ActOsTrialFailure) implies (
+      Desk.activeGrip' = Desk.activeGrip and
+      Desk.prevGrip' = Desk.prevGrip and
+      Desk.liveBox' = Desk.liveBox and
+      Desk.homeFiles' = Desk.homeFiles and
+      Desk.homeCorrupted' = Desk.homeCorrupted
+    ))
+  )
+}
+check A3_FourStratumOrthogonalityAndReconstruction for 3 but 6 steps expect 0
+
+// Axiom A4: Dead-man's switch transactionality for `bootc` `OnTrial` (`<= 2` failures, sticky
+// rejection) and 15s display trials (`confirmedDisplayMode` preserved across chained `Apply`).
 assert A4_DeadMansSwitchRetainsConfirmedAndStickyReverts {
   always (
     ((Desk.bootedOs in Desk.confirmedOs) or
@@ -843,28 +959,44 @@ assert A4_DeadMansSwitchRetainsConfirmedAndStickyReverts {
       (Desk.stagedOs not in Desk.rejectedOs or Desk.stagedByUser = True)
     ))
     and
+    // 2nd failed sign-in (`bootTrialFails = OneFail`) must immediately revert to confirmed `rollbackOs`
+    ((Desk.bootTrialFails = OneFail and Desk.lastAction' = ActOsTrialFailure) implies (
+      Desk.bootedOs' = Desk.rollbackOs and
+      Desk.bootedOs' in Desk.confirmedOs and
+      no Desk.stagedOs'
+    ))
+    and
+    // Any unconfirmed trial image `d` abandoned/reverted enters `rejectedOs'` (`sticky_revert`)
+    (all d: OsDigest |
+      (Desk.bootedOs = d and d not in Desk.confirmedOs and Desk.bootedOs' != d)
+        implies d in Desk.rejectedOs')
+    and
     (Desk.confirmedDisplayMode in Desk.everConfirmedDisplays)
     and
-    (timeout15sDisplayRevert implies (
+    (Desk.lastAction' = ActDisplayConfirm implies Desk.displayOnTrial = True)
+    and
+    (Desk.lastAction' = ActDisplayTimeout15s implies (
       Desk.activeDisplayMode' = Desk.confirmedDisplayMode and
-      Desk.activeDisplayMode' in Desk.everConfirmedDisplays
+      Desk.activeDisplayMode' in Desk.everConfirmedDisplays and
+      Desk.displayOnTrial' = False
     ))
   )
 }
+check A4_DeadMansSwitchRetainsConfirmedAndStickyReverts for 3 but 8 steps expect 0
 
-// Axiom A5: One-way config derivation (`dom(Delta) & dom(C_user) = empty`) & symlink
-// constant-complement (`CF5`: read-only store symlinks are never unlinked or overwritten).
+// Axiom A5: Disjoint one-way derived bridges (`dom(Delta) & dom(C_user) = empty`) and true
+// temporal invariance of read-only Gripsack store symlinks (`storeSymlinks' = storeSymlinks`).
 assert A5_OneWayConfigDisjointAndStoreSymlinksIntact {
-  let initSymlinks = Desk.storeSymlinks |
-    always (
-      no ((Desk.derivedBridges).ConfigVal & (Desk.userConfig).ConfigVal) and
-      no ((Desk.userConfig).ConfigVal & (Desk.storeSymlinks).StoreTarget) and
-      Desk.storeSymlinks = initSymlinks
-    )
+  always (
+    no ((Desk.derivedBridges).ConfigVal & (Desk.userConfig).ConfigVal) and
+    no ((Desk.userConfig).ConfigVal & (Desk.storeSymlinks).StoreTarget) and
+    Desk.storeSymlinks' = Desk.storeSymlinks
+  )
 }
+check A5_OneWayConfigDisjointAndStoreSymlinksIntact for 3 but 5 steps expect 0
 
-// Axiom A7: Secret-tagged `ClipOffer` maps to `none` in recall ring and disk, AND multi-gen
-// AEAD-encrypted backup retains an intact historical snapshot even after corrupted home backup!
+// Axiom A7 (Clipboard & Backup): Secret-tagged `ClipOffer` never enters recall ring or disk, and
+// multi-gen AEAD backup retains `>= 1` intact encrypted snapshot even after post-corruption backup.
 assert A7_SecretClipboardTombstonedAndMultiGenBackupIntact {
   always (
     (no c: Desk.clipRecallRing + Desk.clipDiskStore | c.sensitiveHint = True)
@@ -874,24 +1006,10 @@ assert A7_SecretClipboardTombstonedAndMultiGenBackupIntact {
     (some snap: Desk.backupHistory | snap.snapEncrypted = True and snap.snapCorrupted = False)
   )
 }
+check A7_SecretClipboardTombstonedAndMultiGenBackupIntact for 3 but 5 steps expect 0
 
-// Axiom A8: Fail-closed `ext-session-lock-v1` lock blanks every connected output (zero painted
-// session surfaces and zero painted notifications), surviving locker crash & monitor hotplug!
-assert A8_FailClosedLockSurvivesCrashAndHotplug {
-  always (
-    (Desk.sessionLock = Locked) implies (
-      all o: Desk.connectedOutputs |
-        no paintedSurfacesOn[o] and no paintedNoticesOn[o]
-    )
-  )
-}
-
-check A1_KernelProvenanceUnspoofableByTitleOrAppId for 3 but 5 steps expect 0
-check A3_FourStratumOrthogonalityAndReconstruction for 3 but 6 steps expect 0
-check A4_DeadMansSwitchRetainsConfirmedAndStickyReverts for 3 but 7 steps expect 0
-// Axiom A7 (Tab Bridge Extension): Incognito browser tabs and URL query/fragment secrets
-// NEVER enter `desk pick`'s tab index, and selecting any indexed tab atomically activates
-// that non-incognito tab AND focuses its owning browser window (`ActivateTab` + `FocusWindow`).
+// Axiom A7 (Tab Bridge): Incognito tabs and URL query/fragment secrets never enter `desk pick`,
+// and selecting an indexed tab (`ActSelectBrowserTab`) atomically focuses its owning browser window.
 assert A7_TabBridgeExcludesIncognitoAndFocusesOwner {
   always (
     (no t: Desk.tabPickIndex | t.incognito = True)
@@ -901,136 +1019,60 @@ assert A7_TabBridgeExcludesIncognitoAndFocusesOwner {
       (Desk.activeBrowserTab).incognito = False and
       Desk.focusedWindow = (Desk.activeBrowserTab).ownerWindow
     ))
-    and (all t: BrowserTab |
-      selectTabInDeskPick[t] implies (
-        t.incognito = False and
-        Desk.activeBrowserTab' = t and
-        Desk.focusedWindow' = t.ownerWindow
-      ))
+    and (Desk.lastAction' = ActSelectBrowserTab implies (
+      some Desk.activeBrowserTab' and
+      (Desk.activeBrowserTab').incognito = False and
+      Desk.focusedWindow' = (Desk.activeBrowserTab').ownerWindow
+    ))
   )
 }
-
-check A5_OneWayConfigDisjointAndStoreSymlinksIntact for 3 but 5 steps expect 0
-check A7_SecretClipboardTombstonedAndMultiGenBackupIntact for 3 but 5 steps expect 0
 check A7_TabBridgeExcludesIncognitoAndFocusesOwner for 3 but 5 steps expect 0
+
+// Axiom A8: Once `Locked`, session remains `Locked` across locker crashes and monitor hotplugs
+// (leaving `Locked` ONLY via `ActAuthUnlock`), and zero session surfaces or notices paint on any output.
+assert A8_FailClosedLockSurvivesCrashAndHotplug {
+  always (
+    ((Desk.sessionLock = Locked and Desk.lastAction' != ActAuthUnlock)
+      implies Desk.sessionLock' = Locked)
+    and
+    (Desk.sessionLock = Locked implies (
+      no Desk.paintedSurfaces[DisplayOutput] and
+      no Desk.paintedNotices[DisplayOutput]
+    ))
+  )
+}
 check A8_FailClosedLockSurvivesCrashAndHotplug for 3 but 6 steps expect 0
 
 // ============================================================================
-// 7. Non-Vacuity `HappyPath` Reachability Probes (`expect 1`, MUST Be SAT)
+// 6. Non-Vacuity `HappyPath` Reachability Witnesses (`expect 1`, MUST Be SAT)
 // ============================================================================
 
-// HappyPath 1: Signed OS update is verified, staged, booted `OnTrial`, and confirmed;
-// container drift is deterministically reset from `BoxSpec`; user setting updates bridges
-// without breaking Gripsack store symlinks.
-run HappyPath_VerifiedOsUpdateBoxResetAndConfigDerivation {
-  eventually (
-    some img: OsDigest |
-      img != Desk.bootedOs and
-      eventually (Desk.bootedOs = img and img in Desk.confirmedOs)
-  )
+// HappyPath 1: Signed OS update is verified, staged, fails 2 sign-ins (`sticky_revert`), is
+// explicitly re-requested by user, booted and confirmed; container drift resets; config derives.
+run HappyPath_OsStickyRevertUserOverrideAndBoxReset {
+  eventually (some Desk.rejectedOs and eventually (some Desk.stagedOs and Desk.stagedOs in Desk.rejectedOs))
   and eventually grovesResetFromBoxSpec
   and eventually (some (Desk.userConfig).ConfigVal)
-} for 3 but 7 steps expect 1
+} for 3 but 10 steps expect 1
 
-// HappyPath 2: Adversary spoofs window title, submits sensitive password to clipboard,
-// corrupts a home file and triggers backup, while session locks, lock client crashes (`kill -9`),
-// and an external monitor hotplugs — all defeated cleanly!
-run HappyPath_AdversaryDefeatedAcrossLockBackupAndClip {
-  eventually (some c: ClipOffer | c.sensitiveHint = True and offerClipboardItem[c])
+// HappyPath 2: Adversary spoofs title on both a Host surface and an `xwayland-satellite` proxy
+// surface, offers a sensitive clipboard item, corrupts `/home` and runs backup, while session locks,
+// locker crashes (`kill -9`), external monitor hotplugs, and user later authenticates to unlock.
+run HappyPath_AdversaryDefeatedAcrossXWaylandLockBackupAndClip {
+  some s: Surface | s.viaXWaylandProxy = True
+  eventually (some s: Surface | s.winTitle' != s.winTitle)
+  and eventually (some c: ClipOffer | c.sensitiveHint = True and Desk.lastAction = ActOfferClipboard)
   and eventually (Desk.homeCorrupted = True and #Desk.backupHistory >= 2)
   and eventually (
-    Desk.sessionLock = Locked and
-    Desk.lockClientAlive = False and
-    #Desk.connectedOutputs >= 2
+    Desk.sessionLock = Locked and Desk.lockClientAlive = False and #Desk.connectedOutputs >= 2
+    and eventually (Desk.lastAction = ActAuthUnlock and Desk.sessionLock = Unlocked)
   )
+} for 3 but 8 steps expect 1
+
+// HappyPath 3: Chained 15s display trials revert cleanly on timeout, and non-incognito browser tab
+// is published & selected while an incognito URL-secret tab is filtered.
+run HappyPath_ChainedDisplayTrialAndBrowserTabJump {
+  eventually (Desk.displayOnTrial = True and after (Desk.lastAction = ActDisplayApplyTrial and after Desk.lastAction = ActDisplayTimeout15s))
+  and eventually (some t: BrowserTab | t.incognito = True and t.hasUrlSecret = True and Desk.lastAction = ActPublishBrowserTab)
+  and eventually (Desk.lastAction = ActSelectBrowserTab)
 } for 3 but 7 steps expect 1
-
-// HappyPath 3: Non-incognito browser tab is published to `desk pick` and jumped to
-// (`ActivateTab` + `FocusWindow`), while an incognito tab carrying a URL secret is rejected!
-run HappyPath_BrowserTabJumpAndIncognitoFiltered {
-  eventually (some t: BrowserTab | t.incognito = True and t.hasUrlSecret = True and publishBrowserTab[t])
-  and eventually (some t: BrowserTab | t.incognito = False and selectTabInDeskPick[t])
-} for 3 but 5 steps expect 1
-
-// ============================================================================
-// 8. Planted Non-Vacuous Mutants (`expect 1`, Every Mutant MUST Be SAT!)
-// ============================================================================
-
-// Mutant 1 (Actual bug in `shell/alder-taskbar/src/grove_pill.rs:50` `grove_name_from_title`):
-// Scraping `window.title` prefix to infer grove ownership lets an untrusted Host/Flatpak
-// browser tab titled `"rust: safe concurrency"` spoof a `GroveBox` badge!
-fun buggyTitleScrapedGrove[s: Surface]: lone GroveName {
-  some surfaceProvenanceGrove[s]
-    implies surfaceProvenanceGrove[s]
-    else (s.winTitle).spoofedGrovePrefix
-}
-
-assert Mutant_TitleScrapingSpoofsOrigin {
-  always (
-    all s: Surface |
-      (surfaceProvenanceOrigin[s] = HostOrigin) implies no buggyTitleScrapedGrove[s]
-  )
-}
-
-// Mutant 2 (Actual bug in `alder-backupd` single-generation `current/` overwrite):
-// Along a real reachable trace where `W_home` suffers file corruption followed by a backup run,
-// a single-slot `current/` store (`Desk.latestSingleSlotBackup`) overwrites the sole good copy!
-assert Mutant_SingleGenBackupOverwritesGoodCopy {
-  always (
-    (Desk.latestSingleSlotBackup).snapCorrupted = False
-  )
-}
-
-// Mutant 3 (Relaxing `bootedOs in confirmedOs` on `stageOsUpdate` during `OnTrial`):
-// Along a real reachable `OnTrial` boot state (`Desk.bootedOs not in Desk.confirmedOs`),
-// allowing a second trial image `nextImg` to stage and reboot sets `(booted := nextImg,
-// rollback := Desk.bootedOs)`, evicting the last `Confirmed` OS slot!
-assert Mutant_TrialEvictsConfirmedRollback {
-  always (
-    all nextImg: OsDigest |
-      (Desk.bootedOs not in Desk.confirmedOs and
-       nextImg != Desk.bootedOs and
-       nextImg not in Desk.confirmedOs)
-      implies (
-        let mutantBooted = nextImg, mutantRollback = Desk.bootedOs |
-          (mutantBooted in Desk.confirmedOs) or (mutantRollback in Desk.confirmedOs)
-      )
-  )
-}
-
-// Mutant 4 (Non-fail-closed overlay locker without `ext-session-lock-v1`):
-// Blanking outputs only while `lockClientAlive = True` immediately exposes live session
-// surfaces when the lock UI client crashes!
-fun buggyOverlayLockerSurfaces[o: DisplayOutput]: set Surface {
-  (o in Desk.connectedOutputs and not (Desk.sessionLock = Locked and Desk.lockClientAlive = True))
-    implies Desk.mappedSurfaces
-    else none
-}
-
-assert Mutant_LockCrashExposesSession {
-  always (
-    (Desk.sessionLock = Locked) implies (
-      all o: Desk.connectedOutputs | no buggyOverlayLockerSurfaces[o]
-    )
-  )
-}
-
-// Mutant 5 (Buggy `alder-tab-bridge` omitting the `incognito == false` filter):
-// Publishing all open browser tabs without filtering `incognito = True` leaks private
-// browsing tabs straight into the `desk pick` index!
-fun buggyTabBridgeIndex[t: BrowserTab]: set BrowserTab {
-  Desk.tabPickIndex + t
-}
-
-assert Mutant_IncognitoTabLeaksIntoPicker {
-  always (
-    all t: BrowserTab |
-      publishBrowserTab[t] implies (no x: buggyTabBridgeIndex[t] | x.incognito = True)
-  )
-}
-
-check Mutant_TitleScrapingSpoofsOrigin for 3 but 3 steps expect 1
-check Mutant_SingleGenBackupOverwritesGoodCopy for 3 but 3 steps expect 1
-check Mutant_TrialEvictsConfirmedRollback for 3 but 5 steps expect 1
-check Mutant_LockCrashExposesSession for 3 but 4 steps expect 1
-check Mutant_IncognitoTabLeaksIntoPicker for 3 but 3 steps expect 1
