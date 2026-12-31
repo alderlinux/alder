@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-11-monorepo-and-app-architecture"
 title: "One monorepo: rings, shared crates and how an Alder app is built"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-11
-updated: 2026-12-12
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/292
 milestone: "Apps: Foundation"
 supersedes: []
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 

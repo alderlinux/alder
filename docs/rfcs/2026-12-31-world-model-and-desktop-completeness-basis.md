@@ -1,24 +1,22 @@
 ---
 rfc: "2026-12-31-world-model-and-desktop-completeness-basis"
 title: "World model (M_alder), desktop completeness basis (B_alder), empirical audit, and strategic interaction-model paths"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Alder-RFC
 created: 2026-12-31
 updated: 2026-12-31
-issue: null
-milestone: null
+issue: https://github.com/alderlinux/alder/issues/1568
+milestone: "2.0-M1: niri + alder-desk Core"
 supersedes: []
 superseded_by: []
-blocked_on:
-  - "Owner: choose strategic interaction & audience path (Path A vs. Path B Familiar-First Hybrid vs. Path C)"
-  - "Owner: confirm or reject adoption of M_alder axioms A1–A8 and the 28-task completeness basis B_alder as a gating CI contract"
+blocked_on: []
 ---
 
 # RFC: World model ($\mathcal{M}_{\text{alder}}$), desktop completeness basis ($\mathcal{B}_{\text{alder}}$), empirical audit, and strategic interaction-model paths
 
-> **Proposal status:** **DRAFT — awaiting owner review.** This RFC changes no standing decision in [AGENTS.md](../../AGENTS.md), alters no code, and modifies no issues or milestones until explicitly accepted by the owner.
+> **Decision status:** **ACCEPTED (31 December 2026).** Owner decision: **Path B (Familiar-First Hybrid on `niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`)** is selected as the canonical AlderLinux 2.0 desktop interaction model, with $\mathcal{M}_{\text{alder}}$ Axioms `A1–A8` and the `28 / 28` Desktop Completeness Basis ($\mathcal{B}_{\text{alder}}$) adopted as a blocking CI contract. Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). Admitted UX mockups: [`design/ux-mocks/`](../../design/ux-mocks/README.md). Verified Alloy 6.2 relational adversary model: [`models/relational/AlderDesktop.als`](../../models/relational/AlderDesktop.als).
 
 ## Summary and motivation
 
@@ -82,13 +80,13 @@ Every claim below is explicitly conditional on six host assumptions (never silen
 
 | ID | Axiom | Formal Invariant | How Established |
 |---|---|---|---|
-| **A1** | Kernel-Attested Provenance | $\text{Prov}(S).(\text{pid}, \text{start\_ticks}, \text{cgroup}, \text{origin})$ depends solely on `SO_PEERCRED`/`pidfd`/security-context, invariant under arbitrary mutations of `S.title` and `S.app_id`. | Lean 4 theorem in `alder-desk-kernel` + integration test with adversarial title `"rust: safe concurrency"` (`grove_pill.rs` deleted). |
+| **A1** | Kernel-Attested Provenance | $\text{Prov}(S).(\text{pid}, \text{start\_ticks}, \text{cgroup}, \text{origin})$ depends solely on `SO_PEERCRED`/`pidfd`/security-context, invariant under arbitrary mutations of `S.title` and `S.app_id`, with `xwayland-satellite` proxy clients explicitly isolated so XWayland windows never inherit proxy/host privilege badges. | Lean 4 theorem in `alder-desk-kernel` + Alloy 6.2 (`AlderDesktop.als`) + integration test with adversarial title `"rust: safe concurrency"` (`grove_pill.rs` deleted). |
 | **A2** | Occlusion-Free Ribbon & Focus-Order Orthogonality | Visible tiled rectangles in $K_i$ are pairwise disjoint half-open integer boxes with $w_{i,j} \ge w_{\min}$, and $\text{cols}(\text{focus}(R_i, w)) = \text{cols}(R_i)$. | Lean 4 theorem over integer ribbon projection in `alder-desk-kernel` + `niri` VM integration test. |
 | **A3** | Four-Stratum Orthogonal Persistence & Reconstructibility | Rollback of $\mathcal{I}_{\text{os}}$, rollback/GC of $\mathcal{O}_{\text{grip}}$, and reset of $\mathcal{C}_{\text{box}}$ commute without mutating $\mathcal{W}_{\text{home}}$; $\mathcal{O}_{\text{grip}}$ and $\mathcal{C}_{\text{box}}$ reconstruct deterministically from plain-text manifests. | Existing Gripsack Lean proofs + declarative `BoxSpec` round-trip drill in VM. |
 | **A4** | Dead-Man's Switch Transactionality | Availability-critical transitions (OS deployment $d$, display mode $m$) enter `OnTrial(d, budget)` and monotonically revert unless witnessed within `budget` ($\le 2$ sign-ins; $15\text{ s}$ display timer), recording failed $d \in \text{rejected}$. | Lean 4 theorems over `alder-update-kernel` & `alder-desk-kernel` + calibrated TLA+ (`update-rollback.tla`, display-revert model). |
 | **A5** | One-Way Config Monoid & Symlink Constant-Complement | $C_{\text{eff}} = C_{\text{defaults}} \triangleright C_{\text{/etc}} \triangleright \text{valid}(C_{\text{user}}, C_{\text{last\_good}})$; writes never unlink read-only store symlinks (`CF5`); $\text{dom}(\Delta) \cap \text{Inputs} = \varnothing$. | Property tests (`alder-config`) + Lean 4 theorem on merge/non-aliasing + `desk doctor` check. |
 | **A6** | Order-Preserving Projected Selection Unity | `stride pick` (TTY) and `desk pick` (Wayland layer-shell) obey $L\text{-IVa}$ ($\sigma_\pi(xs) \subseteq_{\text{ord}} xs$ byte-for-byte on JSONL) and Pager Degeneracy ($\sigma_\pi(xs) = \varnothing \implies 0$ effects) under one prefix-free Key Canon ($\le 2$ keys, `0` timeouts). | Lean 4 theorem in `alder-desk-kernel` + headless `desk pick` round-trip tests. |
-| **A7** | Secret-Tombstoned Recall & Multi-Gen Encrypted Backup | Sensitive `ClipOffer` (`x-kde-passwordManagerHint` / secret-portal tag) maps to $\bot$ in recall/disk/logs; durable backups of $\mathcal{W}_{\text{home}}$ are AEAD-encrypted, deduplicated, crash-atomic, and retain $\ge 2$ immutable historical snapshots. | Lean 4 theorem on clipboard filter + `rustic` multi-snapshot corruption-recovery test (including exFAT loopback). |
+| **A7** | Secret-Tombstoned Recall, Incognito-Filtered Tab Bridge & Multi-Gen Encrypted Backup | Sensitive `ClipOffer` (`x-kde-passwordManagerHint=secret` / `text/x-alder-secret` / secret-portal tag) maps to $\bot$ in recall/disk/logs; `alder-tab-bridge` never indexes `incognito == true` browser tabs or URL query/fragment secrets (`origin_host` + `title` only); durable backups of $\mathcal{W}_{\text{home}}$ are AEAD-encrypted, deduplicated, crash-atomic, and retain $\ge 2$ immutable historical snapshots. | Lean 4 theorem on clipboard/tab filters + Alloy 6.2 (`AlderDesktop.als` incl. `A7_TabBridgeExcludesIncognitoAndFocusesOwner` & `Mutant_IncognitoTabLeaksIntoPicker`) + `rustic` multi-snapshot corruption-recovery test (including exFAT loopback). |
 | **A8** | Fail-Closed Lock & Target-Stamped Capability Permits | Under `SessionLock == Locked`, zero session surfaces/notifications paint even on locker crash or monitor hotplug; destructive $\mathcal{M}$ mutations require a permit bound to `(target_id, observed_stamp_or_start_ticks)`. | VM locker-kill & hotplug drill over `niri` `ext-session-lock-v1` + `xtask permit` + `pidfd` unit tests. |
 
 ### Executable Completeness Basis ($\mathcal{B}_{\text{alder}}$ — 28 Tasks at $k \le 3$)
@@ -172,10 +170,13 @@ This is the central strategic choice for the owner's review session:
 
 ## Unresolved questions
 
-1. **Owner:** Which strategic path do we commit to — **Path B (Familiar-First Hybrid)**, **Path A (Pure Personal Power-Workstation)**, or **Path C (Stay on KWin + Custom Apps)**?
-2. **Owner:** Should `docs/basis/tasks.toml` (`28 / 28` + Tier-1 irredundancy) become a blocking `cargo xtask gate` lane?
-3. **Owner:** If Path A or Path B is chosen, which existing RFCs (`2026-12-10-kwin-platform`, `2026-12-11-monorepo-and-app-architecture`, `2026-12-12-alder-{files,monitor,terminal,editor}`, `2026-12-12-home-backup`) should transition to `superseded`?
+All three strategic questions were resolved by the owner on **31 December 2026**:
+
+1. **Resolved (Owner):** **Path B (Familiar-First Hybrid)** is selected (`niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` incl. Clipboard & Browser-Tab Jump + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`). Grounded UX mockups admitted in [`design/ux-mocks/`](../../design/ux-mocks/README.md).
+2. **Resolved (Owner):** `docs/basis/tasks.toml` (`28 / 28` + Tier-1 irredundancy) is adopted as a blocking `cargo xtask gate` lane ([#1554](https://github.com/alderlinux/alder/issues/1554)).
+3. **Resolved (Owner):** `2026-12-10-kwin-platform`, `2026-12-11-monorepo-and-app-architecture`, `2026-12-12-alder-{files,monitor,terminal,editor}`, and `2026-12-12-home-backup` transition to `superseded`.
 
 ## Decision log
 
-2026-12-31: Drafted as a proposed decision package from the first-principles mathematical model ($\mathcal{M}_{\text{alder}}$) and empirical audit of `main` (`77c217f1`). **Not accepted.** Awaiting dedicated owner review of Path A vs. Path B vs. Path C.
+- **2026-12-31 (Draft):** Drafted as a proposed decision package from the first-principles mathematical model ($\mathcal{M}_{\text{alder}}$) and empirical audit of `main` (`77c217f1`).
+- **2026-12-31 (Accepted — Path B Selected):** Owner accepted **Path B (Familiar-First Hybrid)**, admitted the grounded UX mockups at `design/ux-mocks/`, extended `A7` to cover `desk pick` Clipboard secret tombstoning and `alder-tab-bridge` Browser-Tab Jump (verified in `models/relational/AlderDesktop.als`), and opened Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568) across Milestones `2.0-M1`..`2.0-M5`.

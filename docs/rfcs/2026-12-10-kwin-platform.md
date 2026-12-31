@@ -1,17 +1,16 @@
 ---
 rfc: "2026-12-10-kwin-platform"
 title: "KWin as the platform: compositor, session services and what Alder writes inside them"
-status: draft
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-18
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/4
 milestone: "Phase 0: prove it"
 supersedes: []
-superseded_by: []
-blocked_on:
-  - "Phase 0 gates 1 to 4: a KWin session without plasmashell, the window list, the themed locker and login, a first effect"
+superseded_by: ["2026-12-31-niri-compositor-and-desk-control-plane"]
+blocked_on: []
 ---
 
 # RFC: KWin as the platform: compositor, session services and what Alder writes inside them

@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-alder-terminal"
 title: "Alder Terminal: VTE with Alder's skin, groves first"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-14
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/297
 milestone: "Apps: Terminal"
 supersedes: []
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 

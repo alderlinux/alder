@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-alder-editor"
 title: "Alder Editor: the everyday editor, where no edit is lost"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/296
 milestone: "Apps: Editor"
 supersedes: []
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 

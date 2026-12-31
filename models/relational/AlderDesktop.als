@@ -25,9 +25,12 @@
  *   4. A5 — One-Way Config Derivation & Symlink Constant-Complement (`CF5`):
  *      `dom(Delta) & dom(C_user) = empty` and settings/bridge writes never unlink read-only
  *      Gripsack store symlinks.
- *   5. A7 — Secret-Tombstoned Clipboard & Multi-Gen Encrypted Backup: sensitive `ClipOffer`
- *      maps to `none` in recall ring and disk; AEAD-encrypted multi-snapshot backup (`N >= 2`)
- *      preserves an intact historical snapshot even when a backup runs after home file corruption.
+ *   5. A7 — Secret-Tombstoned Clipboard, Incognito-Filtered Browser-Tab Bridge & Multi-Gen
+ *      Encrypted Backup: sensitive `ClipOffer` maps to `none` in recall ring and disk;
+ *      `alder-tab-bridge` over `0600` `SO_PEERCRED` `tabs.sock` never indexes incognito tabs
+ *      or URL query/fragment secrets and atomically focuses owning browser window + tab;
+ *      AEAD-encrypted multi-snapshot backup (`N >= 2`) preserves an intact historical snapshot
+ *      even when a backup runs after home file corruption.
  *   6. A8 — Fail-Closed Session Lock (`H4 CompositorLock` / `ext-session-lock-v1`): under
  *      `Locked`, zero session surfaces and zero notifications paint across all outputs even if
  *      the lock UI client crashes (`kill -9`) or a new external monitor hotplugs mid-lock.
@@ -134,6 +137,13 @@ sig BackupSnapshot {
   snapCorrupted: one Bool
 }
 
+// Browser tab tracked by `alder-tab-bridge` (`0600` `$XDG_RUNTIME_DIR/alder/tabs.sock`, `SO_PEERCRED`).
+sig BrowserTab {
+  ownerWindow: one Surface,
+  incognito: one Bool,
+  hasUrlSecret: one Bool
+}
+
 // ============================================================================
 // 4. Unified Workstation State Space (`Sigma`) & Temporal Evolution
 // ============================================================================
@@ -186,7 +196,13 @@ one sig Desk {
   var lockClientAlive: one Bool,
   var connectedOutputs: set DisplayOutput,
   var mappedSurfaces: set Surface,
-  var pendingNotices: set Notice
+  var pendingNotices: set Notice,
+
+  // --- Browser-Tab Bridge (`alder-tab-bridge`, A1 + A7) ---
+  var tabPickIndex: set BrowserTab,
+  var tabIndexedUrlSecrets: set BrowserTab,
+  var focusedWindow: lone Surface,
+  var activeBrowserTab: lone BrowserTab
 }
 
 // Compositor presentation law (`H4 CompositorLock` over `niri` `ext-session-lock-v1`):
@@ -261,6 +277,12 @@ pred init {
   Desk.lockClientAlive = True
   some Desk.connectedOutputs
   Desk.mappedSurfaces = Surface
+
+  // A7 Tab Bridge starts with empty picker index, zero indexed URL secrets, no active tab jump.
+  no Desk.tabPickIndex
+  no Desk.tabIndexedUrlSecrets
+  no Desk.focusedWindow
+  no Desk.activeBrowserTab
 }
 
 // --- Modular Frame-Condition Helpers ---
@@ -322,6 +344,13 @@ pred unchangedLock {
   Desk.pendingNotices' = Desk.pendingNotices
 }
 
+pred unchangedTabs {
+  Desk.tabPickIndex' = Desk.tabPickIndex
+  Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets
+  Desk.focusedWindow' = Desk.focusedWindow
+  Desk.activeBrowserTab' = Desk.activeBrowserTab
+}
+
 // ============================================================================
 // 5. Honest System & Adversary Transitions
 // ============================================================================
@@ -337,6 +366,7 @@ pred adversarySpoofWindowStrings[s: Surface, fakeTitle, fakeAppId: ClientString]
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // --- A3 Transitions: Orthogonal Rollbacks, GC & Container Reset ---
@@ -358,6 +388,7 @@ pred gripRollbackOrGc {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // Adversary or user runs imperative `apt`/`dnf` inside a container, drifting `liveBox`.
@@ -374,6 +405,7 @@ pred adversaryImperativeBoxDrift[drifted: BoxTree] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // `groves reset`: reconstructs `liveBox` deterministically from `BoxSpec` without touching `W_home`.
@@ -389,6 +421,7 @@ pred grovesResetFromBoxSpec {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // --- A4 Transitions: `bootc` `OnTrial` (`<= 2` Failures, `sticky_revert`) & 15s Display Trial ---
@@ -411,6 +444,7 @@ pred verifyOsSignature[img: OsDigest] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // Stage signed OS update: requires `img in verifiedOs`, respects `rejectedOs` (`sticky_revert`),
@@ -438,6 +472,7 @@ pred stageOsUpdate[img: OsDigest] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 pred rebootIntoStagedOs {
@@ -458,6 +493,7 @@ pred rebootIntoStagedOs {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 pred confirmBootHealth {
@@ -478,6 +514,7 @@ pred confirmBootHealth {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // Failed sign-in during `OnTrial` (`<= 2` sign-in budget):
@@ -514,6 +551,7 @@ pred adversaryTrialBootFailure {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // Tightened `DK-5` 15s display mode trial: applying `nextMode` (even if already `OnTrial`!)
@@ -531,6 +569,7 @@ pred applyDisplayModeTrial[nextMode: DisplayMode] {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 pred confirmDisplayMode {
@@ -546,6 +585,7 @@ pred confirmDisplayMode {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 pred timeout15sDisplayRevert {
@@ -561,6 +601,7 @@ pred timeout15sDisplayRevert {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // --- A5 Transition: Settings Write & One-Way Bridge Derivation (`CF5`) ---
@@ -577,6 +618,7 @@ pred writeSettingAndDeriveBridge[up: UserConfigPath, uv: ConfigVal, dp: DerivedB
   unchangedDisplay
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 // --- A7 Transitions: Secret-Tombstoned Clipboard & Multi-Gen Encrypted Backup ---
@@ -595,6 +637,7 @@ pred offerClipboardItem[offer: ClipOffer] {
   unchangedDisplay
   unchangedConfig
   unchangedLock
+  unchangedTabs
 }
 
 // Adversary/accident corrupts a file in `W_home` and immediately runs a backup (`rustic backup`).
@@ -617,6 +660,7 @@ pred adversaryCorruptHomeAndRunBackup[badFile: HomePath, badData: FileData, newS
   unchangedDisplay
   unchangedConfig
   unchangedLock
+  unchangedTabs
 }
 
 // --- A8 Transitions: Fail-Closed Lock, Locker `kill -9` Crash & Monitor Hotplug ---
@@ -634,6 +678,7 @@ pred lockSession {
   unchangedDisplay
   unchangedConfig
   unchangedClipAndBackup
+  unchangedTabs
 }
 
 pred adversaryCrashLockClient {
@@ -651,6 +696,7 @@ pred adversaryCrashLockClient {
   unchangedDisplay
   unchangedConfig
   unchangedClipAndBackup
+  unchangedTabs
 }
 
 pred adversaryHotplugMonitorAndSendNotice[extOut: DisplayOutput, n: Notice] {
@@ -666,6 +712,48 @@ pred adversaryHotplugMonitorAndSendNotice[extOut: DisplayOutput, n: Notice] {
   unchangedDisplay
   unchangedConfig
   unchangedClipAndBackup
+  unchangedTabs
+}
+
+// --- A7 / TabBridge Transitions: Browser-Tab Publication & `desk pick` Jump ---
+// `alder-tab-bridge` publishes open tabs over `0600` `$XDG_RUNTIME_DIR/alder/tabs.sock`
+// (`SO_PEERCRED` verified under A1), dropping any `incognito = True` tab and stripping URL
+// query/fragment secrets to `origin_host` + `title` only (A7).
+pred publishBrowserTab[t: BrowserTab] {
+  (t.incognito = True)
+    implies Desk.tabPickIndex' = Desk.tabPickIndex
+    else Desk.tabPickIndex' = Desk.tabPickIndex + t
+  Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets
+  Desk.focusedWindow' = Desk.focusedWindow
+  Desk.activeBrowserTab' = Desk.activeBrowserTab
+  unchangedSurfaces
+  unchangedBoot
+  unchangedGripAndBox
+  unchangedHome
+  unchangedDisplay
+  unchangedConfig
+  unchangedClipAndBackup
+  unchangedLock
+}
+
+// Selecting a tab in `desk pick` atomically issues `ActivateTab(browser_window_id, tab_id)`
+// to `alder-tab-bridge` AND `FocusWindow` to `niri` for that browser column.
+pred selectTabInDeskPick[t: BrowserTab] {
+  Desk.sessionLock = Unlocked
+  t in Desk.tabPickIndex
+  t.ownerWindow in Desk.mappedSurfaces
+  Desk.activeBrowserTab' = t
+  Desk.focusedWindow' = t.ownerWindow
+  Desk.tabPickIndex' = Desk.tabPickIndex
+  Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets
+  unchangedSurfaces
+  unchangedBoot
+  unchangedGripAndBox
+  unchangedHome
+  unchangedDisplay
+  unchangedConfig
+  unchangedClipAndBackup
+  unchangedLock
 }
 
 pred stutter {
@@ -677,6 +765,7 @@ pred stutter {
   unchangedConfig
   unchangedClipAndBackup
   unchangedLock
+  unchangedTabs
 }
 
 fact ExecutionTraces {
@@ -702,6 +791,8 @@ fact ExecutionTraces {
     or lockSession
     or adversaryCrashLockClient
     or (some o: DisplayOutput, n: Notice | adversaryHotplugMonitorAndSendNotice[o, n])
+    or (some t: BrowserTab | publishBrowserTab[t])
+    or (some t: BrowserTab | selectTabInDeskPick[t])
     or stutter
   )
 }
@@ -798,8 +889,30 @@ assert A8_FailClosedLockSurvivesCrashAndHotplug {
 check A1_KernelProvenanceUnspoofableByTitleOrAppId for 3 but 5 steps expect 0
 check A3_FourStratumOrthogonalityAndReconstruction for 3 but 6 steps expect 0
 check A4_DeadMansSwitchRetainsConfirmedAndStickyReverts for 3 but 7 steps expect 0
+// Axiom A7 (Tab Bridge Extension): Incognito browser tabs and URL query/fragment secrets
+// NEVER enter `desk pick`'s tab index, and selecting any indexed tab atomically activates
+// that non-incognito tab AND focuses its owning browser window (`ActivateTab` + `FocusWindow`).
+assert A7_TabBridgeExcludesIncognitoAndFocusesOwner {
+  always (
+    (no t: Desk.tabPickIndex | t.incognito = True)
+    and (no Desk.tabIndexedUrlSecrets)
+    and (some Desk.activeBrowserTab implies (
+      Desk.activeBrowserTab in Desk.tabPickIndex and
+      (Desk.activeBrowserTab).incognito = False and
+      Desk.focusedWindow = (Desk.activeBrowserTab).ownerWindow
+    ))
+    and (all t: BrowserTab |
+      selectTabInDeskPick[t] implies (
+        t.incognito = False and
+        Desk.activeBrowserTab' = t and
+        Desk.focusedWindow' = t.ownerWindow
+      ))
+  )
+}
+
 check A5_OneWayConfigDisjointAndStoreSymlinksIntact for 3 but 5 steps expect 0
 check A7_SecretClipboardTombstonedAndMultiGenBackupIntact for 3 but 5 steps expect 0
+check A7_TabBridgeExcludesIncognitoAndFocusesOwner for 3 but 5 steps expect 0
 check A8_FailClosedLockSurvivesCrashAndHotplug for 3 but 6 steps expect 0
 
 // ============================================================================
@@ -831,6 +944,13 @@ run HappyPath_AdversaryDefeatedAcrossLockBackupAndClip {
     #Desk.connectedOutputs >= 2
   )
 } for 3 but 7 steps expect 1
+
+// HappyPath 3: Non-incognito browser tab is published to `desk pick` and jumped to
+// (`ActivateTab` + `FocusWindow`), while an incognito tab carrying a URL secret is rejected!
+run HappyPath_BrowserTabJumpAndIncognitoFiltered {
+  eventually (some t: BrowserTab | t.incognito = True and t.hasUrlSecret = True and publishBrowserTab[t])
+  and eventually (some t: BrowserTab | t.incognito = False and selectTabInDeskPick[t])
+} for 3 but 5 steps expect 1
 
 // ============================================================================
 // 8. Planted Non-Vacuous Mutants (`expect 1`, Every Mutant MUST Be SAT!)
@@ -895,7 +1015,22 @@ assert Mutant_LockCrashExposesSession {
   )
 }
 
+// Mutant 5 (Buggy `alder-tab-bridge` omitting the `incognito == false` filter):
+// Publishing all open browser tabs without filtering `incognito = True` leaks private
+// browsing tabs straight into the `desk pick` index!
+fun buggyTabBridgeIndex[t: BrowserTab]: set BrowserTab {
+  Desk.tabPickIndex + t
+}
+
+assert Mutant_IncognitoTabLeaksIntoPicker {
+  always (
+    all t: BrowserTab |
+      publishBrowserTab[t] implies (no x: buggyTabBridgeIndex[t] | x.incognito = True)
+  )
+}
+
 check Mutant_TitleScrapingSpoofsOrigin for 3 but 3 steps expect 1
 check Mutant_SingleGenBackupOverwritesGoodCopy for 3 but 3 steps expect 1
 check Mutant_TrialEvictsConfirmedRollback for 3 but 5 steps expect 1
 check Mutant_LockCrashExposesSession for 3 but 4 steps expect 1
+check Mutant_IncognitoTabLeaksIntoPicker for 3 but 3 steps expect 1

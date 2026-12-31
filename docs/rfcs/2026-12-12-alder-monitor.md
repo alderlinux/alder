@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-alder-monitor"
 title: "Alder Monitor: a grove is never a black box"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-18
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/288
 milestone: "Apps: Monitor"
 supersedes: []
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 

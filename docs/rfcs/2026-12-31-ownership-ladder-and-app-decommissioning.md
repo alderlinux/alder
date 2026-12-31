@@ -1,25 +1,28 @@
 ---
 rfc: "2026-12-31-ownership-ladder-and-app-decommissioning"
 title: "Four-stratum persistence (bootc + gripsack + declarative groves + rustic), ownership ladder, and commodity app decommissioning"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Alder-RFC
 created: 2026-12-31
 updated: 2026-12-31
-issue: null
-milestone: null
-supersedes: []
+issue: https://github.com/alderlinux/alder/issues/1568
+milestone: "2.0-M3: Borrowed Giants & Theme Bridges"
+supersedes:
+  - "2026-12-11-monorepo-and-app-architecture"
+  - "2026-12-12-alder-files"
+  - "2026-12-12-alder-monitor"
+  - "2026-12-12-alder-terminal"
+  - "2026-12-12-alder-editor"
+  - "2026-12-12-home-backup"
 superseded_by: []
-blocked_on:
-  - "Owner: accept Path A or Path B in 2026-12-31-world-model-and-desktop-completeness-basis"
-  - "Owner: confirm decommissioning list for commodity clones (Files, Monitor, Terminal, Editor, Home Backup, Groves GTK GUI)"
-  - "Owner: approve baking gripsack, collet, strop, ghostty, yazi, nautilus (Path B), and rustic into the OS image"
+blocked_on: []
 ---
 
 # RFC: Four-stratum persistence (`bootc` + `gripsack` + declarative `groves` + `rustic`), ownership ladder, and commodity app decommissioning
 
-> **Proposal status:** **DRAFT — awaiting owner review.** Would supersede [`2026-12-11-monorepo-and-app-architecture.md`](2026-12-11-monorepo-and-app-architecture.md), [`2026-12-12-alder-files.md`](2026-12-12-alder-files.md), [`2026-12-12-alder-monitor.md`](2026-12-12-alder-monitor.md), [`2026-12-12-alder-terminal.md`](2026-12-12-alder-terminal.md), [`2026-12-12-alder-editor.md`](2026-12-12-alder-editor.md), and [`2026-12-12-home-backup.md`](2026-12-12-home-backup.md) *only if accepted by the owner*.
+> **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-11-monorepo-and-app-architecture.md`](2026-12-11-monorepo-and-app-architecture.md), [`2026-12-12-alder-files.md`](2026-12-12-alder-files.md), [`2026-12-12-alder-monitor.md`](2026-12-12-alder-monitor.md), [`2026-12-12-alder-terminal.md`](2026-12-12-alder-terminal.md), [`2026-12-12-alder-editor.md`](2026-12-12-alder-editor.md), and [`2026-12-12-home-backup.md`](2026-12-12-home-backup.md). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568) (`2.0-M3` & `2.0-M4`).
 
 ## Summary and motivation
 
@@ -83,7 +86,7 @@ Under both Path A and **Path B (Familiar-First Hybrid)**, users do **not** exper
 
 ### Image Layout (`/usr`, `/etc`, `/var`)
 
-- **`/usr/bin` (baked into signed OCI image):** `niri`, `greetd`, `alder-desk` (`desk`), `alder-updated`, `alder-appearance`, `alder-settings`, `alder-vscode-sync`, `groves`, `groves-init`, `grip` (Gripsack), `gauge`/`seam`/`stride`/`reel` (Collet), `strop`, `ghostty`, `yazi`, `rustic`, `nautilus` (under Path B, or Flatpak), `loupe`, `papers`, `gnome-calculator`, `gnome-disk-utility`, `bazaar`.
+- **`/usr/bin` (baked into signed OCI image):** `niri`, `greetd`, `alder-desk` (`desk`), `alder-tab-bridge`, `alder-updated`, `alder-appearance`, `alder-settings`, `alder-vscode-sync`, `groves`, `groves-init`, `grip` (Gripsack), `gauge`/`seam`/`stride`/`reel` (Collet), `strop`, `haft`, `ghostty`, `yazi`, `rustic`, `nautilus`, `loupe`, `papers`, `gnome-calculator`, `gnome-disk-utility`, `bazaar`.
 - **`/etc`:** Read-only OS defaults & `greetd` / systemd unit drop-ins only.
 - **`/var` & `/home`:** Unmodified across OS rollbacks; userland tools live in `~/.local/share/gripsack/`, sandboxes in Podman/Flatpak storage, and encrypted backup config in `~/.config/alder/backup.toml`.
 
@@ -111,10 +114,13 @@ Under both Path A and **Path B (Familiar-First Hybrid)**, users do **not** exper
 
 ## Unresolved questions
 
-1. **Owner:** Are all six retirement candidates (`Files`, `Monitor`, `Terminal`, `Editor`, `Home Backup`, `Groves` GTK card GUI) approved for decommissioning under Path A/B, or is there any specific app you want to keep owning?
-2. **Owner:** Under Path B (Familiar-First Hybrid), should `Nautilus` ship baked into `/usr` (for instant first-boot availability and theme bridge integration) or via Flatpak?
-3. **Owner:** Confirm baking first-party `gripsack`, `collet`, and `strop` release binaries into `/usr/bin` of the signed OCI image (pinned by SHA-256 digest in `image/Containerfile`).
+All three questions resolved by the owner on **31 December 2026**:
+
+1. **Resolved (Owner):** All six retirement candidates (`Files` + `fileops`, `Monitor` + `alder-proc` GUI, `Terminal`, `Editor` + `alder-admin`, `Home Backup` / `alder-backup*`, and `Groves` GTK 4 card GUI) are approved for zero-leftover decommissioning under `2.0-M4` ([#1565](https://github.com/alderlinux/alder/issues/1565)).
+2. **Resolved (Owner):** Under Path B, GNOME `Nautilus` (alongside `Papers`, `Loupe`, `Chrome`, `Ghostty`, `strop`, `Collet`, `haft`, `yazi`, `rustic`) ships baked into `/usr` for instant first-boot availability and seamless `alder-theme-bridges` Warm Paper / Charcoal styling ([#1560](https://github.com/alderlinux/alder/issues/1560), [#1563](https://github.com/alderlinux/alder/issues/1563)).
+3. **Resolved (Owner):** Baking first-party `gripsack`, `collet`, `strop`, and `haft` release binaries into `/usr/bin` pinned by SHA-256 digest in `image/Containerfile` is approved ([#1563](https://github.com/alderlinux/alder/issues/1563)).
 
 ## Decision log
 
-2026-12-31: Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`. **Not accepted.**
+- **2026-12-31 (Draft):** Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`.
+- **2026-12-31 (Accepted — Path B Selected):** Owner accepted Four-Stratum persistence, approved borrowing `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft` + `yazi` + `rustic` unified via `alder-theme-bridges`, approved zero-leftover decommissioning of the ~165k LOC of commodity clones (`2.0-M4`), and superseded the six prior monorepo/app/backup RFCs under Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568).

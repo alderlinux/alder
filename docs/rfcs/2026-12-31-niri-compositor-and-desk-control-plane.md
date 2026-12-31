@@ -1,25 +1,23 @@
 ---
 rfc: "2026-12-31-niri-compositor-and-desk-control-plane"
 title: "Replace headless KWin with niri and introduce alder-desk (the coupled H_desk / M_desk control plane)"
-status: draft
+status: accepted
 implementation: not-started
 authors:
   - Alder-RFC
 created: 2026-12-31
 updated: 2026-12-31
-issue: null
-milestone: null
-supersedes: []
+issue: https://github.com/alderlinux/alder/issues/1568
+milestone: "2.0-M1: niri + alder-desk Core"
+supersedes:
+  - "2026-12-10-kwin-platform"
 superseded_by: []
-blocked_on:
-  - "Owner: accept Path A or Path B in 2026-12-31-world-model-and-desktop-completeness-basis"
-  - "Owner: approve retiring headless KWin in favor of niri (accepting sRGB + gamma night-light while wp-color-management-v1 matures upstream)"
-  - "Owner: choose Path A minimal bar vs. Path B familiar clickable bar (Context pills + active window strip + Overview + Quick Settings)"
+blocked_on: []
 ---
 
 # RFC: Replace headless KWin with `niri` and introduce `alder-desk` (the coupled $\mathcal{H}_{\text{desk}} \leftrightarrows \mathcal{M}_{\text{desk}}$ control plane)
 
-> **Proposal status:** **DRAFT — awaiting owner review.** Would supersede [`2026-12-10-kwin-platform.md`](2026-12-10-kwin-platform.md) and amend [`2026-12-10-gtk-shell.md`](2026-12-10-gtk-shell.md) and [`2026-12-10-notification-model.md`](2026-12-10-notification-model.md) *only if accepted by the owner*.
+> **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-10-kwin-platform.md`](2026-12-10-kwin-platform.md) and amends [`2026-12-10-gtk-shell.md`](2026-12-10-gtk-shell.md) and [`2026-12-10-notification-model.md`](2026-12-10-notification-model.md). Canonical Path-B shell: **38px GTK 4 `gtk4-layer-shell` bottom bar** + **`desk pick`** (including **Clipboard** with Axiom `A7` secret tombstoning and **Browser-Tab Jump** via `alder-tab-bridge`). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). UX contract: [`design/ux-mocks/`](../../design/ux-mocks/README.md).
 
 ## Summary and motivation
 
@@ -42,19 +40,28 @@ This RFC proposes replacing headless KWin with **`niri`** (a pure-Rust, Smithay-
    - **Keyboard flow:** `Super+1..9` switches entire multi-window contexts in $O(1)$; `Super+h`/`Super+l` pans columns; `Super+Return` / `Super+e` spawns a terminal or editor already inside $K_i$'s `(cwd, env)`; `Super+O` opens `niri`'s live visual Overview; `Super+V` toggles any window between ribbon-tiled and **floating** (dialogs, Calculator, and PiP auto-float via generated `niri` rules).
    - **Familiar mouse/trackpad flow (Path B Hybrid):** 3-finger trackpad gestures and bar scroll-wheel pan the ribbon smoothly 1:1; windows keep normal clickable headerbars/close buttons; clicking the **Overview** button zooms out to a macOS Mission-Control-style live map where any window can be clicked or dragged between contexts; clicking **Context pills**, **active-context window buttons**, **Quick Settings** (Audio, Wi-Fi, BT, Brightness, Theme), or the **Notification bell** emits the exact same typed `desk` `SysPatch` that scripts invoke (`C5`).
 
-2. **Kernel-Attested Provenance (Kills `grove_pill.rs` Title Scraping — Axiom A1):**
-   - Every window's origin (`Host`, `Flatpak(AppId)`, `Box(BoxId)`, `GripEnv(EnvId)`) is derived exclusively from `$NIRI_SOCKET` client PID $\to$ `pidfd_open` + `/proc/<pid>/{stat,cgroup}` + Wayland security-context metadata.
+2. **Kernel-Attested Provenance & `xwayland-satellite` Isolation (Kills `grove_pill.rs` Title Scraping — Axiom A1):**
+   - Every window's origin (`Host`, `Flatpak(AppId)`, `Box(BoxId)`, `GripEnv(EnvId)`, `XWaylandUntrusted`) is derived exclusively from `$NIRI_SOCKET` client PID $\to$ `pidfd_open` + `/proc/<pid>/{stat,cgroup}` + Wayland security-context metadata.
+   - **XWayland Proxy Isolation (Alloy finding):** Windows proxied through `xwayland-satellite` share the proxy's Wayland socket PID and **never** inherit a host or grove provenance badge from the proxy; `alder-desk-kernel` isolates them explicitly (cross-checking `_NET_WM_PID` or classifying as `XWaylandUntrusted`).
    - Opening a browser tab titled `"rust: safe concurrency"` displays `Host` (or `Flatpak(com.google.Chrome)`), never a spoofed `rust` grove badge.
 
-3. **One Composable Picker Overlay (`desk pick`, $\sigma_\pi$ — Axiom A6):**
-   - `Super` opens `desk pick` — a resident GTK 4 layer-shell surface (wakeup $<25\text{ ms}$, zero full-screen backdrop blur) that accepts any `TAU-P001`-locked JSONL stream on `stdin` and writes selected input record(s) byte-for-byte in input order to `stdout`.
-   - App launch, window switching, cross-context window pull, clipboard recall, notification jump-to-`$EDITOR`, audio sink switching, and agent confirmation permits all compose over `desk pick`:
+3. **One Composable Picker Overlay (`desk pick`, $\sigma_\pi$ — Axiom A6) with Clipboard & Browser-Tab Jump:**
+   - `Super` opens `desk pick` — a resident `720×440px` GTK 4 `gtk4-layer-shell` surface (wakeup $<25\text{ ms}$, opaque scrim `#0A0908 @ 48%`, zero full-screen backdrop blur) that accepts any `TAU-P001`-locked JSONL stream on `stdin` and writes selected input record(s) byte-for-byte in input order to `stdout`.
+   - Unified modes (`Tab` cycles / `All` default): **Windows**, **Apps**, **Notices**, **Clipboard**, **Audio**, and **Tabs** (`design/ux-mocks/03-desk-pick-overlay.svg`):
      ```sh
      desk windows --jsonl | desk pick --jsonl --show ctx,origin,app_id,title | desk focus --stdin-jsonl
+     desk tabs --jsonl | desk pick --jsonl --show origin_host,title | desk tabs focus --stdin-jsonl
      desk notices --locs --jsonl | desk pick --jsonl --show app_id,path,line | desk open --stdin-jsonl
      desk clip list --jsonl | desk pick --jsonl --show seq,mimes,preview | desk clip select --stdin-jsonl
      desk audio sinks --jsonl | desk pick --jsonl --show name,active | desk audio set-default --stdin-jsonl
      ```
+   - **`desk pick` Clipboard Mode (`T10`, Axiom A7 Secret Tombstoning):**
+     - Backed by Wayland `wl-data-control` / `ext-data-control-v1` storing bounded non-sensitive history strictly in `tmpfs` (`$XDG_RUNTIME_DIR/alder/clip/`), without destroying foreign clients' selection offers.
+     - **Hard Privacy Law (`A7`, `DK-4`):** Any offer carrying `x-kde-passwordManagerHint=secret` or `text/x-alder-secret` (or secret-portal tag) is **tombstoned immediately** by `alder-desk-kernel::admit_clipboard_offer` — NEVER stored in clipboard history, NEVER persisted to disk/logs, and NEVER surfaced in `desk pick`.
+   - **`desk pick` Jump to Opened Browser Tab ("as if `niri` is a browser", `alder-tab-bridge`):**
+     - **Grounded, non-scraping protocol:** A tiny MV3 browser companion extension + Rust Native Messaging host (`alder-tab-bridge`) publishes open non-incognito tabs (`alder.tab.v1`: `{browser_window_id, tab_id, title, origin_host, active, last_accessed}`) to `alder-desk` over a `0600` `$XDG_RUNTIME_DIR/alder/tabs.sock` Unix socket, peer-verified via `SO_PEERCRED` under **Axiom A1**.
+     - **Atomic Dual Activation:** Selecting a tab in `desk pick` (or via `desk tabs focus --stdin-jsonl`) atomically sends (a) `ActivateTab(browser_window_id, tab_id)` to `alder-tab-bridge` AND (b) `FocusWindow` to `niri` for that browser column — making every browser tab behave like a first-class window in the scrollable ribbon.
+     - **Explicit Privacy/Security Law (`A7` Extension):** Incognito / private-browsing tabs (`incognito == true`) and URL query parameters / fragments are **never** emitted or indexed by the bridge (`incognito == false` strictly enforced; URL stripped to `origin_host` + `title` only). Verified relationally in `models/relational/AlderDesktop.als` (`A7_TabBridgeExcludesIncognitoAndFocusesOwner` + `Mutant_IncognitoTabLeaksIntoPicker`).
 
 4. **Fail-Closed Lock & Login (`ext-session-lock-v1` + `greetd` — Axiom A8):**
    - `desk lock` locks via Wayland `ext-session-lock-v1` over `niri`. Even if the lock UI crashes or an external monitor hotplugs while locked, `niri` keeps every output fail-closed blanked and never reveals desktop surfaces or notifications.
@@ -73,11 +80,11 @@ Decision logic lives in `crates/alder-desk-kernel` (`no_std`, `effects = []`, ze
 
 | Claim | Kernel Function / Machine | Statement | Verification |
 |---|---|---|---|
-| **DK-1** | `classify_provenance(pid, ticks, cgroup, sec_ctx)` | Output `Origin` is a pure function of kernel credentials; invariant under arbitrary `title` / `app_id` strings (**A1**). | Lean 4 theorem + adversarial title unit/VM test. |
+| **DK-1** | `classify_provenance(pid, ticks, cgroup, sec_ctx, is_xwayland_proxy)` | Output `Origin` is a pure function of kernel credentials; invariant under arbitrary `title` / `app_id` strings; `xwayland-satellite` proxy windows never inherit proxy/host privilege (**A1**). | Lean 4 theorem + Alloy 6.2 + adversarial title & XWayland unit/VM test. |
 | **DK-2** | `ribbon_layout(cols, view_x, usable_rect)` & `focus_column(ribbon, idx)` | Visible column boxes are pairwise disjoint with $w \ge w_{\min}$, height sum equals $H_{\text{usable}}$, and `focus_column` preserves `cols` order (**A2**). | Lean 4 theorem + property tests. |
 | **DK-3** | `project_selection(input_jsonl, chosen_indices)` | Preserves input order and exact byte payload ($L\text{-IVa}$); empty selection returns `0` effects (**A6**). | Lean 4 theorem + CLI pipe tests. |
-| **DK-4** | `admit_clipboard_offer(offer)` | Any offer tagged `sensitive = true` (`x-kde-passwordManagerHint` / secret portal) maps to `Tombstone` and never enters ring or disk (**A7**). | Lean 4 theorem + `ext-data-control` integration test. |
-| **DK-5** | `display_trial_step(state, event)` | Every `Apply` enters `OnTrial(prev, next, 15s)`; timeout or disconnect monotonically reverts to `prev`; `Confirm` promotes `next` (**A4**). | Lean 4 theorem + calibrated TLA+ model + VM drill. |
+| **DK-4** | `admit_clipboard_offer(offer)` & `admit_browser_tab(tab)` | Any `ClipOffer` tagged `sensitive = true` (`x-kde-passwordManagerHint=secret` / `text/x-alder-secret`) maps to `Tombstone` and never enters ring/disk; any `BrowserTab` with `incognito = true` is rejected and URLs are stripped to `origin_host` + `title` (**A7**). | Lean 4 theorem + Alloy 6.2 (`AlderDesktop.als`) + `ext-data-control` & `alder-tab-bridge` integration tests. |
+| **DK-5** | `display_trial_step(state, event)` | Every `Apply` preserves `last_confirmed` separately from `active` (even across chained `Apply` calls while already `OnTrial`) and starts a 15s trial; timeout or disconnect monotonically reverts to `last_confirmed`; `Confirm` promotes `active` to `last_confirmed` (**A4**). | Lean 4 theorem + Alloy 6.2 (`AlderDesktop.als`) + calibrated TLA+ model + VM drill. |
 | **DK-6** | `verify_mutation_permit(req, live_target)` | Destructive window/process/system mutations require matching `(target_id, observed_stamp_or_start_ticks)` and explicit user permit (**A8**). | Lean 4 theorem + `xtask permit` + `pidfd` stale-PID test. |
 
 **Acceptance tests (VM + bare metal):**
@@ -91,8 +98,9 @@ Decision logic lives in `crates/alder-desk-kernel` (`no_std`, `effects = []`, ze
 | Crate | Tauten Tier / Effects | Role |
 |---|---|---|
 | `crates/alder-desk-kernel` | Ring 0 (`kernel`, `effects = []`, `no_std`) | Pure decisions: provenance classification, ribbon/context projection, `desk pick` $L\text{-IVa}$ filter, clipboard secret tombstoning, notice ring conservation, 15s display `OnTrial` state machine, permit verification. |
-| `crates/alder-desk-core` | Ring 1 (`core`, `effects = []`) | Schema-locked JSONL carriers (`alder.{win,ctx,clip,notice,frame,syspatch}.v1`, `TAU-P001`), Mealy reducers for bar/Quick Settings/pick/notifyd, pure `niri` `config.kdl` generator (`Δ` in `alder-theme-bridges`). |
-| `crates/alder-desk` | Ring 2 (`edge`) | Single daemon + CLI binary `desk`: `$NIRI_SOCKET` client, `pidfd`/cgroup inspector, `ext-data-control-v1` `tmpfs` clipboard ring, `org.freedesktop.Notifications` JSONL daemon (`$XDG_STATE_HOME/alder/notices.jsonl`), PipeWire/NM/UPower socket adapters (zero `wpctl`/`pactl` scraping), GTK 4 layer-shell bar + `desk pick` + `ext-session-lock-v1` locker + `greetd` greeter. |
+| `crates/alder-desk-core` | Ring 1 (`core`, `effects = []`) | Schema-locked JSONL carriers (`alder.{win,ctx,clip,notice,frame,syspatch,tab}.v1`, `TAU-P001`), Mealy reducers for Path-B 38px bottom bar/Quick Settings/pick/notifyd, pure `niri` `config.kdl` generator (`Δ` in `alder-theme-bridges`). |
+| `crates/alder-desk` | Ring 2 (`edge`) | Single daemon + CLI binary `desk`: `$NIRI_SOCKET` client, `pidfd`/cgroup inspector, `ext-data-control-v1` `tmpfs` clipboard ring, `0600` `SO_PEERCRED` `tabs.sock` server for `alder-tab-bridge`, `org.freedesktop.Notifications` JSONL daemon (`$XDG_STATE_HOME/alder/notices.jsonl`), PipeWire/NM/UPower socket adapters (zero `wpctl`/`pactl` scraping), GTK 4 `gtk4-layer-shell` 38px Path-B bottom bar + `desk pick` + `desk confirm` + `ext-session-lock-v1` locker + `greetd` greeter. |
+| `tools/alder-tab-bridge` | Ring 2 (`edge`) + MV3 extension | Tiny MV3 browser companion + Rust Native Messaging host publishing open non-incognito browser tabs (`origin_host` + `title` only, **A7**) to `$XDG_RUNTIME_DIR/alder/tabs.sock` and executing `ActivateTab` on selection. |
 
 **Reused from upstream:** `niri` (Fedora package, zero fork LOC), `greetd`, `xdg-desktop-portal-gtk` + `xdg-desktop-portal-gnome` (screencast/screenshot/file chooser), `xwayland-satellite`, `wlsunset` (gamma night-light), PipeWire, NetworkManager, BlueZ, UPower.  
 **Removed from image (`/usr`):** `kwin`, `plasma-workspace`, `plasma-desktop`, `kscreenlocker`, `kded6`, `qt6-*`, `qml-*`, `plasmalogin`.
@@ -121,10 +129,13 @@ Decision logic lives in `crates/alder-desk-kernel` (`no_std`, `effects = []`, ze
 
 ## Unresolved questions
 
-1. **Owner:** Does `alder-desk` target **Path B** (clickable Context pills + active-context window strip + Overview button + Quick Settings + Notification bell) or **Path A** (minimal context/status strip + keyboard-first `desk pick`)?
-2. **Owner:** Default bar placement — top, bottom, or configurable in `~/.config/alder/desk.toml`?
-3. **Owner:** Is sRGB + gamma night-light on `niri` acceptable while `wp-color-management-v1` matures upstream?
+All questions resolved by the owner on **31 December 2026**:
+
+1. **Resolved (Owner):** `alder-desk` targets **Path B (Familiar-First Hybrid)** — 38px GTK 4 `gtk4-layer-shell` clickable bottom bar (Overview + Context pills + active-column strip + Quick Settings + Notices/Clock) paired with unified `desk pick` (Windows, Apps, Notices, Clipboard w/ A7 secret tombstoning, Browser-Tab Jump via `alder-tab-bridge`, Audio).
+2. **Resolved (Owner):** Default bar placement is **bottom (38px)**, configurable in `~/.config/alder/desk.toml`.
+3. **Resolved (Owner):** sRGB + gamma night-light (`wlsunset`) on `niri` is accepted while `wp-color-management-v1` matures upstream.
 
 ## Decision log
 
-2026-12-31: Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`. **Not accepted.**
+- **2026-12-31 (Draft):** Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`.
+- **2026-12-31 (Accepted — Path B Selected):** Owner accepted replacing headless KWin with `niri` + `alder-desk` (Path B 38px GTK 4 bottom bar), added `desk pick` Clipboard (`A7` secret tombstoning) and Browser-Tab Jump (`alder-tab-bridge` over `0600` `SO_PEERCRED` `tabs.sock`, `A7` incognito & URL secret stripping), tightened `DK-5` (`last_confirmed`) and `DK-1` (`xwayland-satellite` isolation), superseded `2026-12-10-kwin-platform`, and scheduled delivery under `2.0-M1` / `2.0-M2` (Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568)).

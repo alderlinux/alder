@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-home-backup"
 title: "Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/305
 milestone: "Apps: Settings"
 supersedes: ["2026-12-11-grove-backup"]
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 

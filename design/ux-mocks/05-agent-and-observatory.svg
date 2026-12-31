@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="AlderLinux Scene 5 — Coding Agent (haft) + Observatory (Collet gauge) + desk confirm Permit Modal">
+  <title>AlderLinux Scene 5 — Coding Agent (haft) + Observatory (Collet gauge) + desk confirm Permit Modal</title>
+  <defs>
+    <filter id="win-shadow" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.34"/>
+    </filter>
+    <filter id="modal-shadow" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.58"/>
+    </filter>
+    <filter id="light-shadow" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="6" stdDeviation="11" flood-color="#0F1A14" flood-opacity="0.14"/>
+    </filter>
+    <linearGradient id="wp-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141614"/>
+      <stop offset="52%" stop-color="#191B18"/>
+      <stop offset="100%" stop-color="#141311"/>
+    </linearGradient>
+    <linearGradient id="wp-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E5E2D8"/>
+      <stop offset="55%" stop-color="#ECE8DE"/>
+      <stop offset="100%" stop-color="#E1DDD2"/>
+    </linearGradient>
+    <linearGradient id="wp-lock" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#181A18"/>
+      <stop offset="55%" stop-color="#1D1C1A"/>
+      <stop offset="100%" stop-color="#141311"/>
+    </linearGradient>
+    
+      <clipPath id="clip-haft"><rect x="12" y="12" width="942" height="1018" rx="10"/></clipPath>
+      <clipPath id="clip-gauge"><rect x="966" y="12" width="942" height="1018" rx="10"/></clipPath>
+    
+  </defs>
+
+<rect width="1920" height="1080" fill="url(#wp-dark)"/>
+<rect x="12" y="12" width="942" height="1018" rx="10" fill="none" stroke="#44403B" stroke-width="1" filter="url(#win-shadow)"/>
+<g clip-path="url(#clip-haft)">
+<rect x="12" y="12" width="942" height="1018" fill="#131417"/>
+<rect x="12" y="12" width="942" height="34" fill="#1E1C1A"/>
+<line x1="12" y1="46" x2="954" y2="46" stroke="#33302C" stroke-width="1"/>
+<text x="26" y="33.5" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#EFEBE3" text-anchor="start" >Ghostty  —  haft · ~/workspace/alderlinux</text>
+<rect x="310" y="19" width="108" height="20" rx="10" fill="#2A2438"/>
+<text x="364.0" y="32.675" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="10.5" font-weight="600" fill="#9D89CE" text-anchor="middle" >box:tally-rust</text>
+<g>
+      <circle cx="936" cy="29.0" r="10" fill="#312F2B"/>
+      <path d="M932.5 25.5 L939.5 32.5 M939.5 25.5 L932.5 32.5" stroke="#ADA79E" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+<rect x="12" y="64" width="942" height="48" fill="#1B1D22"/>
+<text x="30" y="84" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="14" font-weight="700" fill="#F05D3B" text-anchor="start" >❯</text>
+<text x="48" y="84" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >Check display scaling on DP-1 and verify compositor load before</text>
+<text x="48" y="102" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >requesting 1.5× scale with a 15-second dead-man's revert.</text>
+<text x="30" y="136" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#4EC07A" text-anchor="start" >●</text>
+<text x="46" y="136" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="700" fill="#F5F6F9" text-anchor="start" >Read</text>
+<text x="80" y="136" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >(crates/alder-desk-core/src/display.rs)</text>
+<text x="46" y="156" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >complete · L1-L148 · 0.04 s</text>
+<text x="30" y="188" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#4EC07A" text-anchor="start" >●</text>
+<text x="46" y="188" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="700" fill="#F5F6F9" text-anchor="start" >Exec</text>
+<text x="80" y="188" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >(desk display list --jsonl)</text>
+<text x="34" y="210" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#505562" text-anchor="start" >│</text>
+<text x="48" y="210" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >{&quot;output&quot;:&quot;DP-1&quot;,&quot;mode&quot;:&quot;3840x2160@120Hz&quot;,&quot;scale_bps&quot;:10000,&quot;stamp&quot;:&quot;d9f3a18c44&quot;}</text>
+<text x="46" y="232" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >exit 0 · 0.11 s</text>
+<text x="30" y="266" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >DP-1 is active at 3840×2160 @ 120 Hz (1.00×) and niri CPU is 4.8%.</text>
+<text x="30" y="288" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >Piping a typed SysPatch to </text>
+<text x="242" y="288" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#66C5DB" text-anchor="start" >`desk confirm`</text>
+<text x="357" y="288" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" > with live stamp </text>
+<text x="492" y="288" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#66C5DB" text-anchor="start" >`d9f3a18c44`</text>
+<text x="30" y="310" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >so you can approve the 1.50× trial (reverts automatically in 15 s).</text>
+<text x="30" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#D4A366" text-anchor="start" >●</text>
+<text x="46" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="700" fill="#F5F6F9" text-anchor="start" >Exec</text>
+<text x="80" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#E5E7EC" text-anchor="start" >(desk confirm --patch-jsonl -)</text>
+<text x="34" y="370" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#505562" text-anchor="start" >│</text>
+<text x="48" y="370" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#D4A366" text-anchor="start" >awaiting explicit human permit on gtk4-layer-shell (DK-6)…</text>
+<text x="30" y="888" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#D4A366" text-anchor="start" >✢ Waiting for human permit…</text>
+<text x="252" y="888" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >(4s · ↓ 12.4k tokens)</text>
+<line x1="26" y1="902" x2="940" y2="902" stroke="#505562" stroke-width="1"/>
+<text x="30" y="924" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="14" font-weight="700" fill="#F05D3B" text-anchor="start" >❯</text>
+<text x="48" y="924" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="13" font-weight="400" fill="#858B98" text-anchor="start" >Type to steer next turn…</text>
+<line x1="26" y1="938" x2="940" y2="938" stroke="#505562" stroke-width="1"/>
+<text x="30" y="958" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="700" fill="#F5F6F9" text-anchor="start" >alderlinux</text>
+<text x="112" y="958" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >· main</text>
+<text x="372" y="958" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#E5E7EC" text-anchor="start" >claude-opus-4-6 · xhigh</text>
+<text x="936" y="958" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#D4A366" text-anchor="end" >ctx 18%  ▪▪▫▫▫▫▫▫</text>
+<text x="30" y="978" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7E9EF0" text-anchor="start" >box:tally-rust</text>
+<text x="144" y="978" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="start" >· FLOW</text>
+<text x="372" y="978" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#D4A366" text-anchor="start" >permit: pending (DK-6)</text>
+<text x="936" y="978" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#858B98" text-anchor="end" >5h 42% · 7d 19%</text>
+<text x="30" y="998" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#858B98" text-anchor="start" >Enter send · Ctrl+O pager · Esc stop</text>
+<text x="936" y="998" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#F05D3B" text-anchor="end" >desk confirm active</text>
+</g>
+<rect x="966" y="12" width="942" height="1018" rx="10" fill="none" stroke="#44403B" stroke-width="1" filter="url(#win-shadow)"/>
+<g clip-path="url(#clip-gauge)">
+<rect x="966" y="12" width="942" height="1018" fill="#181715"/>
+<rect x="966" y="12" width="942" height="34" fill="#1E1C1A"/>
+<line x1="966" y1="46" x2="1908" y2="46" stroke="#33302C" stroke-width="1"/>
+<text x="980" y="33.5" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#EFEBE3" text-anchor="start" >Ghostty  —  Collet gauge · System &amp; Grove Observatory</text>
+<rect x="1356" y="19" width="56" height="20" rx="10" fill="#292724"/>
+<text x="1384.0" y="32.675" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="10.5" font-weight="600" fill="#ADA79E" text-anchor="middle" >host</text>
+<g>
+      <circle cx="1890" cy="29.0" r="10" fill="#312F2B"/>
+      <path d="M1886.5 25.5 L1893.5 32.5 M1893.5 25.5 L1886.5 32.5" stroke="#ADA79E" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+<rect x="966" y="46" width="942" height="30" fill="#211F1C"/>
+<rect x="978" y="51" width="60" height="20" rx="2" fill="#EDA06E"/>
+<text x="1008" y="65" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#181410" text-anchor="middle" >GAUGE</text>
+<text x="1050" y="65" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >alder-ws · up 4d 11h · load 1.42</text>
+<rect x="1356" y="51" width="58" height="20" rx="4" fill="#2A2723"/>
+<text x="1385.0" y="64.85" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="500" fill="#EFEBE3" text-anchor="middle" >Procs</text>
+<text x="1428" y="65" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="start" >Tree   Groves   Ports</text>
+<text x="1892" y="65" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#8CCBA6" text-anchor="end" >● 1.0s</text>
+<rect x="978" y="84" width="918" height="126" rx="6" fill="#211F1C" stroke="#2D2A26" stroke-width="1"/>
+<line x1="1437" y1="94" x2="1437" y2="200" stroke="#3A352F" stroke-width="1"/>
+<text x="992" y="108" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="start" >COMPUTE</text>
+<text x="1421" y="108" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="end" >18.4%  ·  PSI 0.2%</text>
+<rect x="992" y="120" width="416" height="10" rx="2" fill="#181715"/>
+<rect x="992" y="120" width="92" height="10" rx="2" fill="#8CCBA6"/>
+<rect x="1086" y="120" width="34" height="10" fill="#74A9CC"/>
+<rect x="1122" y="120" width="14" height="10" fill="#E0B04E"/>
+<text x="992" y="150" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#ADA79E" text-anchor="start" >▪ usr 13.1%   ▪ sys 4.2%   ▪ io 1.1%</text>
+<text x="992" y="176" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="start" >cores  ▃▂▅▄▂▃▁▂  60s  ▁▂▃▄▃▂▂▃▄▅▄▃▂▃</text>
+<text x="992" y="196" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="start" >gpu    amdgpu · 11% · 1.2 / 16 GiB VRAM</text>
+<text x="1455" y="108" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="start" >MEMORY</text>
+<text x="1882" y="108" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="end" >11.4 / 64.0 GiB</text>
+<rect x="1455" y="120" width="416" height="10" rx="2" fill="#181715"/>
+<rect x="1455" y="120" width="64" height="10" rx="2" fill="#9D89CE"/>
+<rect x="1521" y="120" width="88" height="10" fill="#74A9CC"/>
+<rect x="1611" y="120" width="72" height="10" fill="#8CCBA6" opacity="0.65"/>
+<text x="1455" y="150" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#ADA79E" text-anchor="start" >▪ boxes 3.1G  ▪ apps 4.9G  ▪ cache 3.4G</text>
+<text x="1455" y="176" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#ADA79E" text-anchor="start" >PSI    mem 0.0% · io 0.1% · swap 0 MiB</text>
+<text x="1455" y="196" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#74A9CC" text-anchor="start" >DISK   /  41%  █████▎······  nvme0n1</text>
+<text x="990" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="start" >PID</text>
+<text x="1058" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="start" >COMMAND</text>
+<text x="1278" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="start" >ORIGIN (CGROUP v2)</text>
+<text x="1576" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#EDA06E" text-anchor="end" >CPU% ↓</text>
+<text x="1682" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="end" >MEM</text>
+<text x="1856" y="234" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#7B766E" text-anchor="end" >LOAD</text>
+<line x1="978" y1="242" x2="1896" y2="242" stroke="#3A352F" stroke-width="1"/>
+<rect x="978" y="248" width="918" height="24" fill="#293840"/>
+<rect x="978" y="248" width="3" height="24" fill="#EDA06E"/>
+<text x="990" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >4182</text>
+<text x="1058" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="600" fill="#EFEBE3" text-anchor="start" >niri --session</text>
+<text x="1278" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >host</text>
+<text x="1576" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >4.8%</text>
+<text x="1682" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >312M</text>
+<text x="1856" y="264" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EDA06E" text-anchor="end" >██··</text>
+<text x="990" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >5019</text>
+<text x="1058" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >rust-analyzer</text>
+<text x="1278" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9CC3AC" text-anchor="start" >grip:rust</text>
+<text x="1576" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >6.2%</text>
+<text x="1682" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >1.42G</text>
+<text x="1856" y="292" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >███·</text>
+<text x="990" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >5841</text>
+<text x="1058" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >haft --box tally-rust</text>
+<text x="1278" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9D89CE" text-anchor="start" >box:tally-rust</text>
+<text x="1576" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >2.1%</text>
+<text x="1682" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >184M</text>
+<text x="1856" y="320" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >█···</text>
+<text x="990" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >4912</text>
+<text x="1058" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >ghostty</text>
+<text x="1278" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >host</text>
+<text x="1576" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >1.9%</text>
+<text x="1682" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >226M</text>
+<text x="1856" y="348" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >█···</text>
+<text x="990" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >4290</text>
+<text x="1058" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >alder-desk daemon</text>
+<text x="1278" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >host</text>
+<text x="1576" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >0.4%</text>
+<text x="1682" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >48M</text>
+<text x="1856" y="376" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >▏···</text>
+<text x="990" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >4410</text>
+<text x="1058" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >postgres -D /var/lib/pg</text>
+<text x="1278" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9D89CE" text-anchor="start" >box:pg17</text>
+<text x="1576" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >0.3%</text>
+<text x="1682" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >196M</text>
+<text x="1856" y="404" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >····</text>
+<text x="990" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >4601</text>
+<text x="1058" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >chrome --ozone-platform</text>
+<text x="1278" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#74A9CC" text-anchor="start" >flatpak:chrome</text>
+<text x="1576" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="end" >1.6%</text>
+<text x="1682" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="end" >840M</text>
+<text x="1856" y="432" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#8CCBA6" text-anchor="end" >█···</text>
+<line x1="978" y1="470" x2="1896" y2="470" stroke="#3A352F" stroke-width="1"/>
+<text x="990" y="488" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="700" fill="#EDA06E" text-anchor="start" >LISTENING PORTS (F6)  ·  /proc/net/tcp → pidfd</text>
+<text x="990" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="start" >5173</text>
+<text x="1050" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >tcp</text>
+<text x="1098" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >127.0.0.1</text>
+<text x="1210" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="start" >vite dev</text>
+<text x="1356" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9CC3AC" text-anchor="start" >grip:web</text>
+<text x="1856" y="514" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="end" >pid:6120</text>
+<text x="990" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="start" >8080</text>
+<text x="1050" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >tcp</text>
+<text x="1098" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#E0B04E" text-anchor="start" >0.0.0.0</text>
+<text x="1210" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="start" >alder-mock</text>
+<text x="1356" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9D89CE" text-anchor="start" >box:dev</text>
+<text x="1856" y="540" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="end" >pid:5904</text>
+<text x="990" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="start" >5432</text>
+<text x="1050" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >tcp</text>
+<text x="1098" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >127.0.0.1</text>
+<text x="1210" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#EFEBE3" text-anchor="start" >postgres</text>
+<text x="1356" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#9D89CE" text-anchor="start" >box:pg17</text>
+<text x="1856" y="566" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="end" >pid:4410</text>
+<rect x="966" y="1000" width="942" height="30" fill="#211F1C"/>
+<text x="982" y="1019" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#ADA79E" text-anchor="start" >j/k move · F5 tree · G groves · F6 ports · K pidfd signal · --jsonl · q quit</text>
+</g>
+<rect x="0" y="0" width="1920" height="1042" fill="#0A0908" opacity="0.34"/>
+<g id="desk-confirm-modal" filter="url(#modal-shadow)">
+<rect x="666" y="316" width="588" height="364" rx="14" fill="#262422" stroke="#E08A52" stroke-width="1.5"/>
+<circle cx="696" cy="344" r="12" fill="#3D2B20"/>
+<text x="696" y="349" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#E08A52" text-anchor="middle" >!</text>
+<text x="718" y="349" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="600" fill="#EFEBE3" text-anchor="start" >Human Permit Required  ·  desk confirm</text>
+<rect x="1126" y="332" width="112" height="24" rx="12" fill="#3D2B20" stroke="#7A4C2F" stroke-width="1"/>
+<text x="1182.0" y="347.85" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11" font-weight="600" fill="#EDA06E" text-anchor="middle" >SysPatch · DK-6</text>
+<line x1="666" y1="370" x2="1254" y2="370" stroke="#33302C" stroke-width="1"/>
+<rect x="686" y="384" width="548" height="34" rx="8" fill="#201E1C" stroke="#33302C" stroke-width="1"/>
+<text x="700" y="405" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >Requester:</text>
+<text x="772" y="405" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#EFEBE3" text-anchor="start" >haft</text>
+<text x="814" y="405" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="400" fill="#9D89CE" text-anchor="start" >pid 5841 · box:tally-rust · SO_PEERCRED verified</text>
+<rect x="686" y="430" width="548" height="122" rx="8" fill="#181715" stroke="#33302C" stroke-width="1"/>
+<text x="702" y="454" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >action</text>
+<text x="798" y="454" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="600" fill="#EDA06E" text-anchor="start" >display.apply</text>
+<text x="702" y="480" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >target_id</text>
+<text x="798" y="480" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#EFEBE3" text-anchor="start" >DP-1  (3840×2160 @ 120 Hz)</text>
+<text x="702" y="506" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >mutation</text>
+<text x="798" y="506" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="600" fill="#EFEBE3" text-anchor="start" >scale: 1.00× → 1.50×  (15000 bps)</text>
+<text x="702" y="532" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" font-weight="400" fill="#7B766E" text-anchor="start" >stamp</text>
+<text x="798" y="532" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12.5" font-weight="400" fill="#8CCBA6" text-anchor="start" >d9f3a18c44  ✓ matches live compositor state</text>
+<rect x="686" y="564" width="548" height="42" rx="8" fill="#332B1B" stroke="#6B5322" stroke-width="1"/>
+<text x="702" y="582" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#E8C272" text-anchor="start" >⏱ Dead-man's revert armed (Axiom A4 / DK-5):</text>
+<text x="702" y="598" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="400" fill="#ADA79E" text-anchor="start" >Automatically reverts DP-1 to 1.00× in 15 s unless you click Keep.</text>
+<path d="M666 624 H1254 V666 a14 14 0 0 1 -14 14 H680 a14 14 0 0 1 -14 -14 Z" fill="#1B1A18"/>
+<line x1="666" y1="624" x2="1254" y2="624" stroke="#33302C" stroke-width="1"/>
+<text x="688" y="656" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="400" fill="#7B766E" text-anchor="start" >Default focus: Cancel (fail-closed)</text>
+<rect x="974" y="635" width="120" height="34" rx="8" fill="#2C2A27" stroke="#E08A52" stroke-width="2"/>
+<text x="1034" y="656" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#EFEBE3" text-anchor="middle" >Cancel · Esc</text>
+<rect x="1106" y="635" width="130" height="34" rx="8" fill="#E08A52"/>
+<text x="1171" y="656" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="700" fill="#1F130B" text-anchor="middle" >Approve · Enter</text>
+</g>
+<g id="path-b-bar">
+<rect x="0" y="1042" width="1920" height="38" fill="#1B1A18"/>
+<line x1="0" y1="1042.5" x2="1920" y2="1042.5" stroke="#33302C" stroke-width="1"/>
+<rect x="8" y="1047" width="30" height="28" rx="7" fill="#292724"/>
+<g transform="translate(14,1052) scale(0.7500)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2.6C7.2 6.6 4.9 12.6 6.3 21" stroke="#F4EEDF" stroke-width="2.5"/>
+      <path d="M12 2.6c4.8 4 7.1 10 5.7 18.4" stroke="#F4EEDF" stroke-width="2.5"/>
+      <path d="M8.4 15.2c2.3-1.5 4.9-1.5 7.2 0" stroke="#E08A52" stroke-width="2.5"/>
+    </g>
+<rect x="44" y="1047" width="92" height="28" rx="7" fill="#292724" stroke="#33302C" stroke-width="1"/>
+<rect x="54" y="1055" width="5" height="5" rx="1" fill="#EFEBE3"/>
+<rect x="61" y="1055" width="5" height="5" rx="1" fill="#EFEBE3"/>
+<rect x="54" y="1062" width="5" height="5" rx="1" fill="#EFEBE3"/>
+<rect x="61" y="1062" width="5" height="5" rx="1" fill="#EFEBE3" opacity="0.55"/>
+<text x="74" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#EFEBE3" text-anchor="start" >Overview</text>
+<line x1="145" y1="1051" x2="145" y2="1071" stroke="#33302C" stroke-width="1"/>
+<rect x="154" y="1047" width="96" height="28" rx="7" fill="#292724"/>
+<text x="202.0" y="1065.2" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#ADA79E" text-anchor="middle" >1 gripsack</text>
+<rect x="256" y="1047" width="74" height="28" rx="7" fill="#3D2B20" stroke="#7A4C2F" stroke-width="1"/>
+<circle cx="268" cy="1061.0" r="3.5" fill="#E08A52"/>
+<text x="278" y="1065.2" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="start" >2 alder</text>
+<rect x="336" y="1047" width="68" height="28" rx="7" fill="#292724"/>
+<text x="370.0" y="1065.2" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#ADA79E" text-anchor="middle" >3 web</text>
+<rect x="410" y="1047" width="26" height="28" rx="7" fill="#292724"/>
+<text x="423" y="1065.5" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="15" font-weight="500" fill="#ADA79E" text-anchor="middle" >+</text>
+<rect x="744" y="1047" width="146" height="28" rx="7" fill="#2C2A27" stroke="#44403B" stroke-width="1"/>
+<rect x="753" y="1056" width="9" height="9" rx="2.5" fill="#E08A52" opacity="0.95"/>
+<text x="768" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#EFEBE3" text-anchor="start" >haft · box:tally</text>
+<rect x="768" y="1073" width="98" height="2.5" rx="1.2" fill="#E08A52"/>
+<rect x="896" y="1047" width="126" height="28" rx="7" fill="#292724" stroke="#33302C" stroke-width="1"/>
+<rect x="905" y="1056" width="9" height="9" rx="2.5" fill="#7B766E" opacity="0.65"/>
+<text x="920" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="400" fill="#ADA79E" text-anchor="start" >Collet gauge</text>
+<rect x="947" y="1073" width="24" height="2" rx="1" fill="#7B766E" opacity="0.6"/>
+<rect x="1034" y="1048" width="135" height="26" rx="13" fill="#2A2438" stroke="#9D89CE" stroke-width="1" stroke-opacity="0.55"/>
+<path d="M1049 1055 L1053 1057 V1061.5 C1053 1064.5 1049 1066.5 1049 1066.5 C1049 1066.5 1045 1064.5 1045 1061.5 V1057 Z" fill="none" stroke="#9D89CE" stroke-width="1.3"/>
+<text x="1058" y="1065" font-family="'JetBrains Mono', 'IBM Plex Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#9D89CE" text-anchor="start" >box:tally-rust</text>
+<rect x="1746" y="1047" width="166" height="28" rx="7" fill="#292724"/>
+<text x="1758" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="12" font-weight="500" fill="#EFEBE3" text-anchor="start" >17:13  ·  Thu 31 Dec</text>
+<circle cx="1896" cy="1061.0" r="9" fill="#E08A52"/>
+<text x="1896" y="1065.0" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" fill="#1F130B" text-anchor="middle" >1</text>
+<rect x="1560" y="1047" width="178" height="28" rx="7" fill="#292724"/>
+<path d="M1572 1058.5 H1575 L1578.5 1055.5 V1066.5 L1575 1063.5 H1572 Z" fill="#ADA79E"/>
+<path d="M1581 1057.5 A5 5 0 0 1 1581 1064.5" fill="none" stroke="#ADA79E" stroke-width="1.3" stroke-linecap="round"/>
+<text x="1587" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="500" fill="#ADA79E" text-anchor="start" >68%</text>
+<path d="M1622.5 1060.0 A8 8 0 0 1 1633.5 1060.0" fill="none" stroke="#ADA79E" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M1624.8 1062.6 A4.6 4.6 0 0 1 1631.2 1062.6" fill="none" stroke="#ADA79E" stroke-width="1.3" stroke-linecap="round"/>
+<circle cx="1628" cy="1065.5" r="1.2" fill="#ADA79E"/>
+<text x="1638" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="500" fill="#ADA79E" text-anchor="start" >Wi-Fi</text>
+<rect x="1680" y="1056.5" width="16" height="9" rx="2" fill="none" stroke="#ADA79E" stroke-width="1.2"/>
+<rect x="1682" y="1058.5" width="10" height="5" rx="1" fill="#6DB58C"/>
+<rect x="1696.5" y="1059.0" width="1.8" height="4" rx="0.8" fill="#ADA79E"/>
+<text x="1703" y="1065" font-family="Inter, 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="500" fill="#EFEBE3" text-anchor="start" >84%</text>
+</g>
+</svg>

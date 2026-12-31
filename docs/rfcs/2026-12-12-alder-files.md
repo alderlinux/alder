@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-alder-files"
 title: "Alder Files: calm, and it knows what a developer's folders are"
-status: accepted
-implementation: in-progress
+status: superseded
+implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-31
 issue: https://github.com/alderlinux/alder/issues/298
 milestone: "Apps: Files"
 supersedes: []
-superseded_by: []
+superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
 blocked_on: []
 ---
 
