@@ -8,6 +8,8 @@
 | [Engineering](engineering.md) | Tiers, layers, the crate map, nominal types and the checks that run in CI. |
 | [Shared capabilities](shared-capabilities.md) | Every job two or more apps need, and the one stack (model, port, adapter, view, widget, command) that does it. |
 | [Verification](verification.md) | The claims: what is proved, modelled, tested or not run, and what proofs do not reach. |
+| [World inventory](world-inventory.md) | Draft. What exists, who can change it, every shipped verb and refusing state, with citations. Evidence only. |
+| [World charter](world-charter.md) | Draft, not signed. The three objectives put to the owner, and the decisions that make each precise. |
 | [Design parity](design-parity.md) | How the mockups bind what ships, and how drift is caught. |
 | [Polish programme](rfcs/2026-12-10-polish-programme.md) | Reference hardware, the text lab, budgets for latency and motion, and the seams. |
 | [Landscape, December 2026](landscape.md) | The state of KWin, GTK as a shell toolkit, Distrobox and Podman, COSMIC, bootc and Fedora Atomic, with sources. |
