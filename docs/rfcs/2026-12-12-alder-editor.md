@@ -15,7 +15,7 @@ blocked_on: []
 
 # RFC: Alder Editor: the everyday editor, where no edit is lost
 
-**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Editor is cut and GNOME Text Editor takes its place, with the style scheme Alder generates ([#1571](https://github.com/alderlinux/alder/issues/1571)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Editor is cut and GNOME Text Editor takes its place, with the style scheme Alder generates ([#1571](https://github.com/alderlinux/alder/issues/1571)). The code is parked, not deleted: it moves with its history, mockups and parity points to a separate repository, and is looked at again after the first native install. The text below is the design it is held to if it returns; `implementation` stays `partial` until that issue moves the code.
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The scaffold is on `main` ([#379](https://github.com/alderlinux/alder/issues/379)) and the M1 issues are being built; nothing has run on a real desk yet.
 

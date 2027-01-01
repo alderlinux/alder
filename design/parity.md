@@ -7,7 +7,7 @@ There are two kinds of point:
 - **Points under an image.** [milestones.md](milestones.md) lists them beneath each image. They are the contract for that image.
 - **Points that hold everywhere**, below. They are checked at every parity review.
 
-Milestones: **P0** Phase 0, **M1**, **M2**, **1.0**. These and the `Apps: ...` names in the last column are the design's stages and the work queues as they were named before 1 January 2027, when the GitHub milestones were rebuilt ([the old map](https://github.com/alderlinux/alder/issues/1569), [the new order](https://github.com/alderlinux/alder/issues/1579)). Points for Alder Editor and Alder Monitor are owed by nobody since the [settled direction](../docs/rfcs/2027-01-01-settled-direction.md) cut those apps, and the points for Alder Files are frozen with it; the rows stay until the cut issues retire them.
+Milestones: **P0** Phase 0, **M1**, **M2**, **1.0**. These and the `Apps: ...` names in the last column are the design's stages and the work queues as they were named before 1 January 2027, when the GitHub milestones were rebuilt ([the old map](https://github.com/alderlinux/alder/issues/1569), [the new order](https://github.com/alderlinux/alder/issues/1579)). Points for Alder Editor and Alder Monitor are owed by nobody since the [settled direction](../docs/rfcs/2027-01-01-settled-direction.md) cut those apps, and the points for Alder Files are frozen with it; the rows stay until the cut issues move them, with the apps, to the parked repository.
 
 ## Points under an image
 

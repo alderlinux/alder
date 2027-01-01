@@ -15,7 +15,7 @@ blocked_on: []
 
 # RFC: Alder Monitor: a grove is never a black box
 
-**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Monitor is cut, with the admin helper only it used, and a borrowed system monitor takes its place ([#1573](https://github.com/alderlinux/alder/issues/1573)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Monitor is cut, with the admin helper only it used, and a borrowed system monitor takes its place ([#1573](https://github.com/alderlinux/alder/issues/1573)). The code is parked, not deleted: it moves with its history, mockups and parity points to a separate repository, and is looked at again after the first native install. The owner rates this app's design well above the borrowed monitor's; it is the likeliest to return, which is an inference and not a decision. The text below is the design it is held to if it returns; `implementation` stays `partial` until that issue moves the code.
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)).
 
