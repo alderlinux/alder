@@ -214,6 +214,25 @@ is large; prefer `-p <crate>` while iterating.
   parity points into its acceptance criteria. Label it `design-parity`.
 - No structural theming of third-party widgets: it breaks apps.
 
+## The project flow
+
+Alder follows the flow of the tauten repository, from "why build it" to
+checked code and back. The method and its skills live there, under `skills/`:
+`project-flow`, `world-charter`, `objective-check`, `rust-architecture` and
+`second-opinion` (on `main`; not in a release yet). `skills/project-flow` says
+which step a piece of work is at: read it before new work.
+
+- **Brief:** none of its own. Standing in: the
+  [settled direction RFC](docs/rfcs/2027-01-01-settled-direction.md) (accepted)
+  and [one machine first](docs/rfcs/2026-12-22-one-machine-first.md) (a draft).
+- **Inventory:** [docs/world-inventory.md](docs/world-inventory.md), read at
+  `4d985af0`.
+- **Charter:** [docs/world-charter.md](docs/world-charter.md). Draft, awaiting
+  the owner.
+- An agent never records a proposal as the owner's answer.
+- An agent never accepts an RFC.
+- An agent never removes a feature on its own.
+
 ## Work, issues and RFCs
 
 - All work is a GitHub issue in a milestone, Groves' included. A commit that does it names the
