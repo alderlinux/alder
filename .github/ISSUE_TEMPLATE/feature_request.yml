@@ -4,7 +4,7 @@ labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: "For a vulnerability, use [private reporting](https://github.com/alderlinux/alder/blob/main/SECURITY.md), not this form. Alder's scope is deliberately small: read [what Alder builds and what it reuses](https://github.com/alderlinux/alder/blob/main/docs/architecture.md) first."
+      value: "For a fault, use a [bug report](https://github.com/alderlinux/alder/issues/new?template=bug_report.yml), not this form. Alder's scope is deliberately small: read [what Alder builds and what it reuses](https://github.com/alderlinux/alder/blob/main/docs/architecture.md) first."
   - type: textarea
     id: problem
     attributes:

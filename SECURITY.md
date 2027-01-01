@@ -7,14 +7,15 @@ follows the `testing` channel; only the newest `testing` image receives fixes,
 and nothing here should be relied on to protect a real machine yet. From the
 first public beta, the latest image on the `stable` channel will receive fixes.
 
-## Reporting a vulnerability
+## Reporting a fault
 
-Report privately through GitHub's
-[security advisory form](https://github.com/alderlinux/alder/security/advisories/new).
-Please do not open a public issue.
+This is a personal project with one maintainer and user. Report any fault,
+including one that breaks a stated guarantee, as an ordinary
+[issue](https://github.com/alderlinux/alder/issues/new/choose).
 
-Include the image version or the source commit, the steps to reproduce, and
-what an attacker gains. You will get an acknowledgement within a week.
+Include the image version or the source commit, the steps and input that
+trigger it, and what you expected. Never
+paste a real secret into an issue; use an invented value.
 
 ## Scope
 

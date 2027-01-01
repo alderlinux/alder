@@ -4,7 +4,7 @@ The owner decides Alder's scope, accepts or declines work, sets milestones and d
 
 ## Triage
 
-A [GitHub issue](https://github.com/alderlinux/alder/issues) tracks a problem, the agreed outcome and the work left to do. Open one before substantial work; for exceptions and private security reporting, see [Contributing](CONTRIBUTING.md).
+A [GitHub issue](https://github.com/alderlinux/alder/issues) tracks a problem, the agreed outcome and the work left to do. Open one before substantial work; for exceptions and how to report a fault, see [Contributing](CONTRIBUTING.md).
 
 | Label | How to use it |
 | --- | --- |

@@ -17,7 +17,7 @@ Written by:     an agent, from a survey of the same commit; about thirty rows we
 
 **Left out.** Terminal and the text and file machinery under it; the kit, icons and theming detail; Groves beyond its lifecycle and command line; networking, printing, sharing and GPU support; the installer's internals and release tooling; KWin's own shortcuts.
 
-**Held back.** Two readings that touch the update path and the lock path are not written here. They were not run, and [CONTRIBUTING](../CONTRIBUTING.md) keeps security details out of public issues and pull requests. They go by the route in [SECURITY](../SECURITY.md).
+**Held back.** Two readings that touch the update path and the lock path are not written here. They were not run. Faults are reported as ordinary issues ([CONTRIBUTING](../CONTRIBUTING.md)).
 
 **Marks.** `[read]`: read in the code at the commit above. `[doc]`: a document or an issue says so. `[inferred]`: concluded from the two. A cited test exists; it was not seen to pass.
 

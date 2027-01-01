@@ -4,7 +4,7 @@ labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: "Suspected vulnerability? Stop here and follow [SECURITY.md](https://github.com/alderlinux/alder/blob/main/SECURITY.md) instead. Alder is pre-alpha: no image has been released yet, so most reports today are about the source, the image recipe or the documents."
+      value: "Report any fault here, including one that breaks a stated guarantee, with the input that triggers it. Never paste a real secret; use an invented value. Alder is pre-alpha: no image has been released yet, so most reports today are about the source, the image recipe or the documents."
   - type: textarea
     id: actual
     attributes:
