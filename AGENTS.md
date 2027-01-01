@@ -227,8 +227,8 @@ which step a piece of work is at: read it before new work.
   and [one machine first](docs/rfcs/2026-12-22-one-machine-first.md) (a draft).
 - **Inventory:** [docs/world-inventory.md](docs/world-inventory.md), read at
   `4d985af0`.
-- **Charter:** [docs/world-charter.md](docs/world-charter.md). Draft, awaiting
-  the owner.
+- **Charter:** [docs/world-charter.md](docs/world-charter.md). Accepted by
+  the owner on 1 January 2027, as proposed.
 - An agent never records a proposal as the owner's answer.
 - An agent never accepts an RFC.
 - An agent never removes a feature on its own.
