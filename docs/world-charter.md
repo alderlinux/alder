@@ -1,7 +1,8 @@
 # World charter: Alder
 
 ```
-Status:    draft. Sections 2 and 3 are provisional on D1
+Status:    accepted by the owner on 1 January 2027, as proposed (section 6).
+           Sections 2 and 3 are provisional on D1
 Brief:     none of its own. Standing in: rfcs/2027-01-01-settled-direction.md
            (accepted) and rfcs/2026-12-22-one-machine-first.md (still a draft)
            Left open by both: numbered tasks, what would cancel the work, effort before
@@ -63,7 +64,7 @@ As4. The disk keeps what was synced.
 Statement: Whatever the network, the registry or a program without root does, the update service never makes the machine start an image whose digest it did not verify, and a trial image that fails gives way to the previous one.  
 Protects: "updates and a way back when one breaks" (one machine first, M1).  
 Parameter: D2, D3.  
-Status: proposed  
+Status: proposed (in force as proposed, provisional)  
 Evidence today: decision property-tested over a fake; VM example tests; none for a failed trial. Inventory G, Safety.  
 Check to write: an invariant with the registry's moves between any two steps of an update (method 4; TLA+, then a test on the service).
 
@@ -72,7 +73,7 @@ Check to write: an invariant with the registry's moves between any two steps of 
 Statement: Whatever another program of the same user does, a locked session shows none of its content and accepts no input until the person authenticates, and a lock request is never lost.  
 Protects: the lock screen, one of three conditions of the M1 gate (settled direction).  
 Parameter: D4.  
-Status: proposed  
+Status: proposed (in force as proposed, provisional)  
 Evidence today: one VM drill locks and unlocks; screenshots while locked are property-tested; none with another program acting. Inventory G, Safety.  
 Check to write: a small model where the other program may step between request, lock and unlock; counterexamples replayed in a VM (method 4, interleaving).
 
@@ -81,7 +82,7 @@ Check to write: a small model where the other program may step between request, 
 Statement: From every refusing or degraded state of updates, sign-in, displays and settings, shipped steps on this one machine lead back to a working session in which the refused operation can run again.  
 Protects: the goal itself, one machine installed and lived in (both documents).  
 Parameter: D5, D6.  
-Status: proposed  
+Status: proposed (in force as proposed, provisional)  
 Evidence today: VM example test for the boot menu; none for other states. Inventory G, Controllability.  
 Check to write: in each listed state some step is enabled and brings the way back nearer (method 4, enabled and decreasing; Alloy, then a drill).
 
@@ -143,6 +144,17 @@ Earlier claims, not evidence: `models/relational/` (the withdrawn direction), in
 
 | id | Answer | The owner's words | Date | Where said |
 |---|---|---|---|---|
+| 3b | not struck | the quotation below | 1 January 2027 | in the working session |
+
+Accepted by the owner on 1 January 2027, as proposed. The owner's words:
+
+> "for the charters mark them as accepted please and if I find anything missing while going through them I'll come back here to brainstorm"
+
+Every option marked as proposed is in force. The owner may reopen any row. A change to an accepted charter is an amendment proposed to the owner, never made by an agent.
+
+**Contested rows, left for the owner: D1, D2, D3, D4, D5 and D6.** A general acceptance does not answer a contested row; only the owner's answer by row id does. Until then each stays open, its proposed option is in force provisionally under the general acceptance, and a check written on it is marked `provisional`. One message can answer them all.
+
+The deferred rows (3c) stay deferred until their deciding events.
 
 ## 7. Amendment log
 
