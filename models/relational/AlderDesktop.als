@@ -1,4 +1,12 @@
 /*
+ * WITHDRAWN DIRECTION. This file models the desk proposed on 31 December 2026 (niri, `alder-desk`),
+ * which Alder is not building. Its checks are not evidence about Alder as it is being built, and some
+ * of them only restate the model. Do not cite it for a decision. See
+ * docs/rfcs/2027-01-01-settled-direction.md and https://github.com/alderlinux/alder/issues/1578.
+ * Neither CI nor `cargo xtask gate` runs it.
+ */
+
+/*
  * Spec: docs/rfcs/2026-12-31-world-model-and-desktop-completeness-basis.md,
  *       docs/rfcs/2026-12-31-niri-compositor-and-desk-control-plane.md,
  *       docs/rfcs/2026-12-31-ownership-ladder-and-app-decommissioning.md
@@ -7,7 +15,7 @@
  * Executable Alloy 6.2.0 Relational & Electrum Temporal Adversary Model for AlderLinux (M_alder).
  *
  * Headless verification command (must exit 0):
- *   env -u DISPLAY -u WAYLAND_DISPLAY /home/tarek/.local/bin/alloy exec -f -o /tmp/alloy-alder models/relational/AlderDesktop.als
+ *   env -u DISPLAY -u WAYLAND_DISPLAY alloy exec -f -o target/alloy-alder models/relational/AlderDesktop.als
  *
  * Calibration & non-tautology audit runner (must exit 0):
  *   python3 models/relational/calibrate.py

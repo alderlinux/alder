@@ -33,3 +33,7 @@ java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -config models/update-rollbac
 ```
 
 Note: TLA+ module names use underscores (`backup_exchange`, `fileops_save_stage`, `fileops_rename_many`, `update_rollback`) because hyphens are subtraction in TLA+; TLC accepts the file path directly or via `-deadlock` if needed.
+
+## `relational/`: withdrawn
+
+`relational/AlderDesktop.als` and its `calibrate.py` are an Alloy model of a desk that Alder is not building: the plan of 31 December 2026, withdrawn by the [settled direction](../docs/rfcs/2027-01-01-settled-direction.md). Its checks are not evidence about Alder. The model that replaces it is [#1578](https://github.com/alderlinux/alder/issues/1578).

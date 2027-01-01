@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Soundness & single-guard mutant calibration runner for AlderDesktop.als.
 
+WITHDRAWN DIRECTION: the model describes the desk proposed on 31 December 2026, which Alder is not
+building. Passing here is not evidence about Alder as it is being built, and the mutants below were
+picked by hand. See docs/rfcs/2027-01-01-settled-direction.md and
+https://github.com/alderlinux/alder/issues/1578. Uses $ALLOY_BIN, or `alloy` on PATH.
+
 Verifies the Two Non-Negotiable Alloy Soundness Laws live with Alloy 6.2.0:
   1. Base model passes (`HappyPath_*` SAT, all 7 `check` assertions UNSAT).
   2. Non-Tautology probes (`m00_no_transitions` keeping `init`, and `m01_no_init_no_transitions`):
@@ -15,11 +20,14 @@ import concurrent.futures as cf
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
-ALLOY = pathlib.Path(os.environ.get("ALLOY_BIN", "/home/tarek/.local/bin/alloy"))
+ALLOY = shutil.which(os.environ.get("ALLOY_BIN", "alloy"))
+if not ALLOY:
+    sys.exit("calibrate: no Alloy: set $ALLOY_BIN or put `alloy` on PATH")
 MODEL = pathlib.Path(__file__).resolve().parent / "AlderDesktop.als"
 
 ASSERTIONS = [
