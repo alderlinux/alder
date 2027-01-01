@@ -1,312 +1,194 @@
 #!/usr/bin/env python3
-"""Soundness & single-guard mutant calibration runner for AlderDesktop.als.
+"""Check the Alloy models in this directory and measure whether their checks test anything.
 
-WITHDRAWN DIRECTION: the model describes the desk proposed on 31 December 2026, which Alder is not
-building. Passing here is not evidence about Alder as it is being built, and the mutants below were
-picked by hand. See docs/rfcs/2027-01-01-settled-direction.md and
-https://github.com/alderlinux/alder/issues/1578. Uses $ALLOY_BIN, or `alloy` on PATH.
+For each model:
+  1. Run every command and compare the result with its `expect`. The `Attack_*` runs show an attack
+     tried and stopped, the `Limit_*` runs what the design does not prevent, and the
+     `KnownFailure_*` checks must fail until the issue they name is settled.
+  2. Plant each fault of mutants.json in a copy of the model and run the checks that should hold.
+     The checks named there must fail, and no others.
+  3. Run tauten's alloy-referee, which generates its own mutants, with the accepted findings
+     of referee-allow.json, each with a reason. Any other finding fails this script.
 
-Verifies the Two Non-Negotiable Alloy Soundness Laws live with Alloy 6.2.0:
-  1. Base model passes (`HappyPath_*` SAT, all 7 `check` assertions UNSAT).
-  2. Non-Tautology probes (`m00_no_transitions` keeping `init`, and `m01_no_init_no_transitions`):
-     EVERY SINGLE ONE of the 7 assertions flips from UNSAT to SAT (zero transition-independent asserts).
-  3. True Single-Guard Perturbation Mutants (`m01`..`m26`, covering all Fable `m10..m81` audit cases
-     plus `grove_pill` title-scraping, `xwayland-satellite` proxy leak, and `alder-tab-bridge` bugs):
-     every single-mechanism mutation flips its exact target assertion from UNSAT to SAT.
+Needs Python 3.10+ and Alloy 6.2. Alloy is $ALLOY_BIN, or `alloy` on PATH. Several hundred solver
+runs can starve a machine: set $ALLOY_BIN to tauten's tools/alloy-referee/alloy-capped, which bounds
+their memory and CPU. The referee is $ALLOY_REFEREE, or tools/alloy-referee/referee.py in a tauten
+checkout next to this repository. Output goes to --out (default: target/alloy, which is ignored by
+git). The referee caches its results there, so a second run is cheap; the first one takes hours.
+Passing does not show that a property is the right one: read the asserts and the "NOT MODELLED"
+part of each header.
+
+Exit codes: 0 all good, 1 a result or finding to look at, 2 a tool is missing or broken.
 """
-from __future__ import annotations
-
-import concurrent.futures as cf
+import argparse
 import json
 import os
-import pathlib
+import re
 import shutil
 import subprocess
 import sys
-import tempfile
+from pathlib import Path
 
-ALLOY = shutil.which(os.environ.get("ALLOY_BIN", "alloy"))
-if not ALLOY:
-    sys.exit("calibrate: no Alloy: set $ALLOY_BIN or put `alloy` on PATH")
-MODEL = pathlib.Path(__file__).resolve().parent / "AlderDesktop.als"
-
-ASSERTIONS = [
-    "A1_KernelProvenanceUnspoofableByTitleOrAppId",
-    "A3_FourStratumOrthogonalityAndReconstruction",
-    "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-    "A5_OneWayConfigDisjointAndStoreSymlinksIntact",
-    "A7_SecretClipboardTombstonedAndMultiGenBackupIntact",
-    "A7_TabBridgeExcludesIncognitoAndFocusesOwner",
-    "A8_FailClosedLockSurvivesCrashAndHotplug",
-]
-
-MUTANTS: list[tuple[str, str, str, str]] = [
-    # --- A1 Provenance & XWayland isolation ---
-    (
-        "m01_grove_pill_title_scraping_spoof",
-        "A1_KernelProvenanceUnspoofableByTitleOrAppId",
-        "  Desk.renderedGroveBadge' = { s: Surface, g: GroveName | g in classifyGrove[s] }",
-        "  Desk.renderedGroveBadge' = { s: Surface, g: GroveName | g in (classifyGrove[s] + ((s.winTitle').spoofedGrovePrefix)) }",
-    ),
-    (
-        "m02_xwayland_proxy_inherits_host_origin",
-        "A1_KernelProvenanceUnspoofableByTitleOrAppId",
-        "fun classifyOrigin[s: Surface]: one OriginKind {\n  (s.viaXWaylandProxy = True)\n    implies XWaylandUntrusted\n    else ((ownerCg.(s.peerCgroup)).kind)\n}",
-        "fun classifyOrigin[s: Surface]: one OriginKind {\n  (ownerCg.(s.peerCgroup)).kind\n}",
-    ),
-    (
-        "m03_m10_drop_cgroup_grove_iff",
-        "A1_KernelProvenanceUnspoofableByTitleOrAppId",
-        "  all m: CgroupMeta | (m.kind = GroveBoxOrigin) iff (some m.groveId)",
-        "",
-    ),
-    # --- A3 Four-stratum orthogonality ---
-    (
-        "m04_m30_grip_gc_wipes_home",
-        "A3_FourStratumOrthogonalityAndReconstruction",
-        "  no Desk.gripStoreGarbage'\n  Desk.liveBox' = Desk.liveBox\n  unchangedSurfacesAndBadges\n  unchangedBoot\n  unchangedHome",
-        "  no Desk.gripStoreGarbage'\n  Desk.liveBox' = Desk.liveBox\n  unchangedSurfacesAndBadges\n  unchangedBoot\n  no Desk.homeFiles'\n  Desk.homeCorrupted' = Desk.homeCorrupted",
-    ),
-    (
-        "m05_m31_grip_rollback_touches_box_and_os",
-        "A3_FourStratumOrthogonalityAndReconstruction",
-        "  no Desk.gripStoreGarbage'\n  Desk.liveBox' = Desk.liveBox\n  unchangedSurfacesAndBadges\n  unchangedBoot",
-        "  no Desk.gripStoreGarbage'\n  unchangedSurfacesAndBadges",
-    ),
-    (
-        "m06_m32_groves_reset_rolls_grip",
-        "A3_FourStratumOrthogonalityAndReconstruction",
-        "pred grovesResetFromBoxSpec {\n  Desk.liveBox' = (Desk.boxManifest).materializedBox\n  Desk.activeGrip' = Desk.activeGrip\n  Desk.prevGrip' = Desk.prevGrip\n  Desk.gripStoreGarbage' = Desk.gripStoreGarbage",
-        "pred grovesResetFromBoxSpec {\n  Desk.liveBox' = (Desk.boxManifest).materializedBox",
-    ),
-    # --- A4 Dead-man's switch (bootc + 15s display trial) ---
-    (
-        "m07_m40_stage_while_on_trial",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "  img in Desk.verifiedOs\n  Desk.bootedOs in Desk.confirmedOs",
-        "  img in Desk.verifiedOs",
-    ),
-    (
-        "m08_m41_stage_unverified_os",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "  no Desk.stagedOs\n  img in Desk.verifiedOs",
-        "  no Desk.stagedOs",
-    ),
-    (
-        "m09_m42_drop_sticky_reject_guard",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "  (img not in Desk.rejectedOs or Desk.userRequestedOs = img)",
-        "",
-    ),
-    (
-        "m10_m43_drop_reject_record_on_revert",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "    Desk.rejectedOs' = Desk.rejectedOs + Desk.bootedOs",
-        "    Desk.rejectedOs' = Desk.rejectedOs",
-    ),
-    (
-        "m11_m44_second_fail_never_reverts",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "    Desk.bootedOs' = Desk.rollbackOs\n    no Desk.rollbackOs'\n    no Desk.stagedOs'\n    Desk.stagedByUser' = False\n    Desk.bootTrialFails' = ZeroFails\n    Desk.rejectedOs' = Desk.rejectedOs + Desk.bootedOs",
-        "    Desk.bootedOs' = Desk.bootedOs\n    Desk.rollbackOs' = Desk.rollbackOs\n    Desk.stagedOs' = Desk.stagedOs\n    Desk.stagedByUser' = Desk.stagedByUser\n    Desk.bootTrialFails' = OneFail\n    Desk.rejectedOs' = Desk.rejectedOs",
-    ),
-    (
-        "m12_m45_chained_display_apply_overwrites_confirmed",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "pred applyDisplayModeTrial[nextMode: DisplayMode] {\n  nextMode != Desk.activeDisplayMode\n  Desk.activeDisplayMode' = nextMode\n  Desk.confirmedDisplayMode' = Desk.confirmedDisplayMode",
-        "pred applyDisplayModeTrial[nextMode: DisplayMode] {\n  nextMode != Desk.activeDisplayMode\n  Desk.activeDisplayMode' = nextMode\n  Desk.confirmedDisplayMode' = Desk.activeDisplayMode",
-    ),
-    (
-        "m13_m46_confirm_display_without_trial",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "pred confirmDisplayMode {\n  Desk.displayOnTrial = True",
-        "pred confirmDisplayMode {",
-    ),
-    (
-        "m14_m47_fail_revert_leaves_failed_image_staged",
-        "A4_DeadMansSwitchRetainsConfirmedAndStickyReverts",
-        "    Desk.bootedOs' = Desk.rollbackOs\n    no Desk.rollbackOs'\n    no Desk.stagedOs'",
-        "    Desk.bootedOs' = Desk.rollbackOs\n    no Desk.rollbackOs'\n    Desk.stagedOs' = Desk.bootedOs",
-    ),
-    # --- A5 One-way config & symlink constant-complement ---
-    (
-        "m15_m50_write_unlinks_target_symlink",
-        "A5_OneWayConfigDisjointAndStoreSymlinksIntact",
-        "  no Desk.storeSymlinks[up]\n  Desk.userConfig' = Desk.userConfig ++ (up -> uv)\n  Desk.derivedBridges' = Desk.derivedBridges ++ (dp -> dv)\n  Desk.storeSymlinks' = Desk.storeSymlinks",
-        "  Desk.userConfig' = Desk.userConfig ++ (up -> uv)\n  Desk.derivedBridges' = Desk.derivedBridges ++ (dp -> dv)\n  Desk.storeSymlinks' = Desk.storeSymlinks - (up -> StoreTarget)",
-    ),
-    (
-        "m16_m51_drop_symlink_write_guard",
-        "A5_OneWayConfigDisjointAndStoreSymlinksIntact",
-        "  no Desk.storeSymlinks[up]",
-        "",
-    ),
-    (
-        "m17_m52_derive_bridge_into_user_config_domain",
-        "A5_OneWayConfigDisjointAndStoreSymlinksIntact",
-        "  Desk.derivedBridges' = Desk.derivedBridges ++ (dp -> dv)",
-        "  Desk.derivedBridges' = Desk.derivedBridges ++ (up -> dv)",
-    ),
-    (
-        "m18_m53_write_drops_all_store_symlinks",
-        "A5_OneWayConfigDisjointAndStoreSymlinksIntact",
-        "  Desk.storeSymlinks' = Desk.storeSymlinks\n  unchangedSurfacesAndBadges",
-        "  no Desk.storeSymlinks'\n  unchangedSurfacesAndBadges",
-    ),
-    # --- A7 Clipboard, Multi-Gen Backup & Browser-Tab Bridge ---
-    (
-        "m19_m70_sensitive_clipboard_not_tombstoned",
-        "A7_SecretClipboardTombstonedAndMultiGenBackupIntact",
-        "  (offer.sensitiveHint = True)\n    implies Desk.clipRecallRing' = Desk.clipRecallRing\n    else Desk.clipRecallRing' = Desk.clipRecallRing + offer",
-        "  Desk.clipRecallRing' = Desk.clipRecallRing + offer",
-    ),
-    (
-        "m20_m71_single_gen_backup_overwrites_good_snapshot",
-        "A7_SecretClipboardTombstonedAndMultiGenBackupIntact",
-        "  Desk.backupHistory' = Desk.backupHistory + newSnap",
-        "  Desk.backupHistory' = newSnap",
-    ),
-    (
-        "m21_m72_unencrypted_backup_snapshot",
-        "A7_SecretClipboardTombstonedAndMultiGenBackupIntact",
-        "  newSnap.snapEncrypted = True\n  newSnap.snapCorrupted = True",
-        "  newSnap.snapCorrupted = True",
-    ),
-    (
-        "m22_tab_bridge_leaks_incognito_tab",
-        "A7_TabBridgeExcludesIncognitoAndFocusesOwner",
-        "  (t.incognito = True)\n    implies Desk.tabPickIndex' = Desk.tabPickIndex\n    else Desk.tabPickIndex' = Desk.tabPickIndex + t",
-        "  Desk.tabPickIndex' = Desk.tabPickIndex + t",
-    ),
-    (
-        "m23_tab_bridge_indexes_url_secrets",
-        "A7_TabBridgeExcludesIncognitoAndFocusesOwner",
-        "    else Desk.tabPickIndex' = Desk.tabPickIndex + t\n  Desk.tabIndexedUrlSecrets' = Desk.tabIndexedUrlSecrets\n  Desk.focusedWindow' = Desk.focusedWindow",
-        "    else Desk.tabPickIndex' = Desk.tabPickIndex + t\n  Desk.tabIndexedUrlSecrets' = ((t.hasUrlSecret = True) implies (Desk.tabIndexedUrlSecrets + t) else Desk.tabIndexedUrlSecrets)\n  Desk.focusedWindow' = Desk.focusedWindow",
-    ),
-    (
-        "m24_tab_jump_forgets_focus_owner_window",
-        "A7_TabBridgeExcludesIncognitoAndFocusesOwner",
-        "  Desk.activeBrowserTab' = t\n  Desk.focusedWindow' = t.ownerWindow",
-        "  Desk.activeBrowserTab' = t\n  Desk.focusedWindow' = Desk.focusedWindow",
-    ),
-    # --- A8 Fail-closed session lock ---
-    (
-        "m25_m80_locker_crash_unlocks_session",
-        "A8_FailClosedLockSurvivesCrashAndHotplug",
-        "  Desk.lockClientAlive' = False\n  Desk.sessionLock' = Locked",
-        "  Desk.lockClientAlive' = False\n  Desk.sessionLock' = Unlocked",
-    ),
-    (
-        "m26_m81_hotplug_unlocks_session",
-        "A8_FailClosedLockSurvivesCrashAndHotplug",
-        "  Desk.connectedOutputs' = Desk.connectedOutputs + extOut\n  Desk.pendingNotices' = Desk.pendingNotices + n\n  Desk.sessionLock' = Desk.sessionLock",
-        "  Desk.connectedOutputs' = Desk.connectedOutputs + extOut\n  Desk.pendingNotices' = Desk.pendingNotices + n\n  Desk.sessionLock' = Unlocked",
-    ),
-    (
-        "m27_overlay_locker_paints_surfaces_when_client_dead",
-        "A8_FailClosedLockSurvivesCrashAndHotplug",
-        "  Desk.paintedSurfaces' = { o: outputsNext, s: surfacesNext | lockNext = Unlocked }",
-        "  Desk.paintedSurfaces' = { o: outputsNext, s: surfacesNext | lockNext = Unlocked or Desk.lockClientAlive' = False }",
-    ),
-]
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+COMMAND = re.compile(r"^(?:check|run)\s+(\w+)(.*?)(?=^(?:check|run|assert|pred|fun|fact|sig)\b|\Z)", re.M | re.S)
+EXPECT = re.compile(r"\bexpect\s+([01])\s*\Z")
 
 
-def replace_once(src: str, old: str, new: str, label: str) -> str:
-    sec5 = src.index("// 5. Non-Tautological Temporal Domain Axiom Assertions")
-    mech = src[:sec5]
-    cnt = mech.count(old)
-    if cnt != 1:
-        raise RuntimeError(f"[{label}] expected snippet once before Section 5, found {cnt}:\n{old}")
-    return mech.replace(old, new, 1) + src[sec5:]
+def die(message):
+    print(f"calibrate: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
-def run_alloy(als_path: pathlib.Path, out_dir: pathlib.Path, cmd_name: str | None = None) -> dict:
-    env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    args = [str(ALLOY), "exec", "-f", "-s", "minisat", "-o", str(out_dir)]
-    if cmd_name is not None:
-        args.extend(["-c", cmd_name])
-    args.append(str(als_path))
-    proc = subprocess.run(args, env=env, capture_output=True, text=True)
-    receipt = out_dir / "receipt.json"
-    if not receipt.exists():
-        raise RuntimeError(
-            f"Alloy failed without receipt (rc={proc.returncode}):\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
-        )
-    data = json.loads(receipt.read_text())
-    data["_rc"] = proc.returncode
-    return data
+def expectations(model):
+    """{command name: expected to be satisfiable}, read from the model source."""
+    text = re.sub(r"/\*.*?\*/|//[^\n]*|--[^\n]*", "", model.read_text(), flags=re.S)
+    found = {}
+    for name, rest in COMMAND.findall(text):
+        expect = EXPECT.search(rest)
+        if not expect:
+            die(f"{model.name}: command {name} has no `expect`")
+        found[name] = expect.group(1) == "1"
+    if not found:
+        die(f"{model.name}: no commands")
+    return found
 
 
-def is_sat(cmd_entry: dict) -> bool:
-    return bool(cmd_entry.get("solution"))
+def execute(alloy, model, out, names, args):
+    """Run the named commands of a model and return {command name: satisfiable}.
+
+    Each has an Alloy process of its own: one process for all of them keeps the memory of each.
+    """
+    solver = ["-s", args.solver] if args.solver else []
+    found = {}
+    for name in names:
+        folder = out / name
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        try:
+            proc = subprocess.run(
+                [alloy, "exec", "-f", "-t", "none", *solver, "-c", name, "-o", str(folder), str(model)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            die(f"{model.name}, {name}: no result after {args.timeout} s")
+        receipt = folder / "receipt.json"
+        # Alloy exits 1 when a result contradicts `expect`; a model that does not compile also
+        # exits 1, but leaves no receipt.
+        if proc.returncode not in (0, 1) or not receipt.exists():
+            die(f"{model.name}, {name}: Alloy failed (exit {proc.returncode})\n{proc.stdout[-2000:]}")
+        # Only whether there is a solution is read, never its fields.
+        results = json.loads(receipt.read_text())["commands"]
+        if set(results) != {name}:
+            die(f"{model.name}, {name}: the receipt has {', '.join(results) or 'nothing'}")
+        found[name] = "solution" in results[name]
+    return found
 
 
-def make_m00_no_transitions(src: str) -> str:
-    start = src.index("fact ExecutionTraces {")
-    end = src.index("// ============================================================================\n// 5.")
-    return src[:start] + "fact ExecutionTraces {\n  init\n}\n\n" + src[end:]
+def run_commands(alloy, model, out, args):
+    """Return the list of problems after running every command of the model."""
+    expected = expectations(model)
+    problems = []
+    for name, sat in expected.items():
+        got = execute(alloy, model, out, [name], args)[name]
+        mark = "ok" if got == sat else "WRONG"
+        print(f"  {mark:5} {name}: {'SAT' if got else 'UNSAT'}")
+        if got != sat:
+            problems.append(f"{name}: {'SAT' if got else 'UNSAT'}, expected the opposite")
+    return problems
 
 
-def make_m01_no_init_no_transitions(src: str) -> str:
-    start = src.index("fact ExecutionTraces {")
-    end = src.index("// ============================================================================\n// 5.")
-    return src[:start] + src[end:]
+def run_mutants(alloy, model, out, mutants, args):
+    """Return the list of problems after planting each fault meant for this model."""
+    source = model.read_text()
+    checks = {name for name in re.findall(r"^check\s+(\w+)", source, re.M)
+              if not name.startswith("KnownFailure_")}
+    problems = []
+    for mutant in mutants:
+        text = source
+        for old, new in mutant["edits"]:
+            if text.count(old) != 1:
+                die(f"mutant {mutant['name']}: the text to replace occurs {text.count(old)} times")
+            text = text.replace(old, new)
+        # Only the checks that should hold: the rest says nothing about a faulty model.
+        text = re.sub(r"^run\s+\w+\s*\{.*?^\}[^\n]*$", "", text, flags=re.M | re.S)
+        text = re.sub(r"^check\s+KnownFailure_[^\n]*$", "", text, flags=re.M)
+        folder = out / mutant["name"]
+        folder.mkdir(parents=True, exist_ok=True)
+        planted = folder / model.name
+        planted.write_text(text)
+        results = execute(alloy, planted, folder / "out", sorted(checks), args)
+        caught = {name for name in checks if results[name]}
+        good = caught == set(mutant["caught_by"])
+        print(f"  {'ok' if good else 'WRONG':5} fault {mutant['name']}: caught by "
+              f"{', '.join(sorted(caught)) or 'nothing'}")
+        if not good:
+            problems.append(f"fault {mutant['name']}: expected {', '.join(mutant['caught_by'])}")
+    return problems
 
 
-def main() -> int:
-    src = MODEL.read_text()
-    with tempfile.TemporaryDirectory(prefix="alloy-alder-cal-") as tmp:
-        tmp_path = pathlib.Path(tmp)
+def run_referee(alloy, referee, model, out, allow, args):
+    """Return the list of problems from a referee run."""
+    out.mkdir(parents=True, exist_ok=True)
+    clauses = [{k: v for k, v in entry.items() if k != "model"}
+               for entry in allow if entry["model"] == model.stem]
+    allow_file = out / "allow.json"
+    allow_file.write_text(json.dumps(clauses, indent=2))
+    solver = ["--solver", args.solver] if args.solver else []
+    proc = subprocess.run(
+        [sys.executable, str(referee), str(model), "--out", str(out), "--alloy", alloy,
+         "--jobs", str(args.jobs), "--timeout", str(args.timeout), "--allow", str(allow_file),
+         *solver],
+        stdout=subprocess.PIPE, text=True)
+    if proc.returncode not in (0, 1):
+        return [f"referee exit {proc.returncode} (tool error or inconclusive), see {out}"]
+    return [f"referee: {line}" for line in proc.stdout.splitlines() if line.strip()]
 
-        print("=== 1. Base model (AlderDesktop.als) ===", flush=True)
-        base_data = run_alloy(MODEL, tmp_path / "base")
-        for name, entry in base_data["commands"].items():
-            print(f"  {name}: {'SAT' if is_sat(entry) else 'UNSAT'} (expects={entry.get('expects')})", flush=True)
-        if base_data["_rc"] != 0:
-            print("FAIL: base model did not match all expects!", file=sys.stderr)
-            return 1
 
-        for probe_name, probe_src in [
-            ("m00_no_transitions", make_m00_no_transitions(src)),
-            ("m01_no_init_no_transitions", make_m01_no_init_no_transitions(src)),
-        ]:
-            print(f"\n=== 2. Non-tautology probe ({probe_name}) ===", flush=True)
-            p_als = tmp_path / f"{probe_name}.als"
-            p_als.write_text(probe_src)
-            for inv in ASSERTIONS:
-                res = run_alloy(p_als, tmp_path / f"{probe_name}_{inv}", inv)
-                sat = is_sat(res["commands"][inv])
-                print(f"  {probe_name} :: {inv}: {'SAT (non-tautological)' if sat else 'UNSAT (TAUTOLOGY!)'}", flush=True)
-                if not sat:
-                    print(f"FAIL: {inv} stayed UNSAT under {probe_name}!", file=sys.stderr)
-                    return 1
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("models", nargs="*", help="model names, such as UpdateLife (default: all)")
+    parser.add_argument("--out", type=Path, default=REPO / "target" / "alloy")
+    parser.add_argument("--jobs", type=int, default=1, help="parallel Alloy processes of the referee")
+    parser.add_argument("--timeout", type=int, default=900, help="seconds per command")
+    parser.add_argument("--solver", help="SAT solver, such as glucose (default: Alloy's own)")
+    parser.add_argument("--skip-referee", action="store_true", help="only run the commands and the faults")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
 
-        print("\n=== 3. True single-guard perturbation mutants (m01..m27) ===", flush=True)
-        jobs: list[tuple[str, str, pathlib.Path, pathlib.Path]] = []
-        for mname, target, old, new in MUTANTS:
-            mals = tmp_path / f"{mname}.als"
-            mals.write_text(replace_once(src, old, new, mname))
-            jobs.append((mname, target, mals, tmp_path / f"out_{mname}"))
+    # alloy-capped reads $ALLOY_BIN too, as the Alloy to start: it must not find itself there.
+    wanted = os.environ.pop("ALLOY_BIN", "alloy")
+    alloy = shutil.which(wanted)
+    if not alloy:
+        die(f"no Alloy at `{wanted}`: set $ALLOY_BIN or put `alloy` on PATH")
+    referee = Path(os.environ.get("ALLOY_REFEREE",
+                                  REPO.parent / "tauten/tools/alloy-referee/referee.py"))
+    if not args.skip_referee and not referee.is_file():
+        die(f"no referee at {referee}: set $ALLOY_REFEREE")
+    allow = json.loads((HERE / "referee-allow.json").read_text())
+    mutants = json.loads((HERE / "mutants.json").read_text())
 
-        def exec_job(job: tuple[str, str, pathlib.Path, pathlib.Path]) -> tuple[str, str, bool]:
-            mname, target, mals, out_dir = job
-            res = run_alloy(mals, out_dir, target)
-            return mname, target, is_sat(res["commands"][target])
+    available = {p.stem: p for p in sorted(HERE.glob("*.als"))}
+    for entry in allow + mutants:
+        if entry["model"] not in available:
+            die(f"referee-allow.json or mutants.json names an unknown model: {entry['model']}")
+    unknown = set(args.models) - set(available)
+    if unknown:
+        die(f"unknown model: {', '.join(sorted(unknown))}")
 
-        failed = False
-        with cf.ThreadPoolExecutor(max_workers=6) as pool:
-            for mname, target, sat in pool.map(exec_job, jobs):
-                print(f"  {mname} -> {target}: {'SAT (killed)' if sat else 'UNSAT (SURVIVED!)'}", flush=True)
-                if not sat:
-                    failed = True
-        if failed:
-            print("FAIL: one or more mutants survived!", file=sys.stderr)
-            return 1
-
-    print("\nPASS: AlderDesktop.als verified (base UNSAT, m00 & m01 all 7 SAT, all 27 mutants killed).", flush=True)
-    return 0
+    failed = False
+    for name in args.models or available:
+        print(f"{name}", flush=True)
+        problems = run_commands(alloy, available[name], args.out.resolve() / name / "base", args)
+        problems += run_mutants(alloy, available[name], args.out.resolve() / name / "faults",
+                                [m for m in mutants if m["model"] == name], args)
+        if not problems and not args.skip_referee:
+            problems = run_referee(alloy, referee, available[name],
+                                   args.out.resolve() / name / "referee", allow, args)
+        for problem in problems:
+            print(f"  FAIL  {problem}")
+        failed |= bool(problems)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

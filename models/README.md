@@ -1,4 +1,4 @@
-# Formal TLA+ Models (`models/`)
+# Formal models (`models/`)
 
 This directory holds TLA+ specifications and TLC configurations for Alder's high-stakes crash-consistency and reboot-safety protocols (RFC #1516). Each specification ships with:
 
@@ -34,6 +34,28 @@ java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -config models/update-rollbac
 
 Note: TLA+ module names use underscores (`backup_exchange`, `fileops_save_stage`, `fileops_rename_many`, `update_rollback`) because hyphens are subtraction in TLA+; TLC accepts the file path directly or via `-deadlock` if needed.
 
-## `relational/`: withdrawn
+## Alloy models (`relational/`)
 
-`relational/AlderDesktop.als` and its `calibrate.py` are an Alloy model of a desk that Alder is not building: the plan of 31 December 2026, withdrawn by the [settled direction](../docs/rfcs/2027-01-01-settled-direction.md). Its checks are not evidence about Alder. The model that replaces it is [#1578](https://github.com/alderlinux/alder/issues/1578).
+Two small Alloy 6 models, written from the [world charter](../docs/world-charter.md) for the places where outside actors and the order of events matter. They share nothing, so they are two files. Each header says what its steps were checked against, what it assumes and what it leaves out.
+
+| Model | World | Objectives |
+| --- | --- | --- |
+| `UpdateLife.als` | An image is offered, fetched, checked, staged, started, judged, kept or left, while the registry moves the tag, the power fails and root acts by hand | O1, and O3 for updates |
+| `SessionLock.als` | A request to lock, the locked session, and what opens it, while a passer-by and another program of the same user act | O2, and O3 for the lock |
+
+The models are written by hand from the code and the documents. Nothing ties them to the code, and nothing was run on a machine: a check that passes is evidence about the model at its scope, not about Alder. Three kinds of command say what does not hold:
+
+- `KnownFailure_*` checks fail, and have to: in `UpdateLife.als` until the issue each names is settled, in `SessionLock.als` because an assert needs the rule that is left out.
+- `Limit_*` runs show what the design does not prevent.
+- `Attack_*` runs show an attack being tried and stopped.
+
+```sh
+ALLOY_BIN=alloy python3 models/relational/calibrate.py --skip-referee   # the commands and the planted faults
+ALLOY_BIN=alloy python3 models/relational/calibrate.py                  # also tauten's alloy-referee; hours
+```
+
+Neither CI nor `cargo xtask gate` runs them. They need Alloy 6.2; on a shared machine, set `ALLOY_BIN` to tauten's `tools/alloy-referee/alloy-capped`. `mutants.json` holds the planted faults, `referee-allow.json` the referee's findings that are accepted, each with its reason.
+
+**State, 1 January 2027: work in progress, on hold.** Every command and planted fault gave the expected result. The referee has run to the end on `SessionLock.als` only, so the checks of `UpdateLife.als` are not calibrated.
+
+The model these replace, `AlderDesktop.als`, described the desk of the withdrawn plan of 31 December 2026 and is in the history only.

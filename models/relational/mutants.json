@@ -1,0 +1,86 @@
+[
+  {
+    "model": "UpdateLife", "name": "signature_not_checked",
+    "fault": "the download passes whoever signed it",
+    "edits": [["  Registry.tag in Signed\n  phase' = Service -> Checked", "  phase' = Service -> Checked"]],
+    "caught_by": ["OnlyCheckedImagesRun"]
+  },
+  {
+    "model": "UpdateLife", "name": "download_not_compared",
+    "fault": "what arrived is not compared with what was offered",
+    "edits": [["  Registry.tag = Service.target\n  Registry.tag in Signed", "  Registry.tag in Signed"]],
+    "caught_by": ["OnlyCheckedImagesRun"]
+  },
+  {
+    "model": "UpdateLife", "name": "rejected_forgotten",
+    "fault": "the list of rejected images is not looked at",
+    "edits": [["  i not in Record.rejected\n", ""]],
+    "caught_by": ["AnImageLeftIsNotStagedAgain"]
+  },
+  {
+    "model": "UpdateLife", "name": "the_other_image_rejected",
+    "fault": "asking for a rollback rejects the image gone back to, not the one left",
+    "edits": [["observed[Machine.booted]", "observed[Machine.rollback]"]],
+    "caught_by": ["AnImageLeftIsNotStagedAgain", "RejectedImagesWereLeft"]
+  },
+  {
+    "model": "UpdateLife", "name": "staging_during_a_trial",
+    "fault": "a newer image is staged while the running one is not confirmed",
+    "edits": [["  Machine.booted in Record.confirmed'\n", ""]],
+    "caught_by": ["AWorkingImageIsKept"]
+  },
+  {
+    "model": "UpdateLife", "name": "every_image_confirmed",
+    "fault": "an image counts as confirmed once it was seen running",
+    "edits": [["(no Record.seen => Machine.booted else none)", "Machine.booted"]],
+    "caught_by": ["AWorkingImageIsKept", "ABrokenImageGivesWay"]
+  },
+  {
+    "model": "UpdateLife", "name": "confirmation_forgotten",
+    "fault": "a sign-in that reached the desk is not recorded",
+    "edits": [["    confirmed' = confirmed + Record -> Machine.booted\n", "    confirmed' = confirmed\n"]],
+    "caught_by": ["AnImageThatWorkedIsNotLeft", "UpdatesGoOn"]
+  },
+  {
+    "model": "UpdateLife", "name": "strikes_not_counted",
+    "fault": "failed sign-ins are not counted",
+    "edits": [["strikes' = Record -> (Record.strikes = Zero => One else Two)", "strikes' = strikes"]],
+    "caught_by": ["ABrokenImageGivesWay", "UpdatesGoOn"]
+  },
+  {
+    "model": "SessionLock", "name": "broken_greeter_opens",
+    "fault": "ending the greeter twice opens the session",
+    "edits": [["  ended' = ended + Session -> (Once in Session.ended => Twice else Once)\n  locked' = locked\n", "  Once in Session.ended => opens else (ended' = Session -> Once and locked' = locked)\n"]],
+    "caught_by": ["NothingReachesALockedSession"]
+  },
+  {
+    "model": "SessionLock", "name": "any_password_opens",
+    "fault": "a wrong password opens the session",
+    "edits": [["  Now.event = Guess\n  Locked\n  lockSame and", "  Now.event = Guess\n  Locked\n  opens and"]],
+    "caught_by": ["NothingReachesALockedSession"]
+  },
+  {
+    "model": "SessionLock", "name": "keys_pass_the_greeter",
+    "fault": "keys reach the session's windows while it is locked",
+    "edits": [["(Session - Session.locked) -> Now.by", "Session -> Now.by"]],
+    "caught_by": ["NothingReachesALockedSession"]
+  },
+  {
+    "model": "SessionLock", "name": "a_second_request_opens",
+    "fault": "a request toggles the lock",
+    "edits": [["  locked' = Session -> Session\n", "  locked' = Session -> (Session - Session.locked)\n"]],
+    "caught_by": ["NothingReachesALockedSession", "EveryRequestEndsInLock"]
+  },
+  {
+    "model": "SessionLock", "name": "password_drops_requests",
+    "fault": "opening the session forgets the requests on their way",
+    "edits": [["  broken => lockSame else opens\n  requestsSame and", "  broken => lockSame else opens\n  no pending' and"]],
+    "caught_by": ["EveryRequestEndsInLock"]
+  },
+  {
+    "model": "SessionLock", "name": "broken_for_root_too",
+    "fault": "a broken locker refuses root's request as well",
+    "edits": [["pred granted { Now.by = Root or", "pred granted { Now.by = Root and not broken or"]],
+    "caught_by": ["ThePersonGetsBackIn"]
+  }
+]

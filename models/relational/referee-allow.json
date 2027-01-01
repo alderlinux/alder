@@ -1,0 +1,128 @@
+[
+  {
+    "model": "SessionLock",
+    "id": "Start#1",
+    "text": "not Locked",
+    "reason": "The asserts hold from any start. The clause gives the runs a session that nothing has happened to."
+  },
+  {
+    "model": "SessionLock",
+    "id": "Start#2",
+    "text": "no Session . ended + Session . typed + Session . pending",
+    "reason": "The asserts hold from any start. The clause gives the runs a session that nothing has happened to."
+  },
+  {
+    "model": "SessionLock",
+    "id": "lockSame#2",
+    "text": "ended ' = ended",
+    "reason": "Only the count of ended greeters. No assert needs the locker to break; `Limit_NoConsoleNoWayIn` and `Attack_GreeterEndedTwice` have no instance when it cannot."
+  },
+  {
+    "model": "SessionLock",
+    "id": "opens#2",
+    "text": "no ended '",
+    "reason": "Only the count of ended greeters. No assert needs the locker to break; `Limit_NoConsoleNoWayIn` and `Attack_GreeterEndedTwice` have no instance when it cannot."
+  },
+  {
+    "model": "SessionLock",
+    "id": "ask#2",
+    "text": "r not in Session . pending",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "carry#2",
+    "text": "r in Session . pending",
+    "reason": "Which request is taken from the pending ones. `EveryRequestEndsInLock` reads only that it is gone and the session is locked, so a request that is handed over twice does no harm."
+  },
+  {
+    "model": "SessionLock",
+    "id": "carry#3",
+    "text": "pending ' = pending - Session -> r",
+    "reason": "Which request is taken from the pending ones. `EveryRequestEndsInLock` reads only that it is gone and the session is locked, so a request that is handed over twice does no harm."
+  },
+  {
+    "model": "SessionLock",
+    "id": "carry#5",
+    "text": "ended ' = ended",
+    "reason": "Only the count of ended greeters. No assert needs the locker to break; `Limit_NoConsoleNoWayIn` and `Attack_GreeterEndedTwice` have no instance when it cannot."
+  },
+  {
+    "model": "SessionLock",
+    "id": "lose#3",
+    "text": "r in Session . pending",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "lose#4",
+    "text": "pending ' = pending - Session -> r",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "password#2",
+    "text": "Locked",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "guess#2",
+    "text": "Locked",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "guess#4",
+    "text": "requestsSame",
+    "reason": "Deletable alone: the events that keep requests pending cover for each other. The step leaves the requests as they are."
+  },
+  {
+    "model": "SessionLock",
+    "id": "type#2",
+    "text": "Now . by in Person + PasserBy",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "endGreeter#2",
+    "text": "Locked",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "endGreeter#3",
+    "text": "ended ' = ended + Session -> ( Once in Session . ended => Twice else Once )",
+    "reason": "Only the count of ended greeters. No assert needs the locker to break; `Limit_NoConsoleNoWayIn` and `Attack_GreeterEndedTwice` have no instance when it cannot."
+  },
+  {
+    "model": "SessionLock",
+    "id": "endGreeter#5",
+    "text": "requestsSame",
+    "reason": "Deletable alone: the events that keep requests pending cover for each other. The step leaves the requests as they are."
+  },
+  {
+    "model": "SessionLock",
+    "id": "unlockRequest#2",
+    "text": "Now . by != PasserBy",
+    "reason": "A guard of an honest step or of an actor: without it the step is taken more often and no assert minds. It stays because the step would otherwise describe something that cannot happen."
+  },
+  {
+    "model": "SessionLock",
+    "id": "unlockRequest#3",
+    "text": "Now . by = Root => ConsoleReachable in Kept",
+    "reason": "The assumption that a console can be reached. Taking it away only gives the person more ways in, and the assert about getting in assumes the console anyway."
+  },
+  {
+    "model": "SessionLock",
+    "assert": "NothingReachesALockedSession",
+    "flag": "core-partly-restates-assert",
+    "reason": "The marked clauses are the labels of the steps (`Now.event = ...`) and the definition of a broken greeter. The assert has to name who opened the session, so it uses the same words. It does not imply the steps: the referee's semantic test finds no restatement (0 of 1)."
+  },
+  {
+    "model": "SessionLock",
+    "assert": "ThePersonGetsBackIn",
+    "flag": "core-partly-restates-assert",
+    "reason": "The marked clauses are the labels of the steps (`Now.event = ...`) and the definition of a broken greeter. The assert has to name who opened the session, so it uses the same words. It does not imply the steps: the referee's semantic test finds no restatement (0 of 1)."
+  }
+]
