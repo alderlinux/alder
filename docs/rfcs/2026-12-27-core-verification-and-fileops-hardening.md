@@ -8,7 +8,7 @@ authors:
 created: 2026-12-27
 updated: 2026-12-28
 issue: https://github.com/alderlinux/alder/issues/1516
-milestone: "Phase 0: prove it"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on: []

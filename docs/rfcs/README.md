@@ -1,6 +1,6 @@
 # Alder RFCs
 
-Start with a [GitHub issue](https://github.com/alderlinux/alder/issues). Issues track the problem, the work and closure; [milestones](https://github.com/alderlinux/alder/milestones) group accepted work by roadmap phase, or `Later` when no phase is assigned. An RFC records a design and why it was chosen. Neither an issue nor an RFC is a release receipt.
+Start with a [GitHub issue](https://github.com/alderlinux/alder/issues). Issues track the problem, the work and closure; [milestones](https://github.com/alderlinux/alder/milestones) group accepted work in the order of the [roadmap](../roadmap.md), or `Parked` when it waits. An RFC records a design and why it was chosen. Neither an issue nor an RFC is a release receipt.
 
 ## When to write an RFC
 
@@ -44,6 +44,8 @@ This workflow follows the one used in the owner's other projects (issues and mil
 
 The first RFCs were drafted together on 10 December 2026 from the project's founding plan and the owner's decisions of 9 and 10 December. Later the same day an independent review of the plan changed the desktop platform and the toolkit; the owner approved it, one RFC was rejected ([COSMIC as the platform](2026-12-10-cosmic-platform.md)) and four were added. Each RFC records, in its decision log, which parts the owner has already decided as direction and which are the drafter's proposal. **The original proposals other than COSMIC remain drafts.** Later accepted RFCs change parts of the original plan without accepting the other proposals. The registry records each decision separately ([owner questions, #15](https://github.com/alderlinux/alder/issues/15)).
 
+On 31 December 2026 three RFCs proposing a change of compositor and the removal of most of Alder's apps were marked accepted and seven earlier ones marked superseded. After two independent reviews the owner withdrew that direction the next day. [The settled direction](2027-01-01-settled-direction.md) records what was decided, restores four of the seven and supersedes the other three together with the three of 31 December.
+
 RFCs for Groves live here too, so the project has one registry; Groves' work is tracked here, under the [`app:groves` label](https://github.com/alderlinux/alder/issues?q=is%3Aissue+label%3Aapp%3Agroves).
 
 ## Registry
@@ -56,7 +58,7 @@ Creation order. For the [public ISO path](../roadmap.md#from-private-installatio
 | [Engineering discipline and crate layering](2026-12-10-engineering-discipline.md) | draft | in-progress | [#2](https://github.com/alderlinux/alder/issues/2) |
 | [Fedora bootc base image and the update model](2026-12-10-base-image-and-updates.md) | draft | in-progress | [#3](https://github.com/alderlinux/alder/issues/3) |
 | [COSMIC as the platform: compositor, toolkit and the shell's process model](2026-12-10-cosmic-platform.md) | rejected | n/a | none |
-| [KWin as the platform: compositor, session services and what Alder writes inside them](2026-12-10-kwin-platform.md) | superseded by [`niri` & `alder-desk`](2026-12-31-niri-compositor-and-desk-control-plane.md) | removed | [#4](https://github.com/alderlinux/alder/issues/4) |
+| [KWin as the platform: compositor, session services and what Alder writes inside them](2026-12-10-kwin-platform.md) | draft | in-progress | [#4](https://github.com/alderlinux/alder/issues/4) |
 | [The shell and Alder's apps in GTK 4, in Rust](2026-12-10-gtk-shell.md) | draft | in-progress | [#5](https://github.com/alderlinux/alder/issues/5) |
 | [Theming tiers and theme bridges: one look across toolkits](2026-12-10-theming-tiers.md) | draft | in-progress | [#6](https://github.com/alderlinux/alder/issues/6) |
 | [Default apps: packaging and first-session choices](2026-12-10-default-apps.md) | draft | partial | [#7](https://github.com/alderlinux/alder/issues/7) |
@@ -68,13 +70,13 @@ Creation order. For the [public ISO path](../roadmap.md#from-private-installatio
 | [Releases, channels and signing](2026-12-10-releases-and-signing.md) | draft | in-progress | [#13](https://github.com/alderlinux/alder/issues/13) |
 | [The polish programme: finish, measured on named hardware](2026-12-10-polish-programme.md) | draft | not-started | [#14](https://github.com/alderlinux/alder/issues/14) |
 | [Back up and restore a grove: one file in a folder you choose](2026-12-11-grove-backup.md) | superseded by [Home backup](2026-12-12-home-backup.md) | n/a | none |
-| [One monorepo: rings, shared crates and how an Alder app is built](2026-12-11-monorepo-and-app-architecture.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#292](https://github.com/alderlinux/alder/issues/292) |
-| [Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore](2026-12-12-home-backup.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#305](https://github.com/alderlinux/alder/issues/305) |
+| [One monorepo: rings, shared crates and how an Alder app is built](2026-12-11-monorepo-and-app-architecture.md) | accepted | in-progress | [#292](https://github.com/alderlinux/alder/issues/292) |
+| [Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore](2026-12-12-home-backup.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | partial | [#305](https://github.com/alderlinux/alder/issues/305) |
 | [Configuration is plain text in ~/.config/alder](2026-12-12-config-in-dotfiles.md) | accepted | in-progress | [#592](https://github.com/alderlinux/alder/issues/592) |
-| [Alder Monitor: a grove is never a black box](2026-12-12-alder-monitor.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#288](https://github.com/alderlinux/alder/issues/288) |
-| [Alder Terminal: VTE with Alder's skin, groves first](2026-12-12-alder-terminal.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#297](https://github.com/alderlinux/alder/issues/297) |
-| [Alder Editor: the everyday editor, where no edit is lost](2026-12-12-alder-editor.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#296](https://github.com/alderlinux/alder/issues/296) |
-| [Alder Files: calm, and it knows what a developer's folders are](2026-12-12-alder-files.md) | superseded by [Ownership ladder & decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | partial | [#298](https://github.com/alderlinux/alder/issues/298) |
+| [Alder Monitor: a grove is never a black box](2026-12-12-alder-monitor.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | partial | [#288](https://github.com/alderlinux/alder/issues/288) |
+| [Alder Terminal: VTE with Alder's skin, groves first](2026-12-12-alder-terminal.md) | accepted | in-progress | [#297](https://github.com/alderlinux/alder/issues/297) |
+| [Alder Editor: the everyday editor, where no edit is lost](2026-12-12-alder-editor.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | partial | [#296](https://github.com/alderlinux/alder/issues/296) |
+| [Alder Files: calm, and it knows what a developer's folders are](2026-12-12-alder-files.md) | accepted (frozen by [The settled direction](2027-01-01-settled-direction.md)) | partial | [#298](https://github.com/alderlinux/alder/issues/298) |
 | [Groves: one lifecycle writer for the command line and the cards](2026-12-14-groves-authority.md) | accepted | in-progress | [#956](https://github.com/alderlinux/alder/issues/956) |
 | [Alder Settings: one place, what it owns and what it only shows](2026-12-22-alder-settings.md) | draft | in-progress | [#1368](https://github.com/alderlinux/alder/issues/1368) |
 | [Boot health: an update that cannot reach the desk goes back by itself](2026-12-22-boot-health-and-rollback.md) | draft | in-progress | [#1369](https://github.com/alderlinux/alder/issues/1369) |
@@ -86,6 +88,7 @@ Creation order. For the [public ISO path](../roadmap.md#from-private-installatio
 | [Shoulders of giants: pragmatic adapter upgrades, bug fixes and dead-code removal](2026-12-27-shoulders-of-giants-adapter-upgrades.md) | accepted | complete | [#1514](https://github.com/alderlinux/alder/issues/1514) |
 | [Unified system updates: silent background staging, clean next-reboot apply, and one Settings control plane](2026-12-27-unified-system-updates.md) | accepted | complete | [#1517](https://github.com/alderlinux/alder/issues/1517) |
 | [Visual crispness and materials: typography pipeline, WCAG & dark-mode tokens, concentric geometry, and blur discipline](2026-12-28-visual-crispness-and-materials.md) | accepted | complete | [#1542](https://github.com/alderlinux/alder/issues/1542) |
-| [World model (M_alder), desktop completeness basis (B_alder), empirical audit, and strategic interaction-model paths](2026-12-31-world-model-and-desktop-completeness-basis.md) | accepted (Path B) | not-started | [#1568](https://github.com/alderlinux/alder/issues/1568) |
-| [Replace headless KWin with niri and introduce alder-desk (the coupled H_desk / M_desk control plane)](2026-12-31-niri-compositor-and-desk-control-plane.md) | accepted (Path B) | not-started | [#1568](https://github.com/alderlinux/alder/issues/1568) |
-| [Four-stratum persistence (bootc + gripsack + declarative groves + rustic), ownership ladder, and commodity app decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | accepted (Path B) | not-started | [#1568](https://github.com/alderlinux/alder/issues/1568) |
+| [World model (M_alder), desktop completeness basis (B_alder), empirical audit, and strategic interaction-model paths](2026-12-31-world-model-and-desktop-completeness-basis.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | n/a | [#1568](https://github.com/alderlinux/alder/issues/1568) |
+| [Replace headless KWin with niri and introduce alder-desk (the coupled H_desk / M_desk control plane)](2026-12-31-niri-compositor-and-desk-control-plane.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | n/a | [#1568](https://github.com/alderlinux/alder/issues/1568) |
+| [Four-stratum persistence (bootc + gripsack + declarative groves + rustic), ownership ladder, and commodity app decommissioning](2026-12-31-ownership-ladder-and-app-decommissioning.md) | superseded by [The settled direction](2027-01-01-settled-direction.md) | n/a | [#1568](https://github.com/alderlinux/alder/issues/1568) |
+| [The settled direction: KWin and the GTK shell stay, three apps are borrowed, Files is frozen, five ideas are adopted](2027-01-01-settled-direction.md) | accepted | not-started | [#1570](https://github.com/alderlinux/alder/issues/1570) |

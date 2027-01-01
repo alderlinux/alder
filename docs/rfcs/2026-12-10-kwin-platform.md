@@ -1,16 +1,17 @@
 ---
 rfc: "2026-12-10-kwin-platform"
 title: "KWin as the platform: compositor, session services and what Alder writes inside them"
-status: superseded
-implementation: partial
+status: draft
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-10
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/4
-milestone: "Phase 0: prove it"
+milestone: null
 supersedes: []
-superseded_by: ["2026-12-31-niri-compositor-and-desk-control-plane"]
-blocked_on: []
+superseded_by: []
+blocked_on:
+  - "Phase 0 gates 1 to 3, answered on the owner's machine at the M1 gate (#1576)"
 ---
 
 # RFC: KWin as the platform: compositor, session services and what Alder writes inside them
@@ -170,3 +171,7 @@ Rollout is Phase 0 ([epic, #16](https://github.com/alderlinux/alder/issues/16)):
 2026-12-10: Owner approved design language v3. From it, as designer's defaults the owner took as decided: KWin 6.7 and GTK 4.24 as the floor; previews drawn in the GTK shell with the overview as a KWin effect; the decoration as a C++ fork of Breeze's, in M2; the wallpaper drawn by the shell.
 
 2026-12-10: This text drafted. Not yet accepted.
+
+2026-12-31: Marked superseded by the [niri RFC](2026-12-31-niri-compositor-and-desk-control-plane.md).
+
+2027-01-01: Owner: KWin stays; niri is declined. The supersession is undone and this text returns to the status it had on 30 December, a draft in progress. The choice of KWin is recorded as accepted in [The settled direction](2027-01-01-settled-direction.md), with the one condition that reopens it. Provisional, owner reviews later: the decoration fork and the effects described here leave the near-term scope, so gate 4 is parked and gates 1 to 3 are answered on the owner's machine ([#1576](https://github.com/alderlinux/alder/issues/1576)).

@@ -1,20 +1,22 @@
 ---
 rfc: "2026-12-31-world-model-and-desktop-completeness-basis"
 title: "World model (M_alder), desktop completeness basis (B_alder), empirical audit, and strategic interaction-model paths"
-status: accepted
-implementation: not-started
+status: superseded
+implementation: n/a
 authors:
   - Alder-RFC
 created: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/1568
-milestone: "2.0-M1: niri + alder-desk Core"
+milestone: null
 supersedes: []
-superseded_by: []
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: World model ($\mathcal{M}_{\text{alder}}$), desktop completeness basis ($\mathcal{B}_{\text{alder}}$), empirical audit, and strategic interaction-model paths
+
+> **Withdrawn on 1 January 2027 and superseded by [The settled direction](2027-01-01-settled-direction.md).** After two independent reviews the owner declined Path B. Nothing below is in force: the axioms, the 28-task basis as a gate and the choice of niri are not Alder's plan, and the words "accepted" and "resolved" in this text record 31 December only. **Kept from it:** its finding that most of Alder's code was in apps that exist elsewhere, which became the cuts of Editor, Monitor and the backup engine; and three of its rules, restated in plain words and built on KWin: a window's grove comes from its process ([#183](https://github.com/alderlinux/alder/issues/183)), a display change goes back unless kept ([#1553](https://github.com/alderlinux/alder/issues/1553)), and clipboard history never stores a secret ([#1557](https://github.com/alderlinux/alder/issues/1557)). The Alloy model written for it is tracked in [#1578](https://github.com/alderlinux/alder/issues/1578).
 
 > **Decision status:** **ACCEPTED (31 December 2026).** Owner decision: **Path B (Familiar-First Hybrid on `niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`)** is selected as the canonical AlderLinux 2.0 desktop interaction model, with $\mathcal{M}_{\text{alder}}$ Axioms `A1–A8` and the `28 / 28` Desktop Completeness Basis ($\mathcal{B}_{\text{alder}}$) adopted as a blocking CI contract. Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). Admitted UX mockups: [`design/ux-mocks/`](https://github.com/alderlinux/alder/tree/3d41e168/design/ux-mocks). Verified Alloy 6.2.0 relational/temporal adversary model covering **`A1, A3, A4, A5, A7, A8`** (calibrated by `models/relational/calibrate.py`; `A2` integer ribbon layout & `A6` JSONL projection/latency budgets live in Lean 4 and CLI/VM gates): [`models/relational/AlderDesktop.als`](../../models/relational/AlderDesktop.als).
 
@@ -180,3 +182,5 @@ All three strategic questions were resolved by the owner on **31 December 2026**
 
 - **2026-12-31 (Draft):** Drafted as a proposed decision package from the first-principles mathematical model ($\mathcal{M}_{\text{alder}}$) and empirical audit of `main` (`77c217f1`).
 - **2026-12-31 (Accepted — Path B Selected):** Owner accepted **Path B (Familiar-First Hybrid)**, admitted the grounded UX mockups at `design/ux-mocks/`, extended `A7` to cover `desk pick` Clipboard secret tombstoning and `alder-tab-bridge` Browser-Tab Jump (verified in `models/relational/AlderDesktop.als`), and opened Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568) across Milestones `2.0-M1`..`2.0-M5`.
+
+- **2027-01-01 (Withdrawn):** The owner declined Path B after two independent reviews. Superseded by [The settled direction](2027-01-01-settled-direction.md), which records what was kept.

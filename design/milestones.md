@@ -10,6 +10,25 @@ each one holds.
 
 This replaces an earlier milestone set, drawn for a different base and shell, which is not in this repository.
 
+**1 January 2027: the settled direction** ([RFC](../docs/rfcs/2027-01-01-settled-direction.md)). KWin and Alder's
+GTK 4 shell stay, so the desk, the taskbar, the launcher, quick settings and notifications below stand as drawn. What
+changes in this document:
+
+- The scenes under [The settled desk](#the-settled-desk-22-to-26) are the newest and hold where they differ from an
+  earlier image of the same surface. They add the palette, the shortcut guide and the display question.
+- Alder Editor (`17` to `17p`) and Alder Monitor (`14` to `14r`) are cut. Their images and points stay below until the
+  issues that remove the apps retire them ([#1571](https://github.com/alderlinux/alder/issues/1571),
+  [#1573](https://github.com/alderlinux/alder/issues/1573)); nothing is built to them.
+- Alder Files (`15` to `15z`) is frozen and not in the image; Nautilus is the file manager
+  ([#1575](https://github.com/alderlinux/alder/issues/1575)). Its images are the contract for Alder Files if it returns.
+- The Backup pages (`13c` to `13f`, `m2-2b`, `m2-2c`) stay Alder's; they are redrawn where rustic changes what is
+  true ([#1574](https://github.com/alderlinux/alder/issues/1574)).
+- KWin's overview (`07`) and Alder's window decoration are parked, provisionally.
+- "Phase 0", "M1", "M2" and "1.0" here are the stages the design was drawn in. They are no longer the names of
+  GitHub milestones, which were rebuilt on 1 January 2027: the order of work is in
+  [#1579](https://github.com/alderlinux/alder/issues/1579) and the old grouping in
+  [#1569](https://github.com/alderlinux/alder/issues/1569).
+
 ## How to read and check them
 
 - Every image is 1728 × 1080 logical pixels, rendered at 2×. The story is one computer, `alder`, belonging to

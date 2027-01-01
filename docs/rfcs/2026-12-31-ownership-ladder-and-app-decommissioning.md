@@ -1,26 +1,22 @@
 ---
 rfc: "2026-12-31-ownership-ladder-and-app-decommissioning"
 title: "Four-stratum persistence (bootc + gripsack + declarative groves + rustic), ownership ladder, and commodity app decommissioning"
-status: accepted
-implementation: not-started
+status: superseded
+implementation: n/a
 authors:
   - Alder-RFC
 created: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/1568
-milestone: "2.0-M3: Borrowed Giants & Theme Bridges"
-supersedes:
-  - "2026-12-11-monorepo-and-app-architecture"
-  - "2026-12-12-alder-files"
-  - "2026-12-12-alder-monitor"
-  - "2026-12-12-alder-terminal"
-  - "2026-12-12-alder-editor"
-  - "2026-12-12-home-backup"
-superseded_by: []
+milestone: null
+supersedes: []
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: Four-stratum persistence (`bootc` + `gripsack` + declarative `groves` + `rustic`), ownership ladder, and commodity app decommissioning
+
+> **Withdrawn on 1 January 2027 and superseded by [The settled direction](2027-01-01-settled-direction.md).** Nothing below is in force, and the words "accepted" and "resolved" in this text record 31 December only. **Kept from it:** cutting Alder Editor ([#1571](https://github.com/alderlinux/alder/issues/1571)), Alder Monitor ([#1573](https://github.com/alderlinux/alder/issues/1573)) and the Home Backup copying engine in favour of rustic under Alder's own pages ([#1574](https://github.com/alderlinux/alder/issues/1574)); and Nautilus for the first native install, with Alder Files frozen and not deleted ([#1575](https://github.com/alderlinux/alder/issues/1575)). A declarative grove specification is a candidate for an RFC of its own ([#1561](https://github.com/alderlinux/alder/issues/1561)). **Not kept:** deleting Terminal and Groves' app, replacing Terminal with Ghostty, the four-stratum model, and baking gripsack, collet, strop and haft into the image (provisionally not; [#1550](https://github.com/alderlinux/alder/issues/1550)). This RFC no longer supersedes the [monorepo](2026-12-11-monorepo-and-app-architecture.md), [Terminal](2026-12-12-alder-terminal.md) or [Files](2026-12-12-alder-files.md) RFCs. Its line counts are corrected in the new RFC.
 
 > **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-11-monorepo-and-app-architecture.md`](2026-12-11-monorepo-and-app-architecture.md), [`2026-12-12-alder-files.md`](2026-12-12-alder-files.md), [`2026-12-12-alder-monitor.md`](2026-12-12-alder-monitor.md), [`2026-12-12-alder-terminal.md`](2026-12-12-alder-terminal.md), [`2026-12-12-alder-editor.md`](2026-12-12-alder-editor.md), and [`2026-12-12-home-backup.md`](2026-12-12-home-backup.md). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568) (`2.0-M3` & `2.0-M4`).
 
@@ -124,3 +120,5 @@ All three questions resolved by the owner on **31 December 2026**:
 
 - **2026-12-31 (Draft):** Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`.
 - **2026-12-31 (Accepted — Path B Selected):** Owner accepted Four-Stratum persistence, approved borrowing `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft` + `yazi` + `rustic` unified via `alder-theme-bridges`, approved zero-leftover decommissioning of the ~165k LOC of commodity clones (`2.0-M4`), and superseded the six prior monorepo/app/backup RFCs under Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568).
+
+- **2027-01-01 (Withdrawn):** Superseded by [The settled direction](2027-01-01-settled-direction.md). The cuts of Editor, Monitor and the backup engine were kept; the rest was declined or made provisional.

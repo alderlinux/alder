@@ -7,7 +7,7 @@ authors: [Alder-RFC]
 created: 2026-12-14
 updated: 2026-12-14
 issue: https://github.com/alderlinux/alder/issues/956
-milestone: "Apps: Groves"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on: []

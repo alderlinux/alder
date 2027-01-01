@@ -5,15 +5,17 @@ status: superseded
 implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/288
 milestone: "Apps: Monitor"
 supersedes: []
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: Alder Monitor: a grove is never a black box
+
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Monitor is cut, with the admin helper only it used, and a borrowed system monitor takes its place ([#1573](https://github.com/alderlinux/alder/issues/1573)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The M1 skeleton is queued as the milestone's issues ([#350](https://github.com/alderlinux/alder/issues/350) to [#355](https://github.com/alderlinux/alder/issues/355)).
 
@@ -410,3 +412,7 @@ Each had a recommendation; each was accepted on 2026-12-12 (see the decision log
 2026-12-12: Owner: approved this RFC in advance and asked for work on it to start, as relayed by the coordinating agent to the drafter. Status is `accepted` on that basis. The thirteen questions above each carried the drafter's recommendation; the owner accepted each on 2026-12-12 on the coordinator's recommendation, without reading them one by one. Three of them narrow what an accepted mockup shows on a live machine (3, the marked cores; 4, per-app network; 5, the draw on a machine with no meter) and one drops a detail (13); they are listed in the drafter's report to the owner so that they can be reversed.
 
 2026-12-12: The interface change of [#349](https://github.com/alderlinux/alder/issues/349) is the one stated under [The change to `dev.alderlinux.Groves1`](#the-change-to-devalderlinuxgroves1).
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md).
+
+2027-01-01: That RFC was withdrawn. This one is superseded by [The settled direction](2027-01-01-settled-direction.md) instead: alder Monitor is cut, with the admin helper only it used, and a borrowed system monitor takes its place.

@@ -1,19 +1,21 @@
 ---
 rfc: "2026-12-12-alder-files"
 title: "Alder Files: calm, and it knows what a developer's folders are"
-status: superseded
+status: accepted
 implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/298
-milestone: "Apps: Files"
+milestone: "Parked"
 supersedes: []
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: []
 blocked_on: []
 ---
 
 # RFC: Alder Files: calm, and it knows what a developer's folders are
+
+**Frozen on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Files stays in the tree and is not in the image; Nautilus under Alder's theme is the file manager for the first native install ([#1575](https://github.com/alderlinux/alder/issues/1575)). This RFC stays accepted as the design Files is held to if it returns, which the owner decides after M1 ([#298](https://github.com/alderlinux/alder/issues/298)). No work on it is scheduled.
 
 **Accepted.** The owner approved this RFC in advance on 12 December 2026 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. Tracking issue: [#298](https://github.com/alderlinux/alder/issues/298); this RFC's own issue is [#395](https://github.com/alderlinux/alder/issues/395). The scaffold is on `main` ([#396](https://github.com/alderlinux/alder/issues/396)) and the file-operations crates under it are built; Files itself does not browse a folder yet, and nothing here has been seen in a session.
 
@@ -331,3 +333,7 @@ None remain. Each had a recommendation, and each was accepted on 12 December 202
 2026-12-12: Owner, in the [architecture RFC](2026-12-11-monorepo-and-app-architecture.md) as accepted: file operations are a library hosted by the app that starts the job; each app's RFC carries a written replacement test.
 
 2026-12-12: Owner: approved this RFC in advance and asked for work on it to start, as relayed by the coordinating agent to the drafter. Status is `accepted` on that basis. The twelve questions above each carried the drafter's recommendation; the owner accepted each on 2026-12-12 on the coordinator's recommendation, without reading them one by one. Four are listed in the drafter's report so that they can be reversed: 2 (`gix`), 6 (the mockup of Home is redrawn, not the sort changed), 7 (Files does not ship until twenty rows pass, eight of which need issues that are not filed yet) and 9 (Undo does not survive a restart).
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md), which proposed deleting Files.
+
+2027-01-01: Owner: Files is frozen, not deleted. The supersession is undone by [The settled direction](2027-01-01-settled-direction.md); this RFC is accepted again and its implementation stops where it is. The replacement test in this text is not being pursued; it is revisited after M1.
