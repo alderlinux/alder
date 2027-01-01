@@ -32,8 +32,11 @@ an RFC.
   ([settled direction RFC](docs/rfcs/2027-01-01-settled-direction.md), accepted
   1 January 2027; built as the [monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md)
   says, with an RFC for each app). Alder Editor, Alder Monitor and the backup
-  copying engine are cut: GNOME Text Editor, a borrowed system monitor and
-  rustic under Alder's own backup pages take their place. Alder Files is
+  copying engine are cut from the image and parked, with their history, in a
+  separate repository; they are revisited after the first native install.
+  GNOME Text Editor, a borrowed system monitor and rustic under Alder's own
+  backup pages take their place. Which app fills a role is meant to be a
+  small, reversible change: ask for a role, never for an app by name. Alder Files is
   frozen: in the tree, not in the image, revisited after M1; Nautilus is the
   file manager. Do not add features to a cut or frozen app. The apps live in this
   repository under `apps/` and share the crates under `crates/`. **One job,

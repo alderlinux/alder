@@ -23,7 +23,7 @@ Each phase ends in something a person can use, and each has an exit test: an act
 **1 January 2027: the direction is settled.** On 31 December three RFCs proposed replacing KWin with the niri compositor and deleting most of Alder's apps. After two independent reviews the owner withdrew that and decided ([RFC](rfcs/2027-01-01-settled-direction.md)):
 
 - KWin and Alder's GTK 4 shell stay: floating windows, the 52 px taskbar, design v3 and v4. niri is declined, and the question reopens only if KWin fails suspend, several monitors or the lock screen on the owner's own hardware.
-- Alder owns the shell, the theme, Settings, Groves, Terminal, updates and Welcome. Alder Editor, Alder Monitor and the backup copying engine are cut, in favour of GNOME Text Editor, a borrowed system monitor and rustic under Alder's own backup pages.
+- Alder owns the shell, the theme, Settings, Groves, Terminal, updates and Welcome. Alder Editor, Alder Monitor and the backup copying engine are cut from the image, in favour of GNOME Text Editor, a borrowed system monitor and rustic under Alder's own backup pages. They are parked with their history in a separate repository, not deleted, and looked at again after the first native install.
 - Nautilus, themed, is the file manager for the first native install. Alder Files is frozen in the tree and out of the image until after M1.
 - Five ideas are adopted on KWin: the palette, the shortcut guide, grove provenance from the process, a 15-second display revert and clipboard history without secrets.
 
@@ -31,7 +31,7 @@ The milestones were rebuilt that day. The old grouping is recorded in [#1569](ht
 
 | Order | Milestone | Ends when |
 | --- | --- | --- |
-| 1 | [Cut and consolidate](https://github.com/alderlinux/alder/milestone/30) | The image builds without Alder Editor, Monitor, the backup service, the admin helper and Alder Files; text files, folders and the process list open in the borrowed apps under Alder's theme; a backup is made and restored from Alder's pages; `cargo xtask gate --full` passes. Proven in VMs. |
+| 1 | [Cut and consolidate](https://github.com/alderlinux/alder/milestone/30) | The image builds without Alder Editor, Monitor, the backup service, the admin helper and Alder Files; text files, folders and the process list open in the borrowed apps under Alder's theme; a backup is made and restored from Alder's pages; the cut apps are in the parked repository with their history; `cargo xtask gate --full` passes. Proven in VMs. |
 | 2 | [M1: native install on the owner's machine](https://github.com/alderlinux/alder/milestone/31) | An ISO built after the cuts installs on the owner's machine, and suspend, several monitors and the lock screen pass there ([#1576](https://github.com/alderlinux/alder/issues/1576)). This is where the compositor condition is answered. |
 | 3 | [Palette, shortcut guide and the adopted ideas](https://github.com/alderlinux/alder/milestone/32) | The palette, the shortcut guide and the display question match their scenes (`23` to `25`), a window's grove comes from its process, and the clipboard keeps no secret. |
 | 4 | [Living in it](https://github.com/alderlinux/alder/milestone/33) | Two weeks as the owner's only desktop, with a list of every time they wanted to leave ([#175](https://github.com/alderlinux/alder/issues/175)): Settings' pages, a working day in a grove, Terminal, the theme across other people's apps, and the papercuts. |

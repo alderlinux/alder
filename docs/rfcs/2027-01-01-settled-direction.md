@@ -1,6 +1,6 @@
 ---
 rfc: "2027-01-01-settled-direction"
-title: "The settled direction: KWin and the GTK shell stay, three apps are borrowed, Files is frozen, five ideas are adopted"
+title: "The settled direction: KWin and the GTK shell stay, three apps are borrowed and their own versions parked, Files is frozen, five ideas are adopted"
 status: accepted
 implementation: not-started
 authors: [Claude]
@@ -19,7 +19,7 @@ superseded_by: []
 blocked_on: []
 ---
 
-# RFC: The settled direction: KWin and the GTK shell stay, three apps are borrowed, Files is frozen, five ideas are adopted
+# RFC: The settled direction: KWin and the GTK shell stay, three apps are borrowed and their own versions parked, Files is frozen, five ideas are adopted
 
 **Accepted** by the owner on 1 January 2027 ([decision log](#decision-log)). The section [Provisional](#provisional-the-owner-reviews-later) lists what the owner has not ruled on; those items are in effect and the owner may reverse them.
 
@@ -31,14 +31,15 @@ Two independent reviews of that proposal followed. Both found that it joined two
 
 1. **The compositor stays.** Headless KWin with Alder's GTK 4 shell: floating windows, the v3 and v4 design language, the 52 px taskbar. niri is declined.
 2. **Alder keeps and owns** the tokens, the theme bridges, the `alder-ui` kit, the icons and wallpapers; the shell (taskbar, launcher, quick settings, notifications, the lock screen's look); Settings; Groves, app and backend; Terminal; updates and boot health; Welcome.
-3. **Three things are cut now.** Alder Editor gives way to GNOME Text Editor, Alder Monitor to a borrowed system monitor, and the Home Backup copying engine to rustic under Alder's own backup pages.
+3. **Three things are cut now, and parked, not deleted.** Alder Editor gives way to GNOME Text Editor, Alder Monitor to a borrowed system monitor, and the Home Backup copying engine to rustic under Alder's own backup pages. Alder's own versions leave the image and the main workspace and move, with their history, mockups and parity points, to a separate repository where they stay recoverable. They are looked at again after the first native install.
 4. **Files is frozen.** Nautilus, themed, ships for the first native install. Alder Files stays in the tree, leaves the image and is looked at again after M1.
 5. **Five ideas from the 31 December proposal are adopted, on KWin:** a palette grown from the launcher, a shortcut guide, grove provenance from the process and not the title, a 15-second revert for display changes, and clipboard history that never stores a secret.
 6. **Dropped:** the niri cutover, `alder-desk` as a replacement for the shell, the 38 px bar and the 28-task gate.
+7. **No one-way doors.** Which app fills a role (file manager, text editor, system monitor, backup engine) should be a small change that can be undone. The principles are under [Keeping doors two-way](#keeping-doors-two-way); the repository structure that delivers them is a separate RFC ([#1582](https://github.com/alderlinux/alder/issues/1582)).
 
 [One machine first](2026-12-22-one-machine-first.md) is unchanged: the goal is the owner's native install on their own hardware, and then living in it.
 
-An issue alone is not enough because this reverses three accepted RFCs, restores four, supersedes three more and changes what the image carries.
+An issue alone is not enough because this reverses three accepted RFCs, restores four, supersedes three more, changes what the image carries and moves code out of the repository.
 
 Outside this decision: formal modelling in Alloy, which is a separate piece of work the owner will start later ([#1578](https://github.com/alderlinux/alder/issues/1578)); and the design of the five adopted ideas beyond what is written here, which lives in their issues.
 
@@ -86,7 +87,7 @@ These are property tests at the least. Whether any of them earns a proof or a mo
 
 The acceptance tests of the whole direction are the exits of the milestones:
 
-- **Cut and consolidate.** The image builds without Alder Editor, Alder Monitor, the backup service, the admin helper and Alder Files; a text file, a folder and the process list open in the borrowed apps under Alder's theme; a backup is made and restored from Alder's pages; `cargo xtask gate --full` passes.
+- **Cut and consolidate.** The image builds without Alder Editor, Alder Monitor, the backup service, the admin helper and Alder Files; the three cut apps are in the parked repository with their history; a text file, a folder and the process list open in the borrowed apps under Alder's theme; a backup is made and restored from Alder's pages; `cargo xtask gate --full` passes.
 - **M1.** An ISO built after the cuts installs on the owner's machine, and suspend, several monitors and the lock screen pass there ([#1576](https://github.com/alderlinux/alder/issues/1576)).
 - **Palette, shortcut guide and the adopted ideas.** Each surface matches its scenes point by point, and each claim above is tested.
 - **Living in it.** Two weeks as the owner's only desktop, with a list of every time they wanted to leave ([#175](https://github.com/alderlinux/alder/issues/175)).
@@ -110,7 +111,7 @@ The RFCs for [KWin as the platform](2026-12-10-kwin-platform.md), the [monorepo 
 
 ### What each cut means
 
-| Cut | Crates and image contents that go | Lines | What replaces it | Issue |
+| Cut | Crates and image contents that leave the workspace and the image | Lines | What replaces it | Issue |
 | --- | --- | ---: | --- | --- |
 | Editor | `apps/editor`; its binary, desktop file, service file and icon in the image | 14,859 | GNOME Text Editor from Fedora's repositories | [#1571](https://github.com/alderlinux/alder/issues/1571) |
 | Monitor | `apps/monitor`, `crates/alder-procfs`, and the helper that signals a process for it: `crates/alder-admin`, `crates/alder-admin-client`, `services/alder-admind` with its unit, bus name and polkit action | 27,867 | A borrowed libadwaita system monitor; provisionally GNOME System Monitor | [#1573](https://github.com/alderlinux/alder/issues/1573) |
@@ -118,10 +119,10 @@ The RFCs for [KWin as the platform](2026-12-10-kwin-platform.md), the [monorepo 
 
 Together that is 53,312 lines. Two corrections to the 31 December count, both read from the manifests:
 
-- The admin helper is Monitor's, not Editor's. `dev.alderlinux.Admin1` signals one process for a caller polkit has authorised, and the only crate that depends on `alder-admin-client` besides the service itself is `apps/monitor/app`. It becomes dead code when Monitor goes, so it goes in the same change.
+- The admin helper is Monitor's, not Editor's. `dev.alderlinux.Admin1` signals one process for a caller polkit has authorised, and the only crate that depends on `alder-admin-client` besides the service itself is `apps/monitor/app`. It is not dead code: it is how Monitor ends a process it does not own. It is parked with Monitor, so that Monitor can come back whole.
 - `crates/alder-proc` (2,985 lines) stays for now. `apps/groves/backend` and `apps/groves/app` depend on it; the backend uses its series types for a grove's readings. The Monitor issue decides whether those types move into Groves so that the crate can go too, which would bring the total to about 56,000.
 
-The cut code is deleted, not frozen. Its history stays in git and its RFCs stay in the registry as superseded.
+The cut code is parked, not deleted; the next section says what that means. Its RFCs stay in the registry as superseded: they are the design each app is held to if it returns.
 
 **What the theme bridge must cover for each borrowed app.** Alder's promise for other people's apps does not change: colours, fonts, icons and cursors, and nothing structural.
 
@@ -132,9 +133,40 @@ The cut code is deleted, not frozen. Its history stays in git and its RFCs stay 
 
 All three windows take their buttons in Alder's order and Inter for the interface.
 
+### Parked, not deleted
+
+The owner's decision of 1 January 2027: the cut is not a judgement that the borrowed apps are better. Some of Alder's own look far better than what replaces them, and the owner rates Alder's Monitor well above GNOME System Monitor in particular. The cut is about order: get something installed and lived in first, then see. So the implementations are kept where they can be recovered, and the cut apps are revisited after the first native install.
+
+**What "parked" means in practice.**
+
+- The app's directories move out of this repository into a separate one, with their git history, in the same change that takes the app out of the image. For Editor that is `apps/editor`; for Monitor `apps/monitor`, `crates/alder-procfs`, `crates/alder-admin`, `crates/alder-admin-client` and `services/alder-admind`; for the backup engine `crates/alder-backup`, `crates/alder-backup-client` and `services/alder-backupd`.
+- Its mockups, their sources and its parity points move with it, so that `design/` stays the contract for what is built and the app keeps the contract it was built to.
+- It is not a member of Alder's workspace, is not built or tested by Alder's CI, is not in the image, and no issue for it is worked. Its closed issues stay closed.
+- The parked repository records, for each app, the commit of this repository at which it last built and passed CI. Checking out that commit here rebuilds the app exactly as it was.
+
+**What it takes to bring one back.** The owner decides, and the decision is recorded in this RFC's log or in a short RFC of its own. Then: the app's directories are imported back into this workspace with their history, the way Groves was imported on 12 December 2026; the app is ported to the shared crates as they are by then, which is the real cost and grows with every change to the kit; its rows return to `rings.toml`, the Tauten files and the crate map, and its mockups and points to `design/`; it passes the replacement test in its own RFC; and the image names it for its role in place of the borrowed app.
+
+**Which comes back first** is not decided. Monitor is the likeliest candidate, given how the owner rates it. That is the coordinating agent's inference, not the owner's words.
+
+**The repository: provisional, owner reviews later.** One repository for all parked apps, `alderlinux/alder-parked`, and not one per app. It keeps the paths the code had here (`apps/monitor`, `crates/alder-procfs`, `design/mockups/...`), so that an import back is a merge and not a rename, with a `PARKED.md` at its root that lists each app, why it was parked, the commit it last built at and the steps above. It is public, as the code already is, and is archived on GitHub (read-only) once the moves are done; unarchiving it is part of bringing an app back. One repository is proposed because the apps share nothing with each other and a second and third repository would add only administration. Creating it and moving the code is implementation work, in the cut issues and [#1581](https://github.com/alderlinux/alder/issues/1581).
+
+### Keeping doors two-way
+
+The 31 December proposal would have deleted six apps in one change. The lesson the owner draws is wider than that proposal: a decision about which app fills a role should not be a one-way door. This section states the principles. It does not restructure anything; the structure is a separate RFC ([#1582](https://github.com/alderlinux/alder/issues/1582)).
+
+The question: what has to be true so that swapping a role between a borrowed app and an owned one is a small, reversible change?
+
+1. **One place names the app for each role.** File manager, text editor, system monitor, backup engine, terminal, settings, store, browser. Today the answer is spread over `image/Containerfile`'s build and install lines, files under `image/rootfs`, the default handlers, `image/check-apps.sh` and the hand-offs in `crates/alder-apps`. It should be one table from which the packages, the default handlers, the launcher's entries and the image's checks follow, so that a swap is one line and a build.
+2. **Alder's code asks for a role, never for an app by name.** "Show in the file manager" and "open in the text editor" go through the default handler or one door per role. A hand-off that names `dev.alderlinux.Files` is a door that only opens one way.
+3. **An owned app reaches shared code through a stable boundary.** Apps depend on the kit and the shared crates (`alder-ui`, `alder-view`, `alder-command`, `alder-tokens`, `alder-config`, the domain clients) and never the other way; the ring rules already enforce the direction. Two additions make parking cheap: a crate that serves one app only belongs to that app and moves with it, and a breaking change to what apps build against is written down, so that porting a parked app is a list to work through and not an excavation.
+4. **The theme bridge works from the same list of roles.** Whether the app in a role is Alder's or borrowed, the bridge owes it the same things (colours, type, icons, the order of the window buttons, and for an editor its scheme), and the same screenshots beside the mockups check them.
+5. **An app is in one of three named states, and moving between them deletes nothing.** In the image; frozen (in the workspace and CI, not in the image; Alder Files today); parked (out of the workspace, in the parked repository with its history). Each move is a recorded decision and a small change.
+
+**How this sits with the monorepo RFCs.** The [monorepo and app architecture RFC](2026-12-11-monorepo-and-app-architecture.md) put everything Alder builds in one workspace and rejected a repository per app, because a shared crate pinned by git is forbidden by `deny.toml` and a change to the kit would become several pull requests. That stands. A parked app is not built, so it pins nothing and slows no change to the kit, and the parked repository is an archive with history, not a second place where Alder is developed. Parking is the undo that RFC itself names ("a directory splits out again with its history"), and coming back is the import it describes as the reversible direction. The [consolidation RFC](2026-12-27-monorepo-consolidation-and-ui-parity.md) stands too: fewer crates, one kit, and its "fixed core app suite" is now four apps and not seven. What this RFC does reverse is the assumption in both that every app Alder has written stays in the workspace.
+
 ### Files
 
-`apps/files` stays in the workspace and in CI and is not built into the image ([#1575](https://github.com/alderlinux/alder/issues/1575)). The three `alder-fileops` crates are not part of the freeze: Settings, Welcome, the updater, the taskbar, the launcher and `alder-config` depend on them. Whether Alder Files returns is decided after M1, when the owner has lived with Nautilus ([#298](https://github.com/alderlinux/alder/issues/298)). The bar it has to clear is what Nautilus already does.
+`apps/files` stays in the workspace and in CI and is not built into the image ([#1575](https://github.com/alderlinux/alder/issues/1575)). The three `alder-fileops` crates are not part of the freeze: Settings, Welcome, the updater, the taskbar, the launcher and `alder-config` depend on them. Whether Alder Files returns is decided after M1, when the owner has lived with Nautilus ([#298](https://github.com/alderlinux/alder/issues/298)). The bar it has to clear is what Nautilus already does. Files is frozen and not parked because that is what the owner decided first; frozen keeps it compiling against the kit at the price of every kit change having to carry it.
 
 ### Adopted
 
@@ -170,20 +202,25 @@ Both reviews recommended these. The owner has not ruled on them one by one.
 - **gripsack, collet, strop and haft are not baked into the image.** No decision to bake them has been made ([#1550](https://github.com/alderlinux/alder/issues/1550)).
 - **A declarative grove specification (`grove.toml`)** is a candidate that needs its own RFC ([#1561](https://github.com/alderlinux/alder/issues/1561)).
 - **The system monitor is GNOME System Monitor**, subject to the packaging check in its issue.
+- **The parked repository's name and shape** (`alderlinux/alder-parked`, one repository, archived once filled), as described under [Parked, not deleted](#parked-not-deleted).
+- **The five principles under [Keeping doors two-way](#keeping-doors-two-way)** are the drafter's reading of the owner's instruction, and the shape that delivers them is not designed here.
 - **The [KWin platform RFC](2026-12-10-kwin-platform.md) stays a draft.** That was its status before 31 December. The choice of KWin is accepted here; the rest of that text, which includes the decoration fork, is not accepted by this RFC.
 
 ## Compatibility and reversibility
 
 Nothing has been installed on real hardware, and the two public ISOs are pre-alpha, so no installed machine is owed a migration. An image built after the cuts differs from the second ISO in these ways: text files, folders and the process list open in GNOME's apps; `dev.alderlinux.Editor`, `dev.alderlinux.Monitor`, `dev.alderlinux.Admin1` and the backup service's bus name are gone; a backup drive written by the old engine stays readable as plain folders and the new repository sits beside it.
 
-Undoing a cut means restoring the crates from git history and rebuilding their place in the image. That cost grows with every change to the shared crates, which is why the cuts were chosen among apps whose replacements exist today. Undoing the Files freeze is one change to the image. Undoing the compositor decision is the reopening described above.
+Undoing a cut means importing the app back from the parked repository, porting it to the shared crates as they then are, and naming it for its role in the image ([Parked, not deleted](#parked-not-deleted)). That cost grows with every change to the shared crates, which is why the cuts were chosen among apps whose replacements exist today and why the principles for keeping it small are written down. Undoing the Files freeze is one change to the image. Undoing the compositor decision is the reopening described above.
 
 ## Alternatives
 
 - **The 31 December proposal as written.** Declined for the reasons under [The evidence](#the-evidence).
 - **Keep all six apps.** This was the plan of 12 December. It spends most of the project on apps that exist elsewhere while the shell, which nobody else can supply, waits.
 - **Cut Terminal and Groves' app as well**, as the 31 December proposal did. The owner keeps both. Terminal carries the grove on every tab, which a borrowed terminal would not. The 31 December count for Groves' window (27,000 lines) was the whole of `apps/groves`; the window itself is `apps/groves/app`, 10,388 lines, and the rest is the backend, the model and the init.
-- **Delete Alder Files now.** It is the largest single saving. The owner prefers to decide after living with Nautilus; a freeze costs CI time and nothing else.
+- **Delete the cut apps.** Simplest, and git history would keep them. The owner declined: history that nobody can find is as good as gone, and the apps are meant to be judged again.
+- **Keep the cut apps in this repository, outside the workspace.** One repository, and history stays put. It leaves 53,000 unbuilt lines in every checkout and search, and a directory that looks alive. The owner asked for a separate repository; the structure RFC may revisit it.
+- **Freeze the cut apps as Files is frozen.** They would keep compiling. Every change to the kit would then have to carry about 75,000 lines that ship nowhere.
+- **Park Alder Files now as well.** It is the largest single saving. The owner prefers to decide after living with Nautilus; a freeze costs CI time and slower kit changes, and nothing else.
 - **Keep Alder Files in the image.** A file manager without a menu on a file is not one the owner can live in.
 
 What would change the choice: the M1 gate failing on the three conditions; or a borrowed app turning out not to take Alder's colours and type well enough to sit beside Alder's own, which the cut issues check with screenshots.
@@ -213,5 +250,7 @@ None blocks acceptance. Open, and the owner's to answer when they come up:
 2027-01-01: **Owner: accepted the direction recorded here**, in conversation with the coordinating agent, who relayed it to the drafter: KWin and the GTK 4 shell stay; niri is declined, to be reopened only if KWin fails suspend, several monitors or the lock screen on the owner's hardware at M1; Editor, Monitor and the backup engine are cut; Nautilus ships and Alder Files is frozen until after M1; the palette, the shortcut guide (the owner's own idea), PID provenance, the display revert and clipboard history are adopted on KWin; the tab bridge is deferred. Status is `accepted` on that basis.
 
 2027-01-01: Owner, after comparing the redrawn scenes on both desks: Alder's apps are drawn as floating windows and look unnatural stretched to a full-height column; adopting niri later would mean redesigning every app's layout. Recorded as a reason for declining and as a cost of any reopening.
+
+2027-01-01: **Owner: the cut apps are parked, not deleted.** Some of them look far better than the borrowed apps, Monitor above all. The cut is not reversed: get something out first and see from there. The implementations go to a separate repository for now, and the repository structure is to be rethought so that Alder does not end up with one-way-door decisions. Recorded as [Parked, not deleted](#parked-not-deleted) and [Keeping doors two-way](#keeping-doors-two-way). The repository's name and shape and the five principles are the drafter's and provisional.
 
 2027-01-01: The three RFCs of 31 December are superseded by this one. Of the seven they superseded, four return to their earlier status and three (Editor, Monitor, Home backup) are superseded by this one. The items under Provisional are the drafter's, on the reviews' recommendation, and await the owner.

@@ -16,9 +16,10 @@ changes in this document:
 
 - The scenes under [The settled desk](#the-settled-desk-22-to-26) are the newest and hold where they differ from an
   earlier image of the same surface. They add the palette, the shortcut guide and the display question.
-- Alder Editor (`17` to `17p`) and Alder Monitor (`14` to `14r`) are cut. Their images and points stay below until the
-  issues that remove the apps retire them ([#1571](https://github.com/alderlinux/alder/issues/1571),
-  [#1573](https://github.com/alderlinux/alder/issues/1573)); nothing is built to them.
+- Alder Editor (`17` to `17p`) and Alder Monitor (`14` to `14r`) are cut from the image and parked, not deleted. Their
+  images and points stay below until the issues that park the apps move them, with the code, to the parked repository
+  ([#1571](https://github.com/alderlinux/alder/issues/1571), [#1573](https://github.com/alderlinux/alder/issues/1573));
+  nothing is built to them meanwhile, and they remain the contract for those apps if they return.
 - Alder Files (`15` to `15z`) is frozen and not in the image; Nautilus is the file manager
   ([#1575](https://github.com/alderlinux/alder/issues/1575)). Its images are the contract for Alder Files if it returns.
 - The Backup pages (`13c` to `13f`, `m2-2b`, `m2-2c`) stay Alder's; they are redrawn where rustic changes what is

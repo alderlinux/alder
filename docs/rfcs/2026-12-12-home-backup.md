@@ -15,7 +15,7 @@ blocked_on: []
 
 # RFC: Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore
 
-**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). The copying engine is cut and rustic takes its place. The Backup page in Settings and the restore steps in Welcome stay Alder's, and the owner's direction of 12 December stands: backup targets Home, and groves are rebuilt on restore ([#1574](https://github.com/alderlinux/alder/issues/1574)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). The copying engine is cut and rustic takes its place. The Backup page in Settings and the restore steps in Welcome stay Alder's, and the owner's direction of 12 December stands: backup targets Home, and groves are rebuilt on restore ([#1574](https://github.com/alderlinux/alder/issues/1574)). The code is parked, not deleted: it moves with its history, mockups and parity points to a separate repository, and is looked at again after the first native install. The text below is the design it is held to if it returns; `implementation` stays `partial` until that issue moves the code.
 
 **Accepted.** The owner set the direction on 2026-12-12 (see the decision log): backup targets Home, it is set up in Alder Settings, and it replaces the per-grove design of the [grove-backup RFC](2026-12-11-grove-backup.md). The details below are the drafter's, within that direction; the questions left for the owner are under [Unresolved questions](#unresolved-questions) and block nothing. Nothing is built.
 
