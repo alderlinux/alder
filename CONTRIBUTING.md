@@ -1,6 +1,6 @@
 # Contributing to Alder Linux
 
-**Suspected vulnerability?** Follow [SECURITY.md](SECURITY.md) to report it privately. Do not put security details in a public issue or pull request.
+**Found a fault?** This is a personal project with one maintainer and user. Report any fault, including one that breaks a stated guarantee, as an ordinary issue with the input that triggers it. Never paste a real secret into an issue; use an invented value.
 
 Who decides what is in [GOVERNANCE.md](GOVERNANCE.md). This page is the how-to.
 
