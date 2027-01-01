@@ -183,6 +183,10 @@ The `plan` job runs `cargo xtask affected --base origin/<base>`: changed paths m
 
 The drill and Groves' end-to-end jobs have their own workflows and path filters.
 
+## Parking an app
+
+An app that is cut leaves this repository for [`alderlinux/alder-parked`](https://github.com/alderlinux/alder-parked) with its history, and can come back the same way. [Parking an app](parking.md) is the procedure: splitting the paths out of a fresh clone with `git filter-repo`, scanning their history, merging them into the parked repository, checking that the history was preserved, removing the paths in the pull request that takes the app out of the image, and the reverse.
+
 ## Supply chain
 
 - Dependencies come from crates.io. No git source is allowed.

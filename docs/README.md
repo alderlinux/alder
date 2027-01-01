@@ -6,6 +6,7 @@
 | [Roadmap](roadmap.md) | Groves first, then four phases: the five Phase 0 gates, exit tests, and what happens if a gate fails. |
 | [Scope, effort and risks](scope-and-risks.md) | Why this shape, how big it is, what is deliberately out, and what has been verified so far. |
 | [Engineering](engineering.md) | Tiers, layers, the crate map, nominal types and the checks that run in CI. |
+| [Parking an app](parking.md) | How a cut app moves to `alderlinux/alder-parked` with its history, how that is checked, and how it comes back. |
 | [Shared capabilities](shared-capabilities.md) | Every job two or more apps need, and the one stack (model, port, adapter, view, widget, command) that does it. |
 | [Verification](verification.md) | The claims: what is proved, modelled, tested or not run, and what proofs do not reach. |
 | [World inventory](world-inventory.md) | Draft. What exists, who can change it, every shipped verb and refusing state, with citations. Evidence only. |
