@@ -5,8 +5,10 @@ image, KWin and Plasma's session services without Plasma's shell, GTK 4 as the
 toolkit, and an Alder layer on top: the shell (taskbar, launcher,
 notifications, quick settings), KWin effects and a window decoration, the lock
 and login themes, the theme bridges, `alder-update`, Welcome, the installer's
-front end, and Alder's own apps under `apps/`: Groves, Files, Terminal, Editor,
-Monitor and Settings. Groves, the app for development environments, lives in
+front end, and Alder's own apps under `apps/`: Groves, Terminal, Settings and
+Welcome. Files, the text editor and the system monitor are borrowed apps under
+Alder's theme ([settled direction](docs/rfcs/2027-01-01-settled-direction.md),
+1 January 2027). Groves, the app for development environments, lives in
 [`apps/groves`](https://github.com/alderlinux/alder/tree/main/apps/groves) and ships first.
 **Status: pre-alpha, Phase 0.** Built, installed, updated and rolled back in
 virtual machines; a public pre-alpha ISO exists; nothing has run on real
@@ -26,9 +28,14 @@ an RFC.
 - **Alder owns what the user sees, touches and feels, and nothing underneath
   that it does not have to.** No compositor, no toolkit, no distribution
   build, no browser and no store of Alder's own.
-- **Alder owns six apps: Groves, Files, Terminal, Editor, Monitor and
-  Settings** ([monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md),
-  accepted 12 December 2026, with an RFC for each app). They live in this
+- **Alder owns four apps: Groves, Terminal, Settings and Welcome**
+  ([settled direction RFC](docs/rfcs/2027-01-01-settled-direction.md), accepted
+  1 January 2027; built as the [monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md)
+  says, with an RFC for each app). Alder Editor, Alder Monitor and the backup
+  copying engine are cut: GNOME Text Editor, a borrowed system monitor and
+  rustic under Alder's own backup pages take their place. Alder Files is
+  frozen: in the tree, not in the image, revisited after M1; Nautilus is the
+  file manager. Do not add features to a cut or frozen app. The apps live in this
   repository under `apps/` and share the crates under `crates/`. **One job,
   one app** (`design/v3.md`, principle 8): an app does its own job and hands
   the rest to the app that owns it. Calendar, Calculator, the image viewer
@@ -36,21 +43,25 @@ an RFC.
 - **Base:** Fedora `bootc`, tracked release by release. Fedora's kernel, Mesa
   and signed boot chain, unmodified.
 - **Compositor: KWin, committed** (10 December 2026, after an independent
-  review). Alder writes its own effects, scripts and window decoration. Plasma's
-  shell (`plasmashell`) is never started. Plasma's services (PowerDevil,
-  KScreen, the portals, the polkit agent) stay. There is no second compositor
-  and none is planned; no niri, no cosmic-comp. COSMIC and libcosmic are
-  dropped entirely.
+  review; settled again on 1 January 2027, when a proposal to move to niri was
+  declined). Plasma's shell (`plasmashell`) is never started. Plasma's services
+  (PowerDevil, KScreen, the portals, the polkit agent) stay. There is no second
+  compositor and none is planned; no niri, no cosmic-comp. COSMIC and libcosmic
+  are dropped entirely. One thing reopens this: KWin failing suspend, several
+  monitors or the lock screen on the owner's own hardware at M1. Alder's own
+  KWin effects and window decoration are parked (provisional, owner reviews
+  later).
 - **Shell: GTK 4 on gtk4-layer-shell, in Rust** (gtk4-rs and Relm4): the
   taskbar, the launcher, notifications and quick settings. The lock screen,
   the login screen and the window switcher use KWin's and Plasma's
   mechanisms, themed in QML. GPUI is only a later challenger for the taskbar.
 - **Apps:** Alder's own apps are GTK 4 and libadwaita in Rust. The terminal
   is Alder Terminal, on VTE and nothing else: no Ghostty and no libghostty
-  anywhere (12 December 2026). **No stand-ins:** the image carries no other
-  file manager, terminal, text editor or system monitor while Alder's are
-  being built, and each of Alder's enters the image when it passes the
-  replacement test in its RFC. The store is Bazaar, the browser is Chrome and
+  anywhere (12 December 2026). **Borrowed, themed:** the file manager is
+  Nautilus, the text editor is GNOME Text Editor and the system monitor is a
+  borrowed libadwaita one, each under Alder's colours, type and icons and
+  nothing structural (1 January 2027; this replaces the "no stand-ins" rule of
+  12 December). The store is Bazaar, the browser is Chrome and
   VS Code is offered for development, as far as their licences allow. Flatpak
   for other people's graphical apps. Proprietary software is never baked into
   the image.
@@ -77,9 +88,9 @@ an RFC.
   `rings.toml` use `std::process::Command`, each with its reason.
 - **Rust is a strong preference for what Alder writes**, not a rule about what
   it reuses. The pieces that live inside KWin and Plasma are QML and
-  JavaScript, kept small and free of logic; the window decoration (M2) is a
-  fork of Breeze's in C++, because KWin offers no other way to round a
-  corner. Design tooling under `tools/` is JavaScript and is not part of the
+  JavaScript, kept small and free of logic; the window decoration, if it is
+  built (it is parked), is a fork of Breeze's in C++, because KWin offers no
+  other way to round a corner. Design tooling under `tools/` is JavaScript and is not part of the
   product.
 - **The mockups are the contract** ([design parity](docs/design-parity.md)).
   Whatever a milestone's mockups show must ship in that milestone. Design
@@ -218,7 +229,7 @@ is large; prefer `-p <crate>` while iterating.
 
 ## The apps work queue
 
-Alder's own apps (Groves, Monitor, Terminal, Editor, Files and Settings) and
+Alder's own apps (Groves, Terminal, Settings and Welcome) and
 the shared crates under them are built from a queue of issues that several
 agents work at once: Alder's own agents and outside ones such as Astra. The
 plan is the [monorepo and app architecture RFC](docs/rfcs/2026-12-11-monorepo-and-app-architecture.md),
@@ -227,9 +238,13 @@ accepted by the owner on 12 December 2026, and each app's own RFC in the
 issue in this queue needs no `accepted` label. Everything else in this file
 applies unchanged.
 
-- **Where the work is.** The milestones named `Apps: ...`: `Apps: Foundation`
-  first, then one per app. Each milestone's description holds the pickup
-  order. Every issue is one pull request and states its goal, mockups, crates
+- **Where the work is.** The milestones, in order (rebuilt on 1 January 2027;
+  the `Apps: ...` milestones are gone): `1 · Cut and consolidate`,
+  `2 · M1: native install on the owner's machine`,
+  `3 · Palette, shortcut guide and the adopted ideas`, `4 · Living in it`, then
+  `Parked`. Each milestone's description holds the pickup order, and the
+  start-here issue ([#1579](https://github.com/alderlinux/alder/issues/1579))
+  names the first jobs. Every issue is one pull request and states its goal, mockups, crates
   and tier, acceptance, what is out of scope, and a line
   `Blocked by: #A, #B` or `Blocked by: nothing`.
 - **Who builds what** (owner direction, 12 December 2026). The foundation is

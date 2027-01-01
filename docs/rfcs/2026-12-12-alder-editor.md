@@ -5,15 +5,17 @@ status: superseded
 implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/296
 milestone: "Apps: Editor"
 supersedes: []
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: Alder Editor: the everyday editor, where no edit is lost
+
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). Alder Editor is cut and GNOME Text Editor takes its place, with the style scheme Alder generates ([#1571](https://github.com/alderlinux/alder/issues/1571)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
 
 **Accepted.** The owner approved this RFC in advance on 2026-12-12 and asked for the work to start; each open question below was settled on the drafter's recommendation, as the [decision log](#decision-log) records. The scaffold is on `main` ([#379](https://github.com/alderlinux/alder/issues/379)) and the M1 issues are being built; nothing has run on a real desk yet.
 
@@ -417,3 +419,7 @@ Each had a recommendation; each was accepted on 2026-12-12 (see the decision log
 2026-12-12: Owner: approved this RFC in advance and asked for work on it to start, as relayed by the coordinating agent to the drafter. Status is `accepted` on that basis. The twelve questions above each carried the drafter's recommendation; the owner accepted each on 2026-12-12 on the coordinator's recommendation, without reading them one by one. Three reach beyond what the mockups and issues already said and are listed in the drafter's report to the owner so that they can be reversed: a program of Alder's own that runs as root (1, 2, 4), spell checking as a condition of replacing GNOME Text Editor (10), and no printing (9).
 
 2026-12-12: The mechanism of [#392](https://github.com/alderlinux/alder/issues/392) is the one stated under [Saving a system file](#saving-a-system-file) and [The helper](#the-helper-devalderlinuxadmin1); the drafts of [#386](https://github.com/alderlinux/alder/issues/386) are as under [Saving as you type, and drafts](#saving-as-you-type-and-drafts); the index of [#391](https://github.com/alderlinux/alder/issues/391) is as under [Quick open](#quick-open).
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md).
+
+2027-01-01: That RFC was withdrawn. This one is superseded by [The settled direction](2027-01-01-settled-direction.md) instead: alder Editor is cut and GNOME Text Editor takes its place, with the style scheme Alder generates.

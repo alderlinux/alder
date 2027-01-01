@@ -5,15 +5,17 @@ status: superseded
 implementation: partial
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/305
-milestone: "Apps: Settings"
+milestone: null
 supersedes: ["2026-12-11-grove-backup"]
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: Home backup: a plain copy of Home on a drive you choose, and your groves rebuilt on restore
+
+**Superseded on 1 January 2027** by [The settled direction](2027-01-01-settled-direction.md). The copying engine is cut and rustic takes its place. The Backup page in Settings and the restore steps in Welcome stay Alder's, and the owner's direction of 12 December stands: backup targets Home, and groves are rebuilt on restore ([#1574](https://github.com/alderlinux/alder/issues/1574)). The text below is kept as the record of what was designed and built; `implementation` stays `partial` until that issue removes the code.
 
 **Accepted.** The owner set the direction on 2026-12-12 (see the decision log): backup targets Home, it is set up in Alder Settings, and it replaces the per-grove design of the [grove-backup RFC](2026-12-11-grove-backup.md). The details below are the drafter's, within that direction; the questions left for the owner are under [Unresolved questions](#unresolved-questions) and block nothing. Nothing is built.
 
@@ -182,3 +184,7 @@ None blocks the work; each has a default that the issues build.
 2026-12-12: The owner replaced the grove-backup design. Decided by the owner: backup targets Home, not individual groves; a grove's home is a folder in Home; after losing an install you reinstall, point Alder at the backup, and Home comes back and every grove is rebuilt from its image; it is configured in Alder Settings, kept simple, with folders that can be left out; the engine is a shared crate, the page is Settings', restore is also in Welcome, and Groves provides the list and the rebuild without owning backup. The owner invited pushback on anything that adds complexity for little value. Status is `accepted` on that direction, and this RFC supersedes [2026-12-11-grove-backup](2026-12-11-grove-backup.md).
 
 2026-12-12: The drafter's choices within it, open to the owner's correction: a plain copy with a manifest rather than an archive; a new tree of hard links swapped in, rather than updating in place, so a failed run cannot damage the last backup; locations that cannot keep links and permissions are refused rather than papered over; "when the drive is connected" is in, a schedule by time is out; a small service does the copying; one choice for all differing files on restore, with the replaced files in the Trash; no backup entry in Groves; no patterns and no name-only rules except `node_modules`.
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md).
+
+2027-01-01: That RFC was withdrawn. This one is superseded by [The settled direction](2027-01-01-settled-direction.md) instead: the copying engine is cut and rustic takes its place. The Backup page in Settings and the restore steps in Welcome stay Alder's, and the owner's direction of 12 December stands: backup targets Home, and groves are rebuilt on restore.

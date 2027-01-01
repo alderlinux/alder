@@ -7,7 +7,7 @@ authors: [Claude]
 created: 2026-12-11
 updated: 2026-12-12
 issue: https://github.com/alderlinux/alder/issues/305
-milestone: "Later"
+milestone: null
 supersedes: []
 superseded_by: ["2026-12-12-home-backup"]
 blocked_on: []

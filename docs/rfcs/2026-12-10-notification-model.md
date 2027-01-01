@@ -7,7 +7,7 @@ authors: [Claude]
 created: 2026-12-10
 updated: 2026-12-10
 issue: https://github.com/alderlinux/alder/issues/12
-milestone: "M1: alpha, the author lives in it"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on: []

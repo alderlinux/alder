@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-11-monorepo-and-app-architecture"
 title: "One monorepo: rings, shared crates and how an Alder app is built"
-status: superseded
-implementation: partial
+status: accepted
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-11
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/292
-milestone: "Apps: Foundation"
+milestone: null
 supersedes: []
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: []
 blocked_on: []
 ---
 
@@ -612,3 +612,7 @@ Two questions the draft left to other RFCs: whether Terminal writes a libghostty
 2026-12-12: **Owner: accepted.** The owner approved this RFC and the app RFCs in advance and said to start working on them. Where a question was still open (3, 4, 5, 6, 8, 9, 10 and 12), the owner accepted the recommendation as the decision, on the coordinator's recommendation. The text was revised the same day to describe `main` as it is; the P3 that the draft cited for `locate` is P9 in `verification.md`. Differences between this RFC and `main` are listed under "Evidence and rollout" with their issues.
 
 2026-12-27: Post-audit consolidation (69 → ~46 crates, flat `crates/` + `shell/` + `services/` superseding `#340`, `[workspace.dependencies]`, single-stage `Containerfile`, `alder-ui` parity, and migrating Groves off Relm4) is proposed in draft [Monorepo consolidation and alder-ui parity](2026-12-27-monorepo-consolidation-and-ui-parity.md).
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md).
+
+2027-01-01: The supersession is undone by [The settled direction](2027-01-01-settled-direction.md); this RFC is accepted again. The architecture stands: one workspace, the rings, the shared crates and how an app is built. The list of apps it is applied to changes: Groves, Terminal, Settings and Welcome are Alder's; Files is frozen; Editor and Monitor are cut.

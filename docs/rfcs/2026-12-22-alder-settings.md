@@ -7,7 +7,7 @@ authors: [Alder-RFC]
 created: 2026-12-22
 updated: 2026-12-23
 issue: https://github.com/alderlinux/alder/issues/1368
-milestone: "Apps: Settings"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on:

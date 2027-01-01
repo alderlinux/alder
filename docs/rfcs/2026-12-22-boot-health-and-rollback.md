@@ -7,7 +7,7 @@ authors: [Alder-RFC]
 created: 2026-12-22
 updated: 2026-12-29
 issue: https://github.com/alderlinux/alder/issues/1369
-milestone: "M1: alpha, the author lives in it"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on:

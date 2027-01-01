@@ -1,15 +1,15 @@
 ---
 rfc: "2026-12-12-alder-terminal"
 title: "Alder Terminal: VTE with Alder's skin, groves first"
-status: superseded
-implementation: partial
+status: accepted
+implementation: in-progress
 authors: [Claude]
 created: 2026-12-12
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/297
-milestone: "Apps: Terminal"
+milestone: null
 supersedes: []
-superseded_by: ["2026-12-31-ownership-ladder-and-app-decommissioning"]
+superseded_by: []
 blocked_on: []
 ---
 
@@ -285,3 +285,7 @@ None remain. Each had a recommendation, and each was accepted on 12 December 202
 2026-12-14: Owner accepted the [Groves RFC](2026-12-14-groves-authority.md) ([#956](https://github.com/alderlinux/alder/issues/956)). This amends only the default CLI retirement plan and the grove identity and folder handoff. It grants no new launch authority. Implementation of the amendment has not started.
 
 2026-12-20: **Provisional** (owner review deferred, pre-alpha; the owner may reverse it, and only the owner accepts an amendment; #1024, independent review #1035 advises). Question 9 is amended narrowly: Terminal may start **caller-provided host argv**, exactly as given on the command line as `-- COMMAND…` or `-e`, parsed before the door. It is never a shell string (no interpolation, no `sh -c` built by Terminal), never combined with `--place`, `--folder` or a forwarded door (that combination is a usage error and starts nothing), and it adds no command logging, command reconstruction, playback, or new palette launches. A command in a grove is still asked for through the door and `groves enter`. Reason: `xdg-terminal-exec` requires it and replacement rows depend on it, and a terminal that runs the command its caller names adds no authority the caller did not have; deferring would mean rewriting those rows. Row 12 is unchanged: a tab whose command was given on the command line stays to be read after it exits, and closing it while it runs asks (TM10). The #759 half (unknown live jobs, including a `groves enter` session, ask with a Cancel default and "may still be running", no fabricated count) landed in #1042 and needs no spawn authority. Reversal: strike this entry and the clause in "Starting processes", and revise the affected rows; nothing is implemented. This unblocks #758.
+
+2026-12-31: Marked superseded by the [ownership ladder RFC](2026-12-31-ownership-ladder-and-app-decommissioning.md), which proposed Ghostty in its place.
+
+2027-01-01: Owner: Terminal is kept and owned. The supersession is undone by [The settled direction](2027-01-01-settled-direction.md); this RFC is accepted again. Where this text hands a path to Alder Editor or Alder Files, read the default text editor (GNOME Text Editor) and the default file manager (Nautilus).

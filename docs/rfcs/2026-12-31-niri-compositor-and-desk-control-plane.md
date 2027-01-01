@@ -1,21 +1,22 @@
 ---
 rfc: "2026-12-31-niri-compositor-and-desk-control-plane"
 title: "Replace headless KWin with niri and introduce alder-desk (the coupled H_desk / M_desk control plane)"
-status: accepted
-implementation: not-started
+status: superseded
+implementation: n/a
 authors:
   - Alder-RFC
 created: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 issue: https://github.com/alderlinux/alder/issues/1568
-milestone: "2.0-M1: niri + alder-desk Core"
-supersedes:
-  - "2026-12-10-kwin-platform"
-superseded_by: []
+milestone: null
+supersedes: []
+superseded_by: ["2027-01-01-settled-direction"]
 blocked_on: []
 ---
 
 # RFC: Replace headless KWin with `niri` and introduce `alder-desk` (the coupled $\mathcal{H}_{\text{desk}} \leftrightarrows \mathcal{M}_{\text{desk}}$ control plane)
+
+> **Withdrawn on 1 January 2027 and superseded by [The settled direction](2027-01-01-settled-direction.md).** The owner declined niri: headless KWin and Alder's GTK 4 shell stay. Nothing below is in force, and the words "accepted" and "resolved" in this text record 31 December only. This RFC no longer supersedes the [KWin platform RFC](2026-12-10-kwin-platform.md), and it amends neither the GTK shell RFC nor the notification model RFC (neither was edited). **Kept from it, all on KWin:** the unified picker, as the palette grown from the launcher ([#1556](https://github.com/alderlinux/alder/issues/1556)); a window's grove from its process and control group in place of title scraping ([#183](https://github.com/alderlinux/alder/issues/183)); the 15-second display revert ([#1553](https://github.com/alderlinux/alder/issues/1553)); clipboard history that never stores a secret ([#1557](https://github.com/alderlinux/alder/issues/1557)). The browser tab bridge is deferred ([#1558](https://github.com/alderlinux/alder/issues/1558)). **Not kept:** niri, `alder-desk` and its command line, the 38 px bar, `greetd` and a new greeter, and the removal of KWin from the image.
 
 > **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-10-kwin-platform.md`](2026-12-10-kwin-platform.md) and amends [`2026-12-10-gtk-shell.md`](2026-12-10-gtk-shell.md) and [`2026-12-10-notification-model.md`](2026-12-10-notification-model.md). Canonical Path-B shell: **38px GTK 4 `gtk4-layer-shell` bottom bar** + **`desk pick`** (including **Clipboard** with Axiom `A7` secret tombstoning and **Browser-Tab Jump** via `alder-tab-bridge`). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). UX contract: [`design/ux-mocks/`](https://github.com/alderlinux/alder/tree/3d41e168/design/ux-mocks).
 
@@ -139,3 +140,5 @@ All questions resolved by the owner on **31 December 2026**:
 
 - **2026-12-31 (Draft):** Drafted as companion proposal to `2026-12-31-world-model-and-desktop-completeness-basis`.
 - **2026-12-31 (Accepted — Path B Selected):** Owner accepted replacing headless KWin with `niri` + `alder-desk` (Path B 38px GTK 4 bottom bar), added `desk pick` Clipboard (`A7` secret tombstoning) and Browser-Tab Jump (`alder-tab-bridge` over `0600` `SO_PEERCRED` `tabs.sock`, `A7` incognito & URL secret stripping), tightened `DK-5` (`last_confirmed`) and `DK-1` (`xwayland-satellite` isolation), superseded `2026-12-10-kwin-platform`, and scheduled delivery under `2.0-M1` / `2.0-M2` (Master Epic [#1568](https://github.com/alderlinux/alder/issues/1568)).
+
+- **2027-01-01 (Withdrawn):** The owner declined niri. Superseded by [The settled direction](2027-01-01-settled-direction.md), which gives the evidence and records what was kept. The compositor question reopens only if KWin fails suspend, several monitors or the lock screen on the owner's hardware at M1.

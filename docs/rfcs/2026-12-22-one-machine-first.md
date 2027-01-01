@@ -7,7 +7,7 @@ authors: [Alder-RFC]
 created: 2026-12-22
 updated: 2026-12-23
 issue: https://github.com/alderlinux/alder/issues/1370
-milestone: "Phase 0: prove it"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on:
@@ -102,3 +102,5 @@ Done: the milestones, the moves and closes, the gap issues, [the roadmap](../roa
 2026-12-22: This text drafted with the grooming pass it describes. Not accepted. The re-shaping is in effect provisionally and is recorded in [#1370](https://github.com/alderlinux/alder/issues/1370).
 
 2026-12-23: The second ISO was published, so the first row of the table above is done but for its gate ([#1354](https://github.com/alderlinux/alder/issues/1354)). A second new milestone was added in the same shape and takes its place as order 1: [Third ISO: what the walk and the owner's install found](https://github.com/alderlinux/alder/milestone/24), with the gate [#1502](https://github.com/alderlinux/alder/issues/1502). Nothing else in the shape changed, and the draft is still not accepted. Question 2 is about to answer itself: `alder-machine-report` ([#1355](https://github.com/alderlinux/alder/issues/1355)) is finished and lands with that milestone.
+
+2027-01-01: The milestones in the table above no longer exist under those names. They were rebuilt for [the settled direction](2027-01-01-settled-direction.md): the old grouping is in [#1569](https://github.com/alderlinux/alder/issues/1569) and the new order in [#1579](https://github.com/alderlinux/alder/issues/1579). What this RFC decides is unchanged and still not accepted: milestones are outcomes the owner would notice, the reference machine is the owner's, and exits need no strangers.

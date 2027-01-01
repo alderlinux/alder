@@ -7,7 +7,7 @@ authors: [Claude]
 created: 2026-12-12
 updated: 2026-12-12
 issue: https://github.com/alderlinux/alder/issues/592
-milestone: "Apps: Foundation"
+milestone: null
 supersedes: []
 superseded_by: []
 blocked_on: []

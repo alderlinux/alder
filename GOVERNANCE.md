@@ -29,9 +29,9 @@ Use a type label (`bug`, `enhancement` or `documentation`). Add an area when it 
 
 ## Scheduling and closure
 
-The owner assigns accepted work to a [milestone](https://github.com/alderlinux/alder/milestones). Milestones follow the [roadmap](docs/roadmap.md): `Phase 0: prove it`, `M1: alpha, the author lives in it`, `M2: public beta (MVP)` and `1.0: polish`, plus `Website: alderlinux.dev` and `Later` for work with no phase. Each milestone description holds the pickup order, the exit test, its mockups and its polish budgets. An unassigned issue has no commitment. Do not invent a release or a due date.
+The owner assigns accepted work to a [milestone](https://github.com/alderlinux/alder/milestones). Milestones follow the [roadmap](docs/roadmap.md). Since 1 January 2027 they are, in order: `1 · Cut and consolidate`, `2 · M1: native install on the owner's machine`, `3 · Palette, shortcut guide and the adopted ideas` and `4 · Living in it`, plus `Parked` for work that waits. Issues labelled `rfc`, `risk` or `tracking` span milestones and have none. Each milestone description holds the pickup order, the exit test, its mockups and its polish budgets. An unassigned issue has no commitment. Do not invent a release or a due date.
 
-A milestone closes when its exit test has been run and recorded, its gates are answered, its [design parity review](docs/design-parity.md) is done and its budgets are met on reference hardware ([polish programme](docs/rfcs/2026-12-10-polish-programme.md)). When it closes, move unfinished issues to the agreed milestone or `Later` and note why on each.
+A milestone closes when its exit test has been run and recorded, its gates are answered, its [design parity review](docs/design-parity.md) is done and its budgets are met on reference hardware ([polish programme](docs/rfcs/2026-12-10-polish-programme.md)). When it closes, move unfinished issues to the agreed milestone or `Parked` and note why on each.
 
 Use `Refs #N` for partial work and `Closes #N` only when the agreed outcome is on `main`. RFC acceptance is a decision, not evidence of delivery. Design decisions, implementation state and supersession links live in the [RFC registry](docs/rfcs/README.md).
 
