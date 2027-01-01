@@ -28,6 +28,7 @@ This folder holds Alder's design language: what it is, what each milestone looks
 | --- | --- |
 | [`tokens.json`](tokens.json) | Version 3.2. Colours (light, dark, seven accents, the grove colours, the chart, syntax and terminal colours, frost), radii, spacing, type, motion and the shell's metrics. The source of every value |
 | [`mockups/`](mockups) | 164 v3 reference images, plus the 5 approved [v4 visual craft scenes](mockups/v4/README.md) (`mockups/v4/`) |
+| [`mockups/22-settled-desk.png`](mockups/22-settled-desk.png) to [`26b`](mockups/26b-borrowed-apps-dark.png) | How Alder looks in the direction settled on 1 January 2027: the desk, the palette, the shortcut guide, the display question and the borrowed apps (11 images; [the points](milestones.md#the-settled-desk-22-to-26)) |
 | [`mockups/src/`](mockups/src) | The pages, the kit and the styles the images are rendered from |
 | [`parity.md`](parity.md) | The points that hold everywhere, and how the points under each image are named |
 | [`fonts/`](fonts) | Inter, JetBrains Mono and Fraunces, variable, with their licences |

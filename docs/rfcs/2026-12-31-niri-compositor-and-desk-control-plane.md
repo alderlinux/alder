@@ -17,7 +17,7 @@ blocked_on: []
 
 # RFC: Replace headless KWin with `niri` and introduce `alder-desk` (the coupled $\mathcal{H}_{\text{desk}} \leftrightarrows \mathcal{M}_{\text{desk}}$ control plane)
 
-> **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-10-kwin-platform.md`](2026-12-10-kwin-platform.md) and amends [`2026-12-10-gtk-shell.md`](2026-12-10-gtk-shell.md) and [`2026-12-10-notification-model.md`](2026-12-10-notification-model.md). Canonical Path-B shell: **38px GTK 4 `gtk4-layer-shell` bottom bar** + **`desk pick`** (including **Clipboard** with Axiom `A7` secret tombstoning and **Browser-Tab Jump** via `alder-tab-bridge`). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). UX contract: [`design/ux-mocks/`](../../design/ux-mocks/README.md).
+> **Decision status:** **ACCEPTED (31 December 2026) — Path B Familiar-First Hybrid Selected.** Supersedes [`2026-12-10-kwin-platform.md`](2026-12-10-kwin-platform.md) and amends [`2026-12-10-gtk-shell.md`](2026-12-10-gtk-shell.md) and [`2026-12-10-notification-model.md`](2026-12-10-notification-model.md). Canonical Path-B shell: **38px GTK 4 `gtk4-layer-shell` bottom bar** + **`desk pick`** (including **Clipboard** with Axiom `A7` secret tombstoning and **Browser-Tab Jump** via `alder-tab-bridge`). Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). UX contract: [`design/ux-mocks/`](https://github.com/alderlinux/alder/tree/3d41e168/design/ux-mocks).
 
 ## Summary and motivation
 
