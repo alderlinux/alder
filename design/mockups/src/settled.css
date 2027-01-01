@@ -1,0 +1,163 @@
+/* The settled desk: pages 22 to 26, drawn by settled.js. Loaded last. Shell surfaces and the frames of borrowed apps.
+   Values come from tokens.css. The only colours that do not are GitHub's own, on GitHub's own page (.gh). */
+html, body { width: 1920px; height: 1080px; }
+.desk { width: 1920px; height: 1080px; }
+
+/* ---------- the grove mark: v4's flat dyes ---------- */
+.gm { width: 16px; height: 16px; border-radius: 5px; display: inline-grid; place-items: center; flex: none; background: var(--gc); color: var(--paper-raised); font: 700 9.5px/1 var(--font-ui); letter-spacing: 0; }
+.theme-dark .gm { color: var(--paper-sunken); }
+.gchip { border-radius: var(--r-chip); font-size: var(--fs-small); }
+.gchip .gm { width: 14px; height: 14px; border-radius: 4px; font-size: 8.5px; }
+
+.tp { border-radius: var(--r-window); isolation: isolate; }
+/* ---------- windows: they overlap, so they cast shadows, and no ring marks focus ---------- */
+.kw .tp { box-shadow: var(--shadow-window) !important; }
+.kw .tp.active { box-shadow: var(--shadow-window-active) !important; }
+.theme-dark .kw .tp { box-shadow: 0 0 0 1px var(--shadow), 0 18px 50px -10px var(--shadow) !important; }
+.theme-dark .kw .tp.active { box-shadow: 0 0 0 1px var(--shadow), 0 28px 80px -10px var(--shadow) !important; }
+.kw .chr { border-radius: var(--r-card) !important; }
+.kw .win .wc { gap: 2px; margin-right: 0; } .kw .win .wc span, .kw .win:not(.active) .wc span { width: 28px; height: 28px; background: none; }
+.kw .dmark { background: var(--gc) !important; color: var(--paper-raised); box-shadow: none; text-shadow: none; }
+.theme-dark .kw .dmark, .theme-dark .taskbar .gm { color: var(--paper); }
+.kw .dmark.g-f { --gc: var(--grove-fen); } .kw .dmark.g-u { --gc: var(--grove-ochre); } .kw .dmark.g-a { --gc: var(--grove-slate); } .kw .dmark.g-d { --gc: var(--grove-clay); }
+
+/* ---------- the taskbar: v3's, with v4's pill for the grove in front ---------- */
+.taskbar .amb { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 6px; border-radius: var(--r-control); font-size: 12.5px; font-weight: 580;
+  background: color-mix(in srgb, var(--gc) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gc) 34%, transparent); }
+.taskbar .amb .gm { width: 18px; height: 18px; font-size: 10.5px; } .taskbar .amb .sdot { width: 6px; height: 6px; border-radius: var(--r-control); background: var(--ok); }
+
+/* ---------- Terminal ---------- */
+.kw .tm .tui { background: none; }
+.kw .tm-tab { width: auto; min-width: 150px; max-width: 250px; }
+.kw .tm-tab .tg { opacity: .7; margin-right: 5px; }
+.kw .tm-plabel .dmark { width: 14px; height: 14px; }
+
+
+/* ---------- programs in the terminal's cells ---------- */
+.adw-b { font-weight: 500; color: var(--ink-2); }
+.adw-wc { gap: 11px; margin: 0 6px 0 6px; }
+.tui { flex: 1; min-height: 0; position: relative; overflow: hidden; font: 450 13px/21px var(--font-mono); color: var(--terminal-foreground); font-feature-settings: "calt" 0; letter-spacing: 0; padding: 8px 0 0; }
+.tui .l { height: 21px; white-space: pre; padding: 0 12px; }
+.tui .l.cur, .tui .l.bar { background: var(--fill-1); }
+.tui .l.add { background: var(--ok-soft); } .tui .l.del { background: var(--danger-soft); }
+.tui .l.sel { background: var(--fill-2); }
+.tui .foot-l { position: absolute; left: 0; right: 0; bottom: 0; height: 25px; line-height: 25px; white-space: pre; padding: 0 12px; background: var(--fill-1); display: flex; }
+.tui .r { float: right; } .tui .sp { flex: 1; }
+.c-d { color: var(--terminal-dim); } .c-2 { color: var(--ink-2); } .c-w { color: var(--terminal-white); font-weight: 650; }
+.c-g { color: var(--terminal-green); } .c-r { color: var(--terminal-red); } .c-b { color: var(--terminal-blue); } .c-y { color: var(--terminal-yellow); }
+.c-m { color: var(--terminal-magenta); } .c-c { color: var(--terminal-cyan); } .c-p { color: var(--terminal-prompt); }
+.c-a { color: var(--accent); } .c-l { color: var(--hairline-strong); }
+.b { font-weight: 650; }
+.s-k { color: var(--syntax-keyword); } .s-t { color: var(--syntax-type); } .s-s { color: var(--syntax-string); } .s-n { color: var(--syntax-number); } .s-m { color: var(--syntax-macro); } .s-c { color: var(--syntax-comment); }
+.caret { display: inline-block; width: 8px; height: 17px; background: var(--terminal-cursor); vertical-align: -3px; }
+.tp:not(.active) .caret.term { background: none; box-shadow: inset 0 0 0 1px var(--terminal-cursor); }
+
+/* Cells only: the kit's other sheets have a .caret and a .bar of their own. */
+.tui .caret { margin: 0; border-radius: 0; } .tui .l.bar { border-radius: 0; margin: 0; height: 21px; }
+
+/* ---------- Nautilus ---------- */
+.nau { flex-direction: row !important; }
+.nau-side { width: 232px; flex: none; background: var(--paper-side); display: flex; flex-direction: column; box-shadow: inset -1px 0 0 var(--hairline); }
+.nau .adw-hb { background: none; } .nau .adw-hb .ttl { max-width: none; }
+.nau-row { height: 36px; margin: 0 6px 2px; padding: 0 10px; border-radius: var(--r-chip); display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+.nau-row .i { color: var(--ink-2); } .nau-row.on { background: var(--fill-2); font-weight: 560; }
+.nau-row .ej { margin-left: auto; }
+.nau-sep { height: 1px; background: var(--hairline); margin: 6px 0 8px; }
+.nau-main { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; background: var(--paper); }
+.nau-path { flex: 1; height: 34px; border-radius: var(--r-chip); background: var(--fill-2); display: flex; align-items: center; gap: 6px; padding: 0 2px 0 12px; margin: 0 6px; font-size: 13.5px; color: var(--ink-2); }
+.nau-path b { color: var(--ink); font-weight: 650; } .nau-path em { font-style: normal; color: var(--ink-3); }
+.nau-grid { display: grid; grid-template-columns: repeat(4, 1fr); padding: 14px 18px; row-gap: 8px; column-gap: 4px; }
+.nau-it { border-radius: var(--r-control); padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; text-align: center; }
+.nau-it .pic { height: 84px; display: grid; place-items: center; }
+.nau-it.on { background: var(--accent-soft); }
+.nau-pill { position: absolute; right: 10px; bottom: 10px; height: 32px; padding: 0 14px; border-radius: var(--r-control); background: var(--paper-raised); box-shadow: var(--shadow-card); display: flex; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+.docf { width: 62px; height: 80px; border-radius: 5px; background: var(--file-doc); box-shadow: 0 0 0 1px var(--hairline), 0 1px 3px var(--hairline-strong); position: relative; padding: 13px 10px; display: grid; gap: 5px; align-content: start; }
+.docf i { height: 3px; border-radius: 2px; background: var(--fill-3); }
+.docf u { position: absolute; left: 6px; bottom: 7px; height: 14px; padding: 0 5px; border-radius: 4px; color: var(--paper-raised); font: 700 8.5px/14px var(--font-mono); text-decoration: none; }
+
+/* ---------- GNOME Text Editor ---------- */
+.gte { background: var(--paper-raised) !important; } .gte .adw-hb { background: none; }
+.gte-open { width: auto !important; padding: 0 10px 0 12px !important; gap: 6px; font-weight: 600; color: var(--ink); }
+.gte-t { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; line-height: 1.25; } .gte-t b { display: block; font-weight: 700; } .gte-t small { color: var(--ink-3); font-size: 11.5px; }
+.gte-b { flex: 1; min-height: 0; overflow: hidden; white-space: pre; padding: 12px 16px; font: 450 13.5px/21px var(--font-mono); }
+.gte-s { height: 30px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 22px; padding: 0 14px; color: var(--ink-2); font-size: 12px; }
+
+/* ---------- GNOME System Monitor ---------- */
+.gsm .adw-hb { background: none; } .gsm-v { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+.gsm-v span { height: 34px; padding: 0 12px; border-radius: var(--r-control); display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; } .gsm-v .on { background: var(--fill-2); }
+.gsm-r { height: 32px; display: grid; grid-template-columns: 1fr 120px 110px 110px 130px; align-items: center; padding: 0 16px; font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+.gsm-r span { display: flex; align-items: center; gap: 9px; } .gsm-r span:nth-child(n+3) { justify-content: flex-end; } .gsm-r .i { color: var(--ink-3); }
+.gsm-r.h { font-size: 12px; font-weight: 650; color: var(--ink-2); box-shadow: inset 0 -1px 0 var(--hairline); height: 30px; } .gsm-r.h span { gap: 4px; }
+.gsm-l { flex: 1; min-height: 0; overflow: hidden; background: var(--paper-raised); } .gsm-r.on { background: var(--accent-soft); }
+.gsm-a { height: 48px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 10px; box-shadow: inset 0 1px 0 var(--hairline); } .gsm-a .raised { width: auto; padding: 0 14px; font-weight: 600; color: var(--ink); }
+
+/* ---------- GitHub: the page is theirs, in their colours. Nothing in Alder reaches it. ---------- */
+.gh { --g-bg:#FFFFFF; --g-sub:#F6F8FA; --g-ink:#1F2328; --g-mut:#59636E; --g-line:#D1D9E0; --g-ok:#1F883D; --g-link:#0969DA; --g-tab:#FD8C73;
+  background: var(--g-bg); color: var(--g-ink); height: 100%; padding: 0; font-size: 14px; line-height: 1.5; }
+.theme-dark .gh { --g-bg:#0D1117; --g-sub:#151B23; --g-ink:#F0F6FC; --g-mut:#9198A1; --g-line:#3D444D; --g-ok:#238636; --g-link:#4493F8; --g-tab:#F78166; }
+.gh-top { height: 56px; background: var(--g-sub); box-shadow: inset 0 -1px 0 var(--g-line); display: flex; align-items: center; gap: 10px; padding: 0 24px; font-weight: 600; }
+.gh-top small { font-weight: 400; color: var(--g-mut); font-size: 14px; }
+.gh-b { padding: 24px 32px; }
+.gh h1 { font: 400 27px/1.25 var(--font-ui); letter-spacing: -.015em; } .gh h1 span { color: var(--g-mut); }
+.gh-st { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--g-mut); white-space: nowrap; }
+.gh-open { background: var(--g-ok); color: #fff; border-radius: var(--r-pill); height: 32px; padding: 0 12px; display: inline-flex; gap: 6px; align-items: center; font-weight: 550; }
+.gh code { font: 450 12.5px var(--font-mono); color: var(--g-link); background: color-mix(in srgb, var(--g-link) 11%, transparent); border-radius: 6px; padding: 2px 6px; }
+.gh-tabs { display: flex; margin-top: 18px; box-shadow: inset 0 -1px 0 var(--g-line); } .gh-tabs span { padding: 9px 15px; display: flex; gap: 8px; align-items: center; } .gh-tabs .on { font-weight: 600; box-shadow: inset 0 -2px 0 var(--g-tab); }
+.gh-tabs em { font: 500 12px/18px var(--font-ui); padding: 0 6px; border-radius: var(--r-control); background: color-mix(in srgb, var(--g-mut) 20%, transparent); }
+.gh-card { border: 1px solid var(--g-line); border-radius: 6px; margin-top: 22px; }
+.gh-card .h { background: var(--g-sub); border-bottom: 1px solid var(--g-line); border-radius: 6px 6px 0 0; padding: 8px 16px; color: var(--g-mut); } .gh-card .h b { color: var(--g-ink); font-weight: 600; }
+.gh-card .c { padding: 16px; } .gh-card .c h2 { font-size: 20px; font-weight: 600; padding-bottom: 6px; border-bottom: 1px solid var(--g-line); margin-bottom: 12px; letter-spacing: -.01em; } .gh-card ul { padding-left: 24px; margin-top: 10px; display: grid; gap: 5px; }
+.gh pre { font: 450 12.5px/1.6 var(--font-mono); background: var(--g-sub); border-radius: 6px; padding: 14px 16px; margin-top: 16px; }
+.gh-ck { display: flex; gap: 14px; align-items: center; padding: 15px 16px; border-bottom: 1px solid var(--g-line); } .gh-ck .o { width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--g-ok); color: #fff; display: grid; place-items: center; flex: none; } .gh-ck small { display: block; color: var(--g-mut); font-size: 13px; }
+.gh-btn { background: var(--g-ok); color: #fff; font-weight: 550; height: 34px; padding: 0 16px; border-radius: 6px; display: inline-flex; align-items: center; }
+
+/* ---------- the palette: the launcher's own width and place ---------- */
+.k-scrim { position: absolute; inset: 0 0 var(--shell-bar-height) 0; background: var(--scrim); z-index: 40; }
+.pick-p { left: 50%; margin-left: calc(var(--shell-launcher-width) / -2); top: var(--shell-launcher-top); width: var(--shell-launcher-width); height: 452px; display: flex; flex-direction: column; }
+.pick-p .q { height: 62px; flex: none; } .pick-p .q .caret { margin-left: -12px; }
+.pick-p .chips { padding: 0 18px 12px; box-shadow: inset 0 -1px 0 var(--hairline); flex: none; }
+.pick-p .chip { height: 26px; padding: 0 11px; }
+.pick-p .rows { flex: 1; padding: 6px 0; }
+.pick-p .res { height: 46px; border-radius: var(--r-card); position: relative; }
+.pick-p .res.on { background: var(--accent-soft); box-shadow: none; }
+.pick-p .res.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--accent); }
+.pick-p .res b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pick-p .foot { height: 42px; margin: 0; flex: none; }
+.pick-p .res.held b, .pick-p .res.held .i { color: var(--ink-2); font-weight: 500; }
+/* Chromium leaves a strip along the edge of a backdrop blur unblurred, so the blur is drawn larger than the panel and clipped to it. */
+.pick-p { background: none; backdrop-filter: none; }
+.pick-p::before { content: ""; position: absolute; inset: -64px; z-index: -1; background: var(--frost-panel); backdrop-filter: blur(var(--shell-blur)) saturate(1.35); }
+.pick-p::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--frost-edge); pointer-events: none; }
+.pick-p.st-empty .sec { padding: 8px 22px 2px; } .pick-p.st-empty .grid { padding-bottom: 2px; } .pick-p.st-empty .app { padding: 8px 0 7px; gap: 6px; } .pick-p.st-empty .rows { padding: 2px 0; } .pick-p.st-empty .res { height: 42px; }
+.pk-none { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--ink-2); } .pk-none b { color: var(--ink); font-weight: 620; margin-top: 8px; } .pk-none .i { color: var(--ink-3); }
+.pk-fit { position: absolute; z-index: 41; left: 50%; top: 50%; width: 760px; height: 452px; transform: translate(-50%, -50%) scale(.88); }
+.pk-fit .pick-p { left: 0; top: 0; margin: 0; background: var(--frost-panel); backdrop-filter: blur(var(--shell-blur)) saturate(1.35); } .pk-fit .pick-p::before { content: none; }
+
+/* ---------- the shortcut guide ---------- */
+/* Centred on the bar and 8 px above it, so its lower edge never moves and the window it acts on stays in view. No scrim. */
+.guide { left: 50%; width: 840px; margin-left: -420px; bottom: calc(var(--shell-bar-height) + var(--shell-panel-gap)); border-radius: var(--r-panel); z-index: 55; }
+.gd-h { height: 44px; display: flex; align-items: center; gap: 7px; padding: 0 16px; color: var(--ink-2); font-size: 12px; white-space: nowrap; box-shadow: inset 0 -1px 0 var(--hairline); }
+.gd-h b { font-size: var(--fs-body); font-weight: 640; color: var(--ink); } .gd-h .sp { flex: 1; } .gd-h .i { color: var(--ink-3); }
+.guide .kbd { height: 22px; min-width: 22px; } .gd-h .kbd.here { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+.gd-root { display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 8px 12px; gap: 2px 0; }
+.gd-g { height: 48px; display: flex; align-items: center; gap: 11px; padding: 0 10px; white-space: nowrap; }
+.gd-g b { display: flex; align-items: center; gap: 3px; font-weight: 580; line-height: 1.3; } .gd-g b .i { color: var(--ink-3); } .gd-g small { display: block; color: var(--ink-2); font-size: 11.5px; line-height: 1.3; }
+.gd-g .kbd, .gd-k > .kbd { font-size: 12.5px; color: var(--ink); } .gd-g .kbd { height: 28px; min-width: 28px; border-radius: var(--r-chip); font-size: 13.5px; }
+.gd-cols { display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 8px 10px; }
+.gd-cols h6 { font-size: 11px; font-weight: 620; color: var(--ink-3); padding: 2px 10px 2px; }
+.gd-k { height: 30px; display: flex; align-items: center; gap: 11px; padding: 0 10px; white-space: nowrap; }
+.gd-k em { font-style: normal; margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+
+/* ---------- the question after a display change ---------- */
+.k-keep { position: absolute !important; left: 50%; top: 50%; transform: translate(-50%, -50%) !important; z-index: 60; }
+.k-chg { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; margin-bottom: 18px; border-radius: var(--r-control); background: var(--fill-1); font-size: 13px; }
+.k-chg b { font-weight: 600; margin-right: auto; } .k-chg span { color: var(--ink-2); margin-right: 4px; } .k-chg em { font-style: normal; color: var(--ink-2); } .k-chg .i { color: var(--ink-3); } .k-chg strong { font-weight: 640; }
+
+/* ---------- boards ---------- */
+.k-screen { position: relative; overflow: hidden; border-radius: var(--r-card); box-shadow: 0 0 0 1px var(--hairline-strong); background: var(--paper-sunken); }
+.k-screen > .in { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.k-stage { position: relative; overflow: hidden; border-radius: var(--r-card); height: 278px; color: var(--ink); box-shadow: 0 0 0 1px var(--hairline-strong); }
+.how { gap: 15px !important; margin-top: 4px; } .how > div { font-size: 14px !important; line-height: 1.5 !important; gap: 12px !important; } .how .dot { margin-top: 1px; }
+.k-can > div { padding: 10px 0; box-shadow: inset 0 -1px 0 var(--hairline); font-size: 14px; line-height: 1.45; } .k-can b { display: block; font-weight: 620; } .k-can span { color: var(--ink-2); }
+/* On a sheet the windows stand apart, so they cast no shadow on the notes beside them. */
+.kw.flat .tp, .kw.flat .tp.active { box-shadow: 0 0 0 1px var(--hairline-strong) !important; }

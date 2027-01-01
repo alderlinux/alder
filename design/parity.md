@@ -59,6 +59,11 @@ The text of each point lives in one place, [milestones.md](milestones.md), under
 | [`19d-login-screen-dark.png`](mockups/19d-login-screen-dark.png) | `DP-19D-1` to `-4` | 3 S, 1 L | M1 |
 | [`19e-lock-screen-states.png`](mockups/19e-lock-screen-states.png) | `DP-19E-1` to `-4` | 4 S | M1 |
 | [`19f-login-screen-controls.png`](mockups/19f-login-screen-controls.png) | `DP-19F-1` to `-5` | 5 S | M1 |
+| The desk: [`22`](mockups/22-settled-desk.png), [`22b`](mockups/22b-settled-desk-coding-dark.png) | `DP-22-1` to `-5` | 4 S, 1 L | The settled desk |
+| The palette: [`23`](mockups/23-palette.png), [`23b`](mockups/23b-palette-dark.png), [`23c`](mockups/23c-palette-states.png), [`23d`](mockups/23d-palette-states-dark.png) | `DP-23-1` to `-9` | 8 S, 1 L | The settled desk |
+| The shortcut guide: [`24`](mockups/24-shortcut-guide.png), [`24b`](mockups/24b-shortcut-guide-dark.png) | `DP-24-1` to `-6` | 5 S, 1 L | The settled desk |
+| The display question: [`25`](mockups/25-display-confirm.png) | `DP-25-1` to `-5` | 4 S, 1 L | The settled desk |
+| Borrowed apps: [`26`](mockups/26-borrowed-apps.png), [`26b`](mockups/26b-borrowed-apps-dark.png) | `DP-26-1` to `-3` | 2 S, 1 L | The settled desk |
 | Monitor, every page | `DP-MON-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14`](mockups/14-monitor-overview.png) and [`14b`](mockups/14b-monitor-overview-dark.png) | `DP-14-1` to `-5` | 4 S, 1 L | Apps: Monitor |
 | [`14c-monitor-apps.png`](mockups/14c-monitor-apps.png) | `DP-14C-1` to `-5` | 5 S | Apps: Monitor |

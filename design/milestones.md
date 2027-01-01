@@ -657,6 +657,63 @@ The live session started from the USB drive. The taskbar is the ordinary one wit
 **Depends on:** GTK 4's accessibility support for layer-shell surfaces under Orca, which is not tested; KWin's
 zoom effect for the magnifier.
 
+## The settled desk: `22` to `26`
+
+The direction the owner settled on 1 January 2027: KWin and Alder's GTK 4 shell stay, windows float, and two shell surfaces are new, the palette and the shortcut guide. Alder's Terminal, Groves and Settings stay. Files, the text editor and the system monitor are borrowed apps under Alder's theme. Where these images differ from an earlier one of the same surface, these hold. They are drawn at 1920 × 1080 logical.
+
+#### `22-settled-desk.png` and `22b-settled-desk-coding-dark.png`: the desk
+
+- **S** Windows float, overlap and cast shadows. No ring marks the window in front: its shadow and its mark on the taskbar do.
+- **S** The taskbar is 52 px, with one icon for each app and no window titles. When the window in front runs in a grove, a pill beside the pager names the grove.
+- **S** The file manager is Nautilus and the text editor is GNOME Text Editor, each with Alder's icon on the taskbar.
+- **S** Terminal is Alder's: a grove's letter and colour on each tab, and borderless window buttons.
+- **L** Light is warm paper and dark is warm charcoal; copper marks only the window in front, a selection or a count.
+- Not acceptance points: anything inside Chrome, and the programs running in the terminal.
+
+#### `23-palette.png`, `23b-palette-dark.png`, `23c-palette-states.png`, `23d-palette-states-dark.png`: the palette
+
+The launcher grown into one list of windows, apps, notices, copied text, sound outputs and browser tabs. The filter names, `Ctrl M` and `Ctrl X` are proposals.
+
+- **S** Super opens it and so does the mark in the taskbar; Super again or Escape closes it.
+- **S** It is 760 × 452 px, centred, 132 px from the top, and keeps that place and size in every state.
+- **S** The filters are All, Windows, Apps, Notices, Clipboard, Audio and Tabs. Tab moves along them and keeps what was typed.
+- **S** With All, one list mixes the kinds. Each row has an icon, a name, where it belongs and, at the right, what it is or when it happened. A window in a grove carries the grove's chip.
+- **S** Before anything is typed it shows the pinned apps and what was open last.
+- **S** The first row is chosen and Enter acts on it. The footer names the keys that work with the current filter, and counts the rows.
+- **S** Clipboard never stores a secret. A line says "Not kept: marked as a password", with the app and the time; the text is not stored, and the line cannot be chosen.
+- **S** With nothing found, it repeats what was typed and suggests fewer letters or another filter.
+- **L** The panel is frost. The desk behind it is dimmed and not blurred. The chosen row has the copper tint and the left rail.
+
+#### `24-shortcut-guide.png` and `24b-shortcut-guide-dark.png`: the shortcut guide
+
+Super and Space, every letter and the 300 ms wait are proposals. The keys at the ends of the rows are Plasma's usual defaults, written from memory and not checked on a running system. The Groves and System groups are not drawn.
+
+- **S** Super and Space open it, and Super alone still opens the palette. Keys typed before the wait is over act at once and the guide never appears.
+- **S** There are two levels and never three. A chevron marks a group; every other entry acts at once and closes the guide. Apps, Clipboard and Notices open the palette with that filter on.
+- **S** It is 840 px wide, centred, 8 px above the taskbar, and its lower edge never moves. Nothing behind it is dimmed.
+- **S** The header shows the keys pressed so far. Escape closes it at either level; Back returns from a group.
+- **S** The Windows group has three columns: Place, Go to, This window. A command that has keys of its own shows them at the end of its row.
+- **L** The guide is frost. Only the last key pressed is copper.
+
+#### `25-display-confirm.png`: the question after a display change
+
+- **S** The shell asks it, over the desk, whichever program made the change. It is the dialog of `21g`, with a line that names the display and what changed.
+- **S** It reads "Keep these display settings?" and "Going back in 12 seconds", counting down from 15, with a bar that empties.
+- **S** Only Keep keeps the change. Revert, Escape, the close button and the end of the countdown put back what was there.
+- **S** It says what to do when the screen cannot be read: "If the screen is unreadable, wait: the old settings return."
+- **L** Keep is copper and Revert is plain.
+
+#### `26-borrowed-apps.png` and `26b-borrowed-apps-dark.png`: borrowed apps
+
+Nautilus, GNOME Text Editor and GNOME System Monitor, each with only what a theme can change. The system monitor is a provisional choice. They are drawn from knowledge of the apps, not from screenshots.
+
+- **S** Each app keeps its own layout, words and controls. Alder adds no grove chip, git state or selection rail to them.
+- **S** The window buttons are minimise, maximise and close, in that order, at the right.
+- **L** Window, sidebar, view, text and accent colours are Alder's in light and dark; the interface is in Inter and plain text in JetBrains Mono; the icons are from Alder's icon theme.
+- Not acceptance points: the apps' content, System Monitor's graph colours and Text Editor's syntax colours, which the apps choose.
+
+---
+
 ## Alder's own apps (after 1.0)
 
 The first images of each of Alder's own apps (see [v3.md](v3.md#images)); points are numbered as under every other image, `DP-<image>-<n>`.

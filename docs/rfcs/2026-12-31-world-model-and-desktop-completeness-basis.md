@@ -16,7 +16,7 @@ blocked_on: []
 
 # RFC: World model ($\mathcal{M}_{\text{alder}}$), desktop completeness basis ($\mathcal{B}_{\text{alder}}$), empirical audit, and strategic interaction-model paths
 
-> **Decision status:** **ACCEPTED (31 December 2026).** Owner decision: **Path B (Familiar-First Hybrid on `niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`)** is selected as the canonical AlderLinux 2.0 desktop interaction model, with $\mathcal{M}_{\text{alder}}$ Axioms `A1–A8` and the `28 / 28` Desktop Completeness Basis ($\mathcal{B}_{\text{alder}}$) adopted as a blocking CI contract. Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). Admitted UX mockups: [`design/ux-mocks/`](../../design/ux-mocks/README.md). Verified Alloy 6.2.0 relational/temporal adversary model covering **`A1, A3, A4, A5, A7, A8`** (calibrated by `models/relational/calibrate.py`; `A2` integer ribbon layout & `A6` JSONL projection/latency budgets live in Lean 4 and CLI/VM gates): [`models/relational/AlderDesktop.als`](../../models/relational/AlderDesktop.als).
+> **Decision status:** **ACCEPTED (31 December 2026).** Owner decision: **Path B (Familiar-First Hybrid on `niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`)** is selected as the canonical AlderLinux 2.0 desktop interaction model, with $\mathcal{M}_{\text{alder}}$ Axioms `A1–A8` and the `28 / 28` Desktop Completeness Basis ($\mathcal{B}_{\text{alder}}$) adopted as a blocking CI contract. Tracking Epic: [#1568](https://github.com/alderlinux/alder/issues/1568). Admitted UX mockups: [`design/ux-mocks/`](https://github.com/alderlinux/alder/tree/3d41e168/design/ux-mocks). Verified Alloy 6.2.0 relational/temporal adversary model covering **`A1, A3, A4, A5, A7, A8`** (calibrated by `models/relational/calibrate.py`; `A2` integer ribbon layout & `A6` JSONL projection/latency budgets live in Lean 4 and CLI/VM gates): [`models/relational/AlderDesktop.als`](../../models/relational/AlderDesktop.als).
 
 ## Summary and motivation
 
@@ -172,7 +172,7 @@ This is the central strategic choice for the owner's review session:
 
 All three strategic questions were resolved by the owner on **31 December 2026**:
 
-1. **Resolved (Owner):** **Path B (Familiar-First Hybrid)** is selected (`niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` incl. Clipboard & Browser-Tab Jump + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`). Grounded UX mockups admitted in [`design/ux-mocks/`](../../design/ux-mocks/README.md).
+1. **Resolved (Owner):** **Path B (Familiar-First Hybrid)** is selected (`niri` + 38px GTK 4 `gtk4-layer-shell` bottom bar + `desk pick` incl. Clipboard & Browser-Tab Jump + `Nautilus` + `Chrome` + `Ghostty` + `strop` + `Collet` + `haft`). Grounded UX mockups admitted in [`design/ux-mocks/`](https://github.com/alderlinux/alder/tree/3d41e168/design/ux-mocks).
 2. **Resolved (Owner):** `docs/basis/tasks.toml` (`28 / 28` + Tier-1 irredundancy) is adopted as a blocking `cargo xtask gate` lane ([#1554](https://github.com/alderlinux/alder/issues/1554)).
 3. **Resolved (Owner):** `2026-12-10-kwin-platform`, `2026-12-11-monorepo-and-app-architecture`, `2026-12-12-alder-{files,monitor,terminal,editor}`, and `2026-12-12-home-backup` transition to `superseded`.
 

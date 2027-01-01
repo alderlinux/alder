@@ -386,3 +386,21 @@ file = "design/mockups/src/m2-2c-welcome-restore-dark.html"
 kind = "colour"
 count = 3
 reason = "A copy of the Welcome panel of m2-2-welcome.html (same three literals); it falls when that panel moves to tokens."
+
+[[allow]]
+file = "design/mockups/src/settled.css"
+kind = "colour"
+count = 19
+reason = "GitHub's own colours on GitHub's own page, which Alder does not theme. No token may hold them."
+
+[[allow]]
+file = "design/mockups/src/settled.css"
+kind = "radius"
+count = 12
+reason = "GitHub's own 6 px corners, and marks under 20 px (grove letters, document tags, the selection rail) that no radius token is small enough for."
+
+[[allow]]
+file = "design/mockups/src/settled.js"
+kind = "radius"
+count = 1
+reason = "The corner of a picture's thumbnail in Nautilus, which is the app's own."
