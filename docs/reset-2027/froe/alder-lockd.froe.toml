@@ -1,0 +1,129 @@
+# Target froe manifest for alder-lockd (Session Lock & Display/Input Gate Plane).
+#
+# Single-boundary session daemon owning fail-closed session lock, screen blanking,
+# pre-greeter Dark input gating, and display/setting degraded fidelity reporting.
+# Writes strictly to /run/alder-lockd/* with zero overlap with alder-updated or
+# gripsack's user home generations (~).
+schema_version = 1
+
+[tool]
+name = "alder-lockd"
+summary = "Enforces fail-closed session locking, screen blanking, pre-greeter Dark input gating, and display/setting state fidelity"
+authority = ["files", "process"]
+authority_boundary = "session-lock-and-input-gate"
+assumptions = [
+  "pam-accepts-only-user-password",
+  "compositor-honors-fail-closed-gate-on-helper-death",
+  "tmpfs-atomic-rename-on-run-alder-lockd",
+]
+
+# --- Session runtime durable state (survives helper SIGKILL; 2 vertices, zero hubs) ---
+
+[[entities]]
+name = "lock_gate_state"
+kind = "durable"
+store = "/run/alder-lockd/lock-state.json"
+description = "Fail-closed session lock, blanking, pre-greeter Dark, helper liveness, and per-step input gate state"
+
+[[entities]]
+name = "display_config_state"
+kind = "durable"
+store = "/run/alder-lockd/display-state.json"
+description = "Applied vs. trial display arrangement, lock-surface coverage across hotplugged outputs, and degraded setting fidelity state"
+
+# --- External session/system buses ---
+
+[[entities]]
+name = "logind_bus"
+kind = "external"
+store = "dbus://system/org.freedesktop.login1"
+description = "System logind session Lock/Unlock signal source"
+
+[[entities]]
+name = "compositor_lock_bus"
+kind = "external"
+store = "dbus://session/org.freedesktop.ScreenSaver"
+description = "KWin ScreenSaver and KScreen display/input compositor gate"
+
+# --- Charter objectives ---
+
+[[objectives]]
+name = "o2_fail_closed_session_lock"
+watches = ["lock_gate_state", "display_config_state"]
+description = "No unauthenticated per-step key reaches the session and no content is shown while locked, blanked, Dark, or while alder-lockd is dead"
+
+[[objectives]]
+name = "o3_display_settings_faithfulness"
+watches = ["display_config_state"]
+description = "Unreadable, unapplied, or drifted display/setting state is surfaced as degraded and never reported settled"
+
+# --- Verbs (distinct structural signatures; every durable atom read, observed, and written) ---
+
+[[verbs]]
+name = "inspect_gate"
+reads = ["lock_gate_state", "display_config_state", "compositor_lock_bus"]
+observes = ["lock_gate_state", "display_config_state"]
+emits = ["alder.lock.status.v1"]
+effects = ["report_lock_blanking_and_display_fidelity"]
+flags = ["--json"]
+
+[[verbs]]
+name = "engage_lock"
+atomic_writes = ["lock_gate_state", "display_config_state"]
+reads = ["lock_gate_state", "display_config_state", "logind_bus", "compositor_lock_bus"]
+emits = ["alder.lock.status.v1"]
+effects = ["blank_all_outputs", "enforce_fail_closed_input_gate", "record_locked_state"]
+flags = ["--blank-only", "--json"]
+
+[[verbs]]
+name = "unlock_session"
+atomic_writes = ["lock_gate_state"]
+reads = ["lock_gate_state", "logind_bus", "compositor_lock_bus"]
+effects = ["verify_pam_or_root_unlock", "clear_fail_closed_gate"]
+flags = ["--root-override"]
+
+[[verbs]]
+name = "reconcile_displays"
+atomic_writes = ["display_config_state"]
+reads = ["lock_gate_state", "display_config_state", "compositor_lock_bus"]
+emits = ["alder.lock.status.v1"]
+effects = ["apply_or_revert_display_trial", "surface_degraded_display_or_setting_state"]
+flags = ["--revert", "--json"]
+
+# --- Flags ---
+
+[[flags]]
+name = "--json"
+verbs = ["inspect_gate", "engage_lock", "reconcile_displays"]
+affects_outputs = ["alder_lock_status_v1_json"]
+
+[[flags]]
+name = "--blank-only"
+verbs = ["engage_lock"]
+affects_branches = ["blank_outputs_before_greeter_or_idle_lock"]
+
+[[flags]]
+name = "--root-override"
+verbs = ["unlock_session"]
+affects_branches = ["allow_root_console_emergency_unlock_d4c"]
+
+[[flags]]
+name = "--revert"
+verbs = ["reconcile_displays"]
+affects_branches = ["revert_unconfirmed_display_trial_to_last_known_good"]
+
+# --- Typed seams ---
+
+[[seams]]
+name = "alder.lock.status.v1"
+direction = "produces"
+version = 1
+format = "json"
+fields = [
+  { name = "format", type = "int", required = true },
+  { name = "gate_state", type = "string", required = true },
+  { name = "helper_alive", type = "bool", required = true },
+  { name = "screen_blanked", type = "bool", required = true },
+  { name = "displays_status", type = "string", required = true },
+  { name = "settings_status", type = "string", required = true },
+]

@@ -1,0 +1,191 @@
+# assay manifest for models/reset-2027/AlderReset.als (M5 charter + M6 seam map).
+
+[m3]
+action_atoms = 1
+action_steps = 1
+
+[checks.StageMatchesVerifiedDigest]
+mechanism_preds = ["StagePinned"]
+
+[checks.RollbackPreservesKnownGood]
+mechanism_preds = ["BootFailureRollback"]
+
+[checks.NoUnauthKeyReachesClosedSession]
+mechanism_preds = ["StepKeyInput"]
+
+[checks.LockdDeathStaysFailClosed]
+mechanism_preds = ["LockdCrash"]
+
+[checks.DisplayOrSettingDriftNeverSettled]
+mechanism_preds = ["ObserveDisplaySettings"]
+
+[checks.DegradedDisplaySettingsCanRecover]
+mechanism_preds = ["RecoverDisplaySettings"]
+
+[[charter]]
+id = "O1.DigestPinnedStage"
+kind = "clause"
+ground_kind = "check"
+ground_name = "StageMatchesVerifiedDigest"
+
+[[charter]]
+id = "O1.KnownGoodRollback"
+kind = "clause"
+ground_kind = "check"
+ground_name = "RollbackPreservesKnownGood"
+
+[[charter]]
+id = "O2.FailClosedInputAndScreen"
+kind = "clause"
+ground_kind = "check"
+ground_name = "NoUnauthKeyReachesClosedSession"
+
+[[charter]]
+id = "O2.NoSilentLockDrop"
+kind = "clause"
+ground_kind = "check"
+ground_name = "LockdDeathStaysFailClosed"
+
+[[charter]]
+id = "O3.DisplaySettingFaithfulness"
+kind = "clause"
+ground_kind = "check"
+ground_name = "DisplayOrSettingDriftNeverSettled"
+
+[[charter]]
+id = "O3.DisplaySettingRecovery"
+kind = "clause"
+ground_kind = "check"
+ground_name = "DegradedDisplaySettingsCanRecover"
+
+[[seam]]
+name = "State.regTag"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.signed"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.fetched"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "services/alder-updated/src/bootc.rs:212"
+
+[[seam]]
+name = "State.booted"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "services/alder-updated/src/bootc.rs:146"
+
+[[seam]]
+name = "State.staged"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "services/alder-updated/src/bootc.rs:241"
+
+[[seam]]
+name = "State.stagedVerified"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "services/alder-updated/src/bootc.rs:212"
+
+[[seam]]
+name = "State.rollback"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "services/alder-updated/src/bootc.rs:261"
+
+[[seam]]
+name = "State.confirmed"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "crates/alder-update-kernel/src/lib.rs:34"
+
+[[seam]]
+name = "State.darkImages"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.gate"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "shell/alder-lockd/src/main.rs:90"
+
+[[seam]]
+name = "State.helper"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.lockReq"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.screenHidden"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "shell/alder-lockd/src/main.rs:90"
+
+[[seam]]
+name = "State.deliveredKeys"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "shell/alder-lockd/src/main.rs:90"
+
+[[seam]]
+name = "State.priorTypists"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.desiredDisplay"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.actualDisplay"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "crates/alder-kwin/src/lib.rs:1"
+
+[[seam]]
+name = "State.desiredSetting"
+in_model = true
+in_design = true
+supplier = "environment"
+
+[[seam]]
+name = "State.actualSetting"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "crates/alder-config/src/lib.rs:1"
+
+[[seam]]
+name = "State.reportedFidelity"
+in_model = true
+in_design = true
+supplier = "tool"
+code_ref = "crates/alder-config/src/lib.rs:1"
