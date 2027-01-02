@@ -1,0 +1,136 @@
+# Target froe manifest for alder-updated (System Image Update & Rollback Plane).
+#
+# Single-boundary host daemon owning digest-pinned bootc OS deployments and the
+# machine-local update record. Zero overlap with alder-lockd (/run/alder-lockd)
+# or gripsack's user home generations (~).
+schema_version = 1
+
+[tool]
+name = "alder-updated"
+summary = "Stages digest-pinned bootc OS images with post-stage digest verification, boot-health confirmation, and automatic rollback"
+authority = ["files", "net", "process"]
+authority_boundary = "system-image-updates"
+assumptions = [
+  "bootc-executes-digest-pinned-switch",
+  "release-signing-key-soundness",
+  "posix-atomic-rename-on-var-lib",
+  "bootloader-trial-counter-triggers-rollback",
+]
+
+# --- Machine-local durable host state (2-vertex connected component, zero hubs) ---
+
+[[entities]]
+name = "bootc_deployments"
+kind = "durable"
+store = "/ostree/deploy/alder"
+description = "Booted, staged, and last-known-good rollback OS deployments managed via digest-pinned bootc"
+
+[[entities]]
+name = "update_record"
+kind = "durable"
+store = "/var/lib/alder-update/record.json"
+description = "Machine-local durable update record: confirmed, trial, rejected digests, and boot-health strike counter"
+
+# --- Rebuildable cache & external inputs ---
+
+[[entities]]
+name = "staged_image_cache"
+kind = "ephemeral"
+store = "/var/lib/alder-update/cache"
+description = "Rebuildable downloaded OCI image layers verified before digest-pinned staging"
+
+[[entities]]
+name = "oci_registry"
+kind = "external"
+store = "oci://ghcr.io/alderlinux/alder"
+description = "Untrusted OCI container registry whose mutable channel tags may move between fetch and stage"
+
+# --- Charter objectives ---
+
+[[objectives]]
+name = "o1_digest_pinned_stage"
+watches = ["bootc_deployments", "update_record"]
+description = "Staged deployment digest always equals the fetched and containerPolicy-verified digest; tag swaps never boot unverified images"
+
+[[objectives]]
+name = "o1_known_good_rollback"
+watches = ["bootc_deployments", "update_record"]
+description = "Trial failures and pre-greeter Dark images always preserve and roll back to a confirmed known-good deployment"
+
+[[objectives]]
+name = "o3_update_controllability"
+watches = ["bootc_deployments", "update_record"]
+description = "Every non-permanent update failure or trial state has an enabled step returning to an idle re-runnable state"
+
+# --- Verbs (distinct structural signatures; every durable atom read, observed, and written) ---
+
+[[verbs]]
+name = "status"
+reads = ["bootc_deployments", "update_record"]
+observes = ["bootc_deployments", "update_record"]
+emits = ["alder.update.status.v1"]
+effects = ["report_bootc_and_record_state"]
+flags = ["--json"]
+
+[[verbs]]
+name = "fetch_verify"
+atomic_writes = ["staged_image_cache"]
+reads = ["bootc_deployments", "update_record", "oci_registry"]
+effects = ["resolve_registry_digest", "download_pinned_digest", "verify_container_policy_signature"]
+flags = ["--channel"]
+
+[[verbs]]
+name = "stage_pinned"
+atomic_writes = ["bootc_deployments", "update_record"]
+reads = ["bootc_deployments", "update_record", "staged_image_cache", "oci_registry"]
+emits = ["alder.update.status.v1"]
+effects = ["bootc_switch_by_digest", "post_stage_digest_verify", "persist_trial_record"]
+flags = ["--json"]
+
+[[verbs]]
+name = "confirm_boot"
+atomic_writes = ["update_record"]
+reads = ["bootc_deployments", "update_record"]
+effects = ["mark_booted_digest_confirmed", "clear_trial_strikes"]
+
+[[verbs]]
+name = "rollback"
+atomic_writes = ["bootc_deployments", "update_record"]
+reads = ["bootc_deployments", "update_record"]
+emits = ["alder.update.status.v1"]
+effects = ["queue_bootc_rollback", "record_rejected_or_failed_trial"]
+flags = ["--cancel", "--json"]
+
+# --- Flags ---
+
+[[flags]]
+name = "--json"
+verbs = ["status", "stage_pinned", "rollback"]
+affects_outputs = ["alder_update_status_v1_json"]
+
+[[flags]]
+name = "--channel"
+verbs = ["fetch_verify"]
+affects_branches = ["select_testing_or_stable_channel"]
+
+[[flags]]
+name = "--cancel"
+verbs = ["rollback"]
+affects_branches = ["cancel_queued_rollback_and_restore_record"]
+
+# --- Typed seams ---
+
+[[seams]]
+name = "alder.update.status.v1"
+direction = "produces"
+version = 1
+format = "json"
+fields = [
+  { name = "format", type = "int", required = true },
+  { name = "state", type = "string", required = true },
+  { name = "booted_digest", type = "string", required = true },
+  { name = "staged_digest", type = "string", required = false },
+  { name = "rollback_digest", type = "string", required = false },
+  { name = "verified_post_stage", type = "bool", required = true },
+  { name = "rollback_queued", type = "bool", required = true },
+]
